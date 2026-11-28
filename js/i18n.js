@@ -12,6 +12,7 @@
             // Navigation
             'nav.home':           'الرئيسية',
             'nav.services':       'الخدمات',
+            'nav.browse':         'التصفّح',
             'nav.orders':         'طلباتي',
             'nav.cart':           'السلة',
             'nav.dashboard':      'لوحة التحكم',
@@ -168,6 +169,7 @@
             // Navigation
             'nav.home':           'Home',
             'nav.services':       'Services',
+            'nav.browse':         'Browse',
             'nav.orders':         'My Orders',
             'nav.cart':           'Cart',
             'nav.dashboard':      'Dashboard',

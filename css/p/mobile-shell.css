@@ -1,0 +1,56 @@
+/* Mobile shell — header + bottom navigation (phones only).
+   Fixes: (1) the header overflowed the screen at 390px (register button + menu button were pushed off-screen),
+          (2) the bottom bar had 7 cramped buttons → now 5 (cart lives in the header, services+products = "التصفّح").
+   Loaded last (after csp.css). Nothing here applies on tablet/desktop. */
+
+/* ── Header ─────────────────────────────────────────────────────────── */
+@media (max-width: 639px) {
+  nav.glass > div { padding-inline: 12px; gap: 8px; }
+  nav.glass > div > div.flex.items-center.gap-2 { gap: 6px; min-width: 0; }
+  nav.glass #themeToggle,
+  nav.glass button.relative.w-11:not(.hidden),     /* :not(.hidden) — the notifications bell is hidden for guests */
+  nav.glass button[data-on-click="toggleMobileMenu()"] {
+    width: 40px; height: 40px; flex: none; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  /* the register button was meant to be hidden below 640px, but .btn-primary's display overrode "hidden";
+     registering is one tap away from the login page and from the menu */
+  nav.glass #guestButtons .btn-primary { display: none; }
+  nav.glass #guestButtons .btn-secondary {
+    height: 40px; padding: 0 14px; font-size: 13px; white-space: nowrap; min-width: 0;
+  }
+}
+
+@media (max-width: 340px) {                          /* very small phones (320px) */
+  nav.glass > div { padding-inline: 10px; }
+  nav.glass #guestButtons .btn-secondary { padding: 0 10px; font-size: 12.5px; }
+}
+
+/* ── Bottom navigation ───────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  nav.fixed.bottom-0 {
+    background: #FBF8F2; -webkit-backdrop-filter: none; backdrop-filter: none;
+    border-top: 1px solid #E8E1D2; box-shadow: 0 -4px 18px rgba(14, 26, 51, .08);
+  }
+  nav.fixed.bottom-0 > div { padding: 4px 6px; justify-content: stretch; }
+  nav.fixed.bottom-0 button {
+    flex: 1 1 0; min-width: 0; position: relative; color: #7A859D;
+    transition: color .2s, transform .15s cubic-bezier(.3, 1.4, .5, 1);
+  }
+  nav.fixed.bottom-0 button span { font-size: 11px; line-height: 1.2; white-space: nowrap; }
+  nav.fixed.bottom-0 button:active { transform: scale(.93); }
+  nav.fixed.bottom-0 button.text-secondary { color: #0F766E; }
+  nav.fixed.bottom-0 button.text-secondary span { font-weight: 700; }
+  nav.fixed.bottom-0 button.text-secondary::before {
+    content: ""; position: absolute; top: -5px; inset-inline: 24%; height: 3px;
+    border-radius: 0 0 3px 3px; background: #14B8A6; animation: ms-bar .3s cubic-bezier(.2, .8, .2, 1);
+  }
+  @keyframes ms-bar { from { transform: scaleX(0); } }
+
+  .dark nav.fixed.bottom-0 { background: #0F1A33; border-top-color: rgba(255, 255, 255, .1); box-shadow: 0 -4px 18px rgba(0, 0, 0, .35); }
+  .dark nav.fixed.bottom-0 button { color: #9AA6BF; }
+  .dark nav.fixed.bottom-0 button.text-secondary { color: #2DD4BF; }
+}
+@media (prefers-reduced-motion: reduce) {
+  nav.fixed.bottom-0 button, nav.fixed.bottom-0 button.text-secondary::before { transition: none; animation: none; }
+}

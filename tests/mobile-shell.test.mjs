@@ -1,0 +1,20 @@
+// Mobile shell: bottom bar has 5 items, "التصفّح" opens services+products, header CSS only affects phones.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const h = read('index.html'), css = read('css/p/mobile-shell.css'), i18n = read('js/i18n.js'), sw = read('sw.js');
+
+const nav = h.slice(h.indexOf('<nav class="md:hidden fixed bottom-0'), h.indexOf('</nav>', h.indexOf('<nav class="md:hidden fixed bottom-0')));
+assert.equal((nav.match(/<button /g) || []).length, 5, 'bottom bar must have exactly 5 buttons');
+assert.ok(/filterByType\(''\)[^>]*data-mobile-nav="services"/.test(nav), 'browse button opens services with both types');
+assert.ok(!/navigateTo\('cart'\)/.test(nav), 'cart lives in the header, not the bottom bar');
+assert.ok(!/fa-grid-2/.test(nav), 'fa-grid-2 is not in the bundled Font Awesome → icon would be blank');
+assert.ok(/fa-table-cells-large/.test(nav));
+assert.ok(h.indexOf('/css/p/mobile-shell.css') > h.indexOf('/css/csp.css'), 'mobile-shell.css must load after csp.css');
+assert.ok(/'nav\.browse':\s*'التصفّح'/.test(i18n) && /'nav\.browse':\s*'Browse'/.test(i18n), 'i18n key in both languages');
+assert.ok(sw.includes('/css/p/mobile-shell.css'));
+// every rule is wrapped in a phone-only media query; the bell is not forced visible
+const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '');
+assert.ok(!/^\s*nav\./m.test(stripped.replace(/@media[^{]+\{[\s\S]*?\n\}\n/g, '')), 'no unwrapped (all-screens) rules');
+assert.ok(/button\.relative\.w-11:not\(\.hidden\)/.test(css), 'must not un-hide the notification bell');
+console.log('mobile-shell: ok');

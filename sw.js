@@ -19,12 +19,13 @@
  *  6. Runtime cache is capped (it used to grow without limit); Range requests (audio/video) are not touched.
  *  7. A 5xx from the origin falls back to the cached copy when we have one (stale-if-error).
  */
-const LOCAL_CACHE = 'mall-local-v3.36-offline'; // bump on every release: old caches are deleted on activate
+const LOCAL_CACHE = 'mall-local-v3.37-mobile-shell'; // bump on every release: old caches are deleted on activate
 
 const LOCAL_ASSETS = [
   '/index.html',
   '/offline.html',
   '/css/offline.css',
+  '/css/p/mobile-shell.css',
   '/js/offline.js',
   '/manifest.json',
   '/icons/icon-192.png',
