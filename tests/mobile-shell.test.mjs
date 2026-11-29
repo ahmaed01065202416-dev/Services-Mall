@@ -17,4 +17,10 @@ assert.ok(sw.includes('/css/p/mobile-shell.css'));
 const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '');
 assert.ok(!/^\s*nav\./m.test(stripped.replace(/@media[^{]+\{[\s\S]*?\n\}\n/g, '')), 'no unwrapped (all-screens) rules');
 assert.ok(/button\.relative\.w-11:not\(\.hidden\)/.test(css), 'must not un-hide the notification bell');
+// orders list: card re-layout is CSS-only, phone-only, and never touches the payment-method/other logic in js/orders.js
+const ordersBlock = css.slice(css.indexOf('Orders list'));
+assert.ok(/@media \(max-width: 639px\)/.test(ordersBlock), 'order-card rules must be phone-only');
+assert.ok(/\.order-card > div:first-child > div\.flex-1 \{ display: contents; \}/.test(css), 'info wrapper dissolves into the card grid');
+assert.ok(/-webkit-line-clamp: 2/.test(css), 'title wraps to 2 lines instead of overlapping the buttons');
+assert.ok(/flex: 1\.6 1 calc\(58% - 4px\)/.test(css), 'two buttons share one row');
 console.log('mobile-shell: ok');

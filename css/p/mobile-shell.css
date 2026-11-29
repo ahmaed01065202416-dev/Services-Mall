@@ -54,3 +54,53 @@
 @media (prefers-reduced-motion: reduce) {
   nav.fixed.bottom-0 button, nav.fixed.bottom-0 button.text-secondary::before { transition: none; animation: none; }
 }
+
+/* ── Orders list (طلباتي): order cards on phones ──────────────────────────────
+   The card is rendered by js/orders.js as ONE flex-wrap row (image · info · actions). On a phone that row was squeezed:
+   the action buttons overlapped the product title and every detail (date, name, price) wrapped onto two lines.
+   Here the same markup becomes a 2-column grid: [image | title+status] on top, details in a 2-column grid, buttons in a row.
+   CSS only — js/orders.js is untouched. */
+@media (max-width: 639px) {
+  .order-card { padding: 14px; border-radius: 20px; }
+  .order-card > div:first-child {
+    display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start;
+  }
+  .order-card > div:first-child > img { grid-column: 1; grid-row: 1; width: 64px; height: 64px; }
+  /* the info wrapper dissolves so its children can be placed on the card's grid */
+  .order-card > div:first-child > div.flex-1 { display: contents; }
+
+  /* title block + status */
+  .order-card > div:first-child > div.flex-1 > div:first-child {
+    grid-column: 2; grid-row: 1; min-width: 0;
+    flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; gap: 6px;
+  }
+  .order-card h3 {
+    white-space: normal; overflow: hidden; overflow-wrap: anywhere; text-overflow: clip;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    font-size: 16px; line-height: 1.5;
+  }
+  .order-card .status-badge { align-self: flex-start; }
+
+  /* details: 2 columns, dashed divider */
+  .order-card > div:first-child > div.flex-1 > div.gap-4.mt-3 {
+    grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px;
+    margin-top: 2px; padding-top: 12px; border-top: 1px dashed #E8E1D2;
+  }
+  .order-card > div:first-child > div.flex-1 > div.gap-4.mt-3 > span { min-width: 0; overflow-wrap: anywhere; }
+  .order-card > div:first-child > div.flex-1 > div.gap-4.mt-3 > span.font-black { font-size: 14.5px; }
+  .order-card > div:first-child > div.flex-1 > div.gap-4.mt-3 > span:nth-child(4) { display: none; }  /* payment method: shown in the workspace */
+
+  /* escrow note */
+  .order-card > div:first-child > div.flex-1 > div.w-fit { grid-column: 1 / -1; width: auto; margin-top: 0; }
+
+  /* actions: one row under the details instead of squeezing beside the title */
+  .order-card > div:first-child > div.flex-col:last-child {
+    grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 8px; width: 100%; margin-top: 2px;
+  }
+  /* two buttons share one row (58% / 42%); a lone button is full width; 3+ buttons wrap two per row */
+  .order-card > div:first-child > div.flex-col:last-child > * {
+    flex: 1 1 calc(42% - 4px); min-height: 46px; justify-content: center; white-space: nowrap;
+    padding-inline: 12px; font-size: 14px; border-radius: 12px;
+  }
+  .order-card > div:first-child > div.flex-col:last-child > .btn-primary { flex: 1.6 1 calc(58% - 4px); }
+}
