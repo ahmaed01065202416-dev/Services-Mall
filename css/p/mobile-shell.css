@@ -104,3 +104,19 @@
   }
   .order-card > div:first-child > div.flex-col:last-child > .btn-primary { flex: 1.6 1 calc(58% - 4px); }
 }
+
+/* ── Home hero (phones) ─────────────────────────────────────────────────────────
+   Bug: the hero is a grid with "grid-template-columns: 1fr" (= minmax(auto, 1fr)), so the widest child (the search card /
+   store mock, ~381px) stretched the column beyond the 350px available. In RTL the column starts at the right edge, so the
+   overflow went LEFT and was clipped by the hero (overflow:hidden): the search card and the illustration were cut off at the
+   left edge. minmax(0, 1fr) keeps the column inside the screen. */
+@media (max-width: 639px) {
+  :is(#mallDesign, #mallDesignEnd, #mallDesignB, #mallDesignBEnd) .hero { grid-template-columns: minmax(0, 1fr); }
+  :is(#mallDesign, #mallDesignEnd, #mallDesignB, #mallDesignBEnd) .hero > * { min-width: 0; }
+  :is(#mallDesign, #mallDesignEnd) .hero h1 { font-size: clamp(1.9rem, 8.6vw, 2.25rem); line-height: 1.3; margin: 14px 0 12px; }
+  :is(#mallDesign, #mallDesignEnd) .hero .lead { font-size: 1rem; line-height: 1.85; }
+  /* search card: the placeholder is longer than the field on phones → ellipsis instead of a hard cut.
+     (font-size stays 16px: smaller makes iOS zoom the page when the field is focused) */
+  :is(#mallDesign, #mallDesignEnd) .msearch input { text-overflow: ellipsis; min-width: 0; }
+  :is(#mallDesign, #mallDesignEnd) .msearch button.bg-secondary { padding-inline: 16px; }
+}

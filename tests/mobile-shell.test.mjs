@@ -23,4 +23,9 @@ assert.ok(/@media \(max-width: 639px\)/.test(ordersBlock), 'order-card rules mus
 assert.ok(/\.order-card > div:first-child > div\.flex-1 \{ display: contents; \}/.test(css), 'info wrapper dissolves into the card grid');
 assert.ok(/-webkit-line-clamp: 2/.test(css), 'title wraps to 2 lines instead of overlapping the buttons');
 assert.ok(/flex: 1\.6 1 calc\(58% - 4px\)/.test(css), 'two buttons share one row');
+// home hero: the grid column must not grow past the screen (the bug that cut the search card at the left edge)
+const hero = css.slice(css.indexOf('Home hero'));
+assert.ok(/@media \(max-width: 639px\)/.test(hero), 'hero rules are phone-only');
+assert.ok(/\.hero \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(hero), 'hero column uses minmax(0,1fr)');
+assert.ok(!/\.msearch input \{[^}]*font-size/.test(hero), 'search input stays 16px (smaller makes iOS zoom on focus)');
 console.log('mobile-shell: ok');
