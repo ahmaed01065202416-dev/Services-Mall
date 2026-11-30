@@ -32,5 +32,5 @@ test('client: bundle with per-section fallback; listing from the API with Firest
     const s = read('js/services.js');
     assert.ok(/fetch\('\/api\/services-list'/.test(s) && /_apiMode = false/.test(s) && /collection\(COLLECTIONS\.SERVICES\)\s*\.where\('active', '==', true\)\s*\.orderBy\('createdAt', 'desc'\)/.test(s));
     assert.ok(/_apiUsed && !reset\) \{ newServices = \[\]; _hasMore = false; \}/.test(s));
-    assert.ok(/object-cover group-hover:scale-105 transition-transform duration-500"\s*loading="lazy"/.test(s), 'card covers stay lazy');
+    assert.ok(/object-(?:cover|contain) group-hover:scale-105 transition-transform duration-500"\s*loading="lazy"/.test(s), 'card covers stay lazy');
 });

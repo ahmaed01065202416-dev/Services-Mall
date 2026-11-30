@@ -97,6 +97,7 @@ async function saveProduct(body, env, auth) {
     if (list.reduce((n, u) => n + u.length, 0) > 880000) throw err(400, 'حجم الصور كبير — قلل عدد الصور أو استخدم صور أصغر');
     const storeId = safeId(body.storeId) || auth.uid, store = await fsGet(env, `stores/${storeId}`);
     if (!store || store.ownerId !== auth.uid) throw err(400, 'اختار متجر من متاجرك (أنشئ متجرك الأول)');
+    if (store.storeType && store.storeType !== 'affiliate') throw err(400, 'المتجر ده مش متجر تسويق بالعمولة — اختار متجر تسويق أو أنشئ واحد');
 
     const data = { title, description, category, price, platformName, storeId, image: list[0], images: list, trackParam, updatedAt: new Date() };
     let id = safeId(body.id);
@@ -111,6 +112,115 @@ async function saveProduct(body, env, auth) {
     }
     await fsSet(env, `affiliate_products/${id}/private/link`, { url, updatedAt: new Date() });
     return { id };
+}
+// ── link import: paste a product link → title / description / photos / price ─────────────────────
+// Server-side (the browser can't read other sites: CORS + CSP). Marketer-only, https-only, manual redirect
+// following with a host check on every hop (SSRF guard), small body/image caps. Works from the page's own
+// <meta og:*>, JSON-LD "Product" and — for Amazon — its product markup. Sites that block bots (Amazon often does
+// from datacenter IPs) return what we could read + `blocked: true`, and the form simply stays manual.
+const PLATFORMS = [[/(^|\.)amazon\.|(^|\.)amzn\.|(^|\.)a\.co$|^link\.amazon$/i, 'أمازون'], [/(^|\.)noon\.com$/i, 'نون'], [/(^|\.)jumia\./i, 'جوميا'], [/(^|\.)aliexpress\./i, 'علي إكسبرس'], [/(^|\.)temu\.com$/i, 'تيمو'], [/(^|\.)shein\./i, 'شي إن'], [/(^|\.)ebay\./i, 'إيباي'], [/(^|\.)2b\.com\.eg$/i, '2B']];
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+const linkHits = new Map();   // best-effort per-isolate throttle (the endpoint is already marketer-only)
+function hostOk(h) {
+    h = String(h || '').toLowerCase();
+    if (!h || !h.includes('.') || h.length > 120 || /^\[|:/.test(h)) return false;                 // no IPv6 literals / ports-in-host tricks
+    if (/^(localhost|.*\.local|.*\.internal|.*\.localhost)$/.test(h)) return false;
+    const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (m) { const [a, b] = [+m[1], +m[2]]; if (a === 10 || a === 127 || a === 0 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) return false; }
+    return true;
+}
+const decodeEnt = t => String(t || '').replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (_, e) => { e = e.toLowerCase(); if (e[0] === '#') { const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ' '; } return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' })[e] || ' '; });
+const stripTags = t => decodeEnt(String(t || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+async function getText(url, env) {
+    let cur = url;
+    for (let hop = 0; hop < 6; hop++) {
+        const u = new URL(cur);
+        if (u.protocol !== 'https:' || !hostOk(u.hostname)) throw err(400, 'الرابط ده مش مسموح');
+        const res = await fetch(u.toString(), { redirect: 'manual', headers: { 'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'ar-EG,ar;q=0.9,en;q=0.8' }, signal: AbortSignal.timeout(8000) });
+        if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { cur = new URL(res.headers.get('location'), u).toString(); continue; }
+        const buf = await res.arrayBuffer();
+        return { status: res.status, finalUrl: u.toString(), html: new TextDecoder('utf-8').decode(buf.byteLength > 3e6 ? buf.slice(0, 3e6) : buf) };
+    }
+    throw err(400, 'الرابط بيحوّل كتير — جرّب الرابط الأصلي');
+}
+function metas(html) {
+    const out = {};
+    for (const tag of html.match(/<meta\s[^>]*>/gi) || []) {
+        const a = {}; tag.replace(/([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)')/g, (_, k, __, v1, v2) => { a[k.toLowerCase()] = v1 !== undefined ? v1 : v2; return ''; });
+        const key = (a.property || a.name || '').toLowerCase();
+        if (key && a.content) (out[key] = out[key] || []).push(decodeEnt(a.content));
+    }
+    return out;
+}
+function jsonLdProduct(html) {
+    const re = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi; let m;
+    while ((m = re.exec(html))) {
+        let j; try { j = JSON.parse(m[1].trim()); } catch (_) { continue; }
+        const stack = Array.isArray(j) ? j.slice() : [j];
+        while (stack.length) { const o = stack.shift(); if (!o || typeof o !== 'object') continue; if (Array.isArray(o['@graph'])) stack.push(...o['@graph']); const t = [].concat(o['@type'] || []); if (t.includes('Product')) return o; }
+    }
+    return null;
+}
+const toNum = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^\d.,]/g, '').replace(/,(\d{3})/g, '$1').replace(',', '.')); return n > 0 && n < 1e7 ? r2(n) : 0; };
+function currencyOf(txt) { txt = String(txt || ''); if (/EGP|ج\.?\s?م|E£|جنيه/i.test(txt)) return 'EGP'; if (/SAR|ر\.?\s?س|﷼/i.test(txt)) return 'SAR'; if (/AED|د\.?\s?إ/i.test(txt)) return 'AED'; if (/\$|USD/i.test(txt)) return 'USD'; if (/€|EUR/i.test(txt)) return 'EUR'; return ''; }
+const bigAmazonImg = u => u.replace(/\._[A-Za-z0-9_,%-]+_\.(jpe?g|png|webp)$/i, '._SL700_.$1');
+function pageData(html, finalUrl) {
+    const M = metas(html), host = new URL(finalUrl).hostname, isAmz = /amazon\./i.test(host);
+    const ld = jsonLdProduct(html) || {};
+    let title = stripTags((M['og:title'] || [])[0] || ld.name || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+    let description = stripTags((M['og:description'] || M['description'] || [])[0] || ld.description || '');
+    let imgs = [].concat((M['og:image'] || []), (M['twitter:image'] || []), ld.image ? [].concat(ld.image).map(i => typeof i === 'string' ? i : (i && i.url) || '') : []);
+    let price = 0, currency = '';
+    const off = Array.isArray(ld.offers) ? ld.offers[0] : ld.offers;
+    if (off) { price = toNum(off.price || off.lowPrice); currency = String(off.priceCurrency || '').toUpperCase(); }
+    if (!price && (M['product:price:amount'] || [])[0]) { price = toNum(M['product:price:amount'][0]); currency = String((M['product:price:currency'] || [])[0] || '').toUpperCase(); }
+    if (isAmz) {
+        const t = html.match(/<span[^>]*id=["']productTitle["'][^>]*>([\s\S]*?)<\/span>/i); if (t) title = stripTags(t[1]);
+        const bl = (html.match(/id=["']feature-bullets["'][\s\S]*?<\/ul>/i) || [''])[0].match(/<li[\s\S]*?<\/li>/gi) || [];
+        if (bl.length) description = bl.map(stripTags).filter(Boolean).join(' • ');
+        const hi = []; let m; const re = /"hiRes"\s*:\s*"(https:[^"]+)"/g; while ((m = re.exec(html))) hi.push(m[1].replace(/\\\//g, '/'));
+        const lm = html.match(/data-a-dynamic-image=["']([^"']+)["']/i); if (lm) { try { Object.keys(JSON.parse(decodeEnt(lm[1]))).forEach(u => hi.push(u)); } catch (_) {} }
+        imgs = hi.concat(imgs);
+        if (!price) { const pm = html.match(/<span class="a-offscreen">([^<]+)<\/span>/i); if (pm) { price = toNum(pm[1]); currency = currencyOf(pm[1]); } }
+        title = title.replace(/^Amazon\.[a-z.]+\s*:\s*/i, '');
+    }
+    imgs = [...new Set(imgs.map(u => String(u || '').trim()).filter(u => /^https:\/\//i.test(u)).map(u => isAmz && /media-amazon|images-amazon/i.test(u) ? bigAmazonImg(u) : u))].slice(0, 8);
+    return { title: clean(title, 120), description: clean(description, 2000), imgs, price, currency };
+}
+function toB64(buf) { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
+async function grabImages(urls) {
+    const out = []; let total = 0;
+    for (const u of urls) {
+        if (out.length >= 5 || total > 700000) break;
+        try {
+            const x = new URL(u); if (x.protocol !== 'https:' || !hostOk(x.hostname)) continue;
+            const res = await fetch(x.toString(), { headers: { 'User-Agent': UA, 'Accept': 'image/*' }, signal: AbortSignal.timeout(6000) });
+            const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+            if (!res.ok || !/^image\/(jpeg|png|webp)$/.test(ct)) continue;
+            const buf = await res.arrayBuffer(); if (buf.byteLength < 2000 || buf.byteLength > 330000) continue;
+            const d = `data:${ct};base64,${toB64(buf)}`; if (total + d.length > 800000) continue;
+            out.push(d); total += d.length;
+        } catch (_) { /* skip this image */ }
+    }
+    return out;
+}
+async function fetchLink(body, env, auth) {
+    await requireMarketer(env, auth.uid);
+    const now = Date.now(), hits = (linkHits.get(auth.uid) || []).filter(t => now - t < 60000);
+    if (hits.length >= 8) throw err(429, 'استنى دقيقة وجرّب تاني');
+    hits.push(now); linkHits.set(auth.uid, hits);
+    const url = cleanUrl(body.url);
+    let page;
+    try { page = await getText(url, env); } catch (e) { if (e.status) throw e; throw err(502, 'مقدرتش أفتح الرابط — كمّل البيانات يدوي'); }
+    const host = new URL(page.finalUrl).hostname.replace(/^www\./, '');
+    const platformName = (PLATFORMS.find(p => p[0].test(host)) || [0, host])[1];
+    const d = pageData(page.html, page.finalUrl);
+    const captcha = /api-services-support@amazon|Type the characters you see|captcha|robot check/i.test(page.html.slice(0, 60000)) && !d.title;
+    const blocked = captcha || page.status >= 400 || (!d.title && !d.imgs.length);
+    const images = blocked ? [] : await grabImages(d.imgs);
+    // Only a price in EGP is shown as-is; other currencies would mislead Egyptian buyers → left empty for the marketer.
+    const priceEgp = d.price && (!d.currency || d.currency === 'EGP') ? d.price : 0;
+    return { found: { title: blocked ? '' : d.title, description: blocked ? '' : d.description, images, price: priceEgp, foreignPrice: d.price && !priceEgp ? { amount: d.price, currency: d.currency } : null, platformName, url: page.finalUrl }, blocked };
 }
 async function toggleProduct(body, env, auth) {
     const id = safeId(body.id), cur = id && await fsGet(env, `affiliate_products/${id}`);
@@ -291,7 +401,7 @@ export async function onRequest(context) {
     const tok = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     const auth = tok ? await verifyIdToken(tok, env) : null;
     if (!auth) return json(401, CORS, { error: 'يجب تسجيل الدخول' });
-    const handlers = { saveProduct, toggleProduct, trackOrder, confirmOrder, cancelOrder, buyPlan, payDuesWallet, payDuesInvoice };
+    const handlers = { saveProduct, fetchLink, toggleProduct, trackOrder, confirmOrder, cancelOrder, buyPlan, payDuesWallet, payDuesInvoice };
     try {
         if (body.action === 'adminBlockProduct') {
             if (!(await isAdminUid(env, auth.uid))) return json(403, CORS, { error: 'للإدارة فقط' });

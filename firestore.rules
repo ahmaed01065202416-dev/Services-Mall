@@ -680,7 +680,8 @@ service cloud.firestore {
       allow create: if isSeller() && !sellerBlocked()
                     && (storeId == request.auth.uid || storeId.matches(request.auth.uid + '_[2-5]'))
                     && request.resource.data.ownerId == request.auth.uid
-                    && request.resource.data.keys().hasOnly(['ownerId','name','description','logo','banner','tagline','themeColor','theme','layout','announcement','shippingPolicy','returnPolicy','country','city','categories','status','createdAt','updatedAt'])
+                    && request.resource.data.keys().hasOnly(['ownerId','name','description','logo','banner','tagline','themeColor','theme','layout','announcement','shippingPolicy','returnPolicy','country','city','categories','storeType','status','createdAt','updatedAt'])
+                    && request.resource.data.get('storeType', 'products') in ['products','services','affiliate']
                     && request.resource.data.keys().hasAll(['ownerId','name','createdAt'])
                     && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
                     && request.resource.data.get('status', 'active') in ['active','paused']
@@ -693,7 +694,9 @@ service cloud.firestore {
       allow update: if isAdmin() || (
                       isSellerOwner(resource.data.ownerId) && isSeller() && !sellerBlocked()
                       && request.resource.data.diff(resource.data).affectedKeys()
-                           .hasOnly(['name','description','logo','banner','tagline','themeColor','theme','layout','announcement','shippingPolicy','returnPolicy','country','city','categories','status','updatedAt','productAnim','customTheme'])
+                           .hasOnly(['name','description','logo','banner','tagline','themeColor','theme','layout','announcement','shippingPolicy','returnPolicy','country','city','categories','storeType','status','updatedAt','productAnim','customTheme'])
+                      && request.resource.data.get('storeType', 'products') in ['products','services','affiliate']
+                      && (!('storeType' in resource.data) || request.resource.data.storeType == resource.data.storeType)
                       && request.resource.data.get('productAnim', 'fade') in ['none','fade','zoom','flip','slide','wave','blur','spin','bounce','tilt','shine']
                       && (request.resource.data.get('customTheme', null) == null || request.resource.data.customTheme is map)
                       && (!('categories' in request.resource.data) || (request.resource.data.categories is list

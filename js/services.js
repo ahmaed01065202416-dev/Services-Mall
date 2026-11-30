@@ -457,9 +457,9 @@
             return `
             <div class="service-card card group cursor-pointer" data-on-click="ServicesManager.openServiceDetail('${s.id}')">
               <!-- Thumbnail -->
-              <div class="relative overflow-hidden">
+              <div class="relative overflow-hidden bg-gray-50">
                 <img src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'}"
-                  class="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"
+                  class="w-full h-48 object-contain group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"
                   data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'">
                 ${s.featured ? '<span class="absolute top-3 start-3 bg-gradient-to-r from-navy-700 to-turquoise-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow"><i class="fa-solid fa-star"></i> مميز</span>' : ''}
@@ -497,15 +497,16 @@
                 <h3 class="font-black text-gray-900 text-sm leading-snug mb-3 line-clamp-2" data-style="min-height:2.5rem">${escapeHtml(s.title || '—')}</h3>
 
                 <!-- Rating -->
-                <div class="flex items-center gap-1 mb-3">
-                  ${Array.from({length:5},(_,i) => `<i class="fa-solid fa-star text-xs ${i < stars ? 'text-yellow-400' : 'text-gray-200'}"></i>`).join('')}
-                  <span class="text-xs text-gray-400 font-medium">(${s.reviewCount || 0})</span>
+                <div class="flex items-center gap-1 mb-3 h-4">
+                  ${(Number(s.reviewCount) || 0) > 0
+                    ? Array.from({length:5},(_,i) => `<i class="fa-solid fa-star text-xs ${i < stars ? 'text-yellow-400' : 'text-gray-200'}"></i>`).join('') + `<span class="text-xs text-gray-400 font-medium">(${s.reviewCount})</span>`
+                    : `<span class="text-xs text-gray-400 font-medium">${isAr ? 'جديد — بدون تقييمات' : 'New — no reviews yet'}</span>`}
                 </div>
 
                 <!-- Price & delivery -->
                 <div class="flex items-center justify-between">
                   <div>
-                    <p class="text-xs text-gray-400">${isAr ? 'يبدأ من' : 'Starting at'}</p>
+                    <p class="text-xs text-gray-400">${s.listingType === 'product' ? (isAr ? 'السعر' : 'Price') : (isAr ? 'يبدأ من' : 'Starting at')}</p>
                     <p class="font-black text-navy-900 text-base" data-price-egp="${s.price||0}">${price}</p>
                   </div>
                   <div class="text-end">
@@ -801,11 +802,33 @@ ${s.listingType === 'product' ? `<p class="text-navy-100 text-xs mt-1"><i class=
                 const stores = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 if (!stores.length) { box.classList.add('hidden'); return; }
                 const wanted = (service && service.storeId) || AppState.pendingStoreId || user.uid;
+                // An affiliate (commission) store holds link products added from its own «منتجات التسويق» tab, not listings here.
+                const hosts = service ? stores : stores.filter(x => x.storeType !== 'affiliate');
+                this._addStores = hosts;
+                if (!hosts.length) {
+                    box.classList.remove('hidden');
+                    box.innerHTML = `<p class="text-sm font-bold text-amber-700">${AppState.language === 'en' ? 'Your stores are commission-marketing stores. Add their products from the «Marketing products» tab in My Store, or create a products / services store.' : 'متاجرك كلها متاجر تسويق بالعمولة — أضف منتجاتها من تبويب «منتجات التسويق» في متجري، أو أنشئ متجر منتجات / خدمات.'}</p>`;
+                    const f = document.querySelector('#addServiceContent form'); if (f) f.classList.add('hidden');
+                    return;
+                }
+                const typeLabel = (x) => x.storeType === 'products' ? (AppState.language === 'en' ? ' — products' : ' — منتجات') : x.storeType === 'services' ? (AppState.language === 'en' ? ' — services' : ' — خدمات') : '';
                 const sel = document.getElementById('svcStoreId');
-                sel.innerHTML = stores.map(x => `<option value="${x.id}" ${x.id === wanted ? 'selected' : ''}>${escapeHtml(x.name || x.id)}</option>`).join('');
+                const pick = hosts.some(x => x.id === wanted) ? wanted : hosts[0].id;
+                sel.innerHTML = hosts.map(x => `<option value="${x.id}" ${x.id === pick ? 'selected' : ''}>${escapeHtml(x.name || x.id)}${typeLabel(x)}</option>`).join('');
                 box.classList.remove('hidden');
+                if (!service) this._applyStoreType();   // editing keeps the listing's own kind
             } catch (_) { box.classList.add('hidden'); }
             AppState.pendingStoreId = null;
+        },
+        // A products store only takes products, a services store only services (older stores without a type take both).
+        _applyStoreType() {
+            const sel = document.getElementById('svcStoreId'), sv = document.getElementById('svcTypeService'), pr = document.getElementById('svcTypeProduct');
+            if (!sel || !sv || !pr) return;
+            const st = (this._addStores || []).find(x => x.id === sel.value), type = st && st.storeType;
+            sv.closest('label').classList.toggle('hidden', type === 'products');
+            pr.closest('label').classList.toggle('hidden', type === 'services');
+            if (type === 'products' && !pr.checked) { pr.checked = true; this.toggleListingType(); }
+            if (type === 'services' && !sv.checked) { sv.checked = true; this.toggleListingType(); }
         },
 
         _renderAddServiceFormBase(service = null, defaultType) {
@@ -1036,7 +1059,7 @@ ${[0,3,7,14,30].map(v => `<button type="button" data-on-click="document.getEleme
                     <!-- Which of my stores shows this listing -->
                     <div id="svcStoreBox" class="hidden bg-white border-2 border-navy-100 rounded-2xl p-4">
                       <label class="block text-sm font-black text-gray-800 mb-1"><i class="fa-solid fa-store text-navy-600 me-1"></i>${isAr?'المتجر':'Store'}</label>
-                      <select id="svcStoreId" class="form-input w-full"></select>
+                      <select id="svcStoreId" data-on-change="ServicesManager._applyStoreType()" class="form-input w-full"></select>
                     </div>
 
                     <!-- ⚠️ ADDED: optional availability limits — a stock count, an
@@ -1334,6 +1357,14 @@ document.getElementById('svcDigitalNotice')?.classList.toggle('hidden', isProduc
                 return;
             }
 
+            {   // the chosen store's type must allow this kind of listing (checked BEFORE anything is uploaded)
+                const ss = document.getElementById('svcStoreId');
+                const st = ss && ss.value && ((window.ServicesManager && window.ServicesManager._addStores) || []).find(x => x.id === ss.value), ty = st && st.storeType;
+                if ((ty === 'products' && listingType !== 'product') || (ty === 'services' && listingType !== 'service')) {
+                    showToast(AppState.language === 'en' ? 'This store type does not accept this kind of listing' : 'نوع المتجر ده مش بيقبل النوع ده من الإعلانات', 'warning'); return;
+                }
+            }
+
             showLoading(AppState.language==='en'?'Publishing...':'جاري النشر...');
             try {
                 // Upload new photos IN ORDER and keep saved ones as they are → the first one is the cover.
@@ -1367,11 +1398,11 @@ document.getElementById('svcDigitalNotice')?.classList.toggle('hidden', isProduc
                 // the whole update was rejected. And on create the rules require sellerVerified == false, so a
                 // verified seller couldn't even publish. Trust fields are now never sent from the browser.
                 if (!editId) data.sellerId = user.uid;
+                { const ss = document.getElementById('svcStoreId'); if (ss && ss.value) data.storeId = ss.value; }   // every listing (product OR service) belongs to the chosen store
                 if (listingType === 'product') {
                     data.digitalDelivery = digitalDelivery;
                     if (!(_editing && _editing.dropship)) data.stockLimit = stockLimit;   // null = unlimited — dropship stock belongs to the supplier (kept in sync by the server)
                     data.expiryDate = expiryDate;   // null = no expiry
-                    { const ss = document.getElementById('svcStoreId'); if (ss && ss.value) data.storeId = ss.value; }
                     if (category !== 'digital') {
                         const fee = Math.max(0, Math.min(2000, parseFloat(document.getElementById('svcShippingFee')?.value) || 0));
                         data.shippingFee  = Math.round(fee * 100) / 100;

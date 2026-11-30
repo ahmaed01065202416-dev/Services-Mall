@@ -57,38 +57,41 @@
             if (w) { try { w.opener = null; } catch (e) {} w.location.href = r.url; } else { window.location.href = r.url; }
         } catch (e) { if (w) w.close(); toast(e.message, 'error'); }
     }
-    async function renderStoreProducts(storeId, container) {
+    // opts.main = this IS an affiliate (commission) store: these products are the whole store → proper heading + empty message.
+    async function renderStoreProducts(storeId, container, opts) {
         if (!container) return;
+        var main = !!(opts && opts.main);
         container.innerHTML = '';
         try {
-            var cfg = await settings(); if (!cfg.AFF_ENABLED) return;
+            var cfg = await settings();
+            if (!cfg.AFF_ENABLED) { if (main) container.innerHTML = '<p class="text-center text-gray-400 py-12">' + (ar() ? 'منتجات المتجر غير متاحة مؤقتاً' : 'Store products are temporarily unavailable') + '</p>'; return; }
             var snap = await window.db.collection('affiliate_products').where('storeId', '==', storeId).where('active', '==', true).limit(100).get();
             var list = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (p) { return !p.blocked; });
-            if (!list.length) return;
-            container.innerHTML = '<h3 class="font-black text-gray-900 mb-3 mt-8"><i class="fa-solid fa-link me-1 text-turquoise-600"></i>' + (ar() ? 'منتجات مقترحة من منصات شريكة' : 'Recommended partner products') + '</h3>' +
+            if (!list.length) { if (main) container.innerHTML = '<p class="text-center text-gray-400 py-12">' + (ar() ? 'مفيش منتجات في المتجر ده لسه' : 'No products in this store yet') + '</p>'; return; }
+            container.innerHTML = (main ? '' : '<h3 class="font-black text-gray-900 mb-3 mt-8"><i class="fa-solid fa-link me-1 text-turquoise-600"></i>' + (ar() ? 'منتجات مقترحة من منصات شريكة' : 'Recommended partner products') + '</h3>') +
                 '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">' + list.map(function (p) {
-                    return '<div class="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm flex flex-col"><div class="h-40 bg-gray-100"><img src="' + esc(p.image) + '" class="w-full h-full object-cover" loading="lazy" alt=""></div>' +
+                    return '<div class="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm flex flex-col"><div class="h-48 bg-gray-50"><img src="' + esc(p.image) + '" class="w-full h-full object-contain" loading="lazy" alt=""></div>' +
                         '<div class="p-3 flex flex-col gap-1.5 flex-1"><p class="font-black text-sm text-gray-900 line-clamp-2">' + esc(p.title) + '</p>' +
                         '<p class="text-xs text-gray-400"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i>' + esc(p.platformName) + '</p>' +
                         (Number(p.price) > 0 ? '<p class="font-black text-navy-800 text-sm">' + money(p.price) + '</p>' : '') +
-                        '<button data-aff-order="' + esc(p.id) + '" class="mt-auto text-xs font-bold py-2 rounded-xl bg-turquoise-600 text-white hover:bg-turquoise-700">' + (ar() ? 'اطلب من ' : 'Order on ') + esc(p.platformName) + '</button></div></div>';
-                }).join('') + '</div><p class="text-[11px] text-gray-400 mt-2">' + (ar() ? 'الدفع بيتم على المنصة الشريكة، ومال الخدمات بيتتبع طلبك فقط.' : 'Payment is made on the partner platform; we only track your order.') + '</p>';
+                        '<button data-aff-order="' + esc(p.id) + '" class="mt-auto text-xs font-bold py-2 rounded-xl bg-turquoise-600 text-white hover:bg-turquoise-700">' + (ar() ? 'اشتري من ' : 'Buy on ') + esc(p.platformName) + '</button></div></div>';
+                }).join('') + '</div><p class="text-[11px] text-gray-400 mt-2">' + (ar() ? 'الدفع بيتم على المنصة الشريكة، ومال الخدمات بيتتبع طلبك فقط. الأسعار استرشادية وممكن تختلف على المنصة.' : 'Payment is made on the partner platform; we only track your order. Prices are indicative and may differ there.') + '</p>';
             container.querySelectorAll('[data-aff-order]').forEach(function (b) { b.onclick = function () { order(b.getAttribute('data-aff-order')); }; });
         } catch (e) { container.innerHTML = ''; }
     }
 
     // ═══════════════════ MARKETER TAB (inside «متجري») ═══════════════════
-    async function renderMarketerTab(container) {
+    async function renderMarketerTab(container, storeId) {
         var me = uid(); if (!me) return;
         container.innerHTML = loading();
         var cfg = await settings();
         if (!cfg.AFF_ENABLED) { container.innerHTML = '<p class="text-center text-gray-400 py-12">' + (ar() ? 'منتجات التسويق غير متاحة حالياً' : 'Marketing products are currently disabled') + '</p>'; return; }
         var acct = {}, prods = [], ords = [], plans = [];
         try { var a = await window.db.collection('marketer_accounts').doc(me).get(); acct = a.exists ? a.data() : {}; } catch (e) {}
-        try { var ps = await window.db.collection('affiliate_products').where('marketerId', '==', me).get(); prods = ps.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).sort(function (x, y) { return ms(y.createdAt) - ms(x.createdAt); }); } catch (e) {}
-        try { var os = await window.db.collection('affiliate_orders').where('marketerId', '==', me).limit(100).get(); ords = os.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).sort(function (x, y) { return ms(y.createdAt) - ms(x.createdAt); }); } catch (e) {}
+        try { var ps = await window.db.collection('affiliate_products').where('marketerId', '==', me).get(); prods = ps.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (x) { return !storeId || (x.storeId || me) === storeId; }).sort(function (x, y) { return ms(y.createdAt) - ms(x.createdAt); }); } catch (e) {}
+        try { var os = await window.db.collection('affiliate_orders').where('marketerId', '==', me).limit(100).get(); ords = os.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (x) { return !storeId || (x.storeId || me) === storeId; }).sort(function (x, y) { return ms(y.createdAt) - ms(x.createdAt); }); } catch (e) {}
         if (cfg.AFF_SUB_ENABLED) { try { var pl = await window.db.collection('marketer_plans').get(); plans = pl.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (p) { return p.enabled !== false; }).sort(function (x, y) { return (x.price || 0) - (y.price || 0); }); } catch (e) {} }
-        var again = function () { renderMarketerTab(container); };
+        var again = function () { renderMarketerTab(container, storeId); };
 
         var owed = Number(acct.owed) || 0, subUntil = ms(acct.subscriptionUntil), subOk = subUntil > Date.now();
         var blocked = (cfg.AFF_SUB_ENABLED && cfg.AFF_SUB_REQUIRED && !subOk) || (cfg.AFF_DEBT_LIMIT > 0 && owed >= cfg.AFF_DEBT_LIMIT);
@@ -103,7 +106,7 @@
         }).join('') + '</div></div>' : '';
         var prodBox = '<div class="flex justify-between items-center mb-3"><h3 class="font-black text-gray-900">' + (ar() ? 'منتجاتي (' : 'My products (') + prods.length + ')</h3><button id="affNew" class="btn-primary text-sm px-4 py-2"><i class="fa-solid fa-plus me-1"></i>' + (ar() ? 'منتج برابط خارجي' : 'Add external product') + '</button></div>' +
             (prods.length ? '<div class="space-y-3 mb-6">' + prods.map(function (p) {
-                return '<div class="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex gap-3"><img loading="lazy" decoding="async" src="' + esc(p.image) + '" class="w-16 h-16 rounded-xl object-cover flex-shrink-0" alt=""><div class="flex-1 min-w-0"><p class="font-black text-sm truncate">' + esc(p.title) + '</p><p class="text-xs text-gray-500 mt-1">' + esc(p.platformName) + ' • ' + (ar() ? 'ضغطات ' : 'clicks ') + (p.clicks || 0) + ' • ' + (ar() ? 'مؤكد ' : 'confirmed ') + (p.confirmedCount || 0) + '</p>' +
+                return '<div class="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex gap-3"><img loading="lazy" decoding="async" src="' + esc(p.image) + '" class="w-16 h-16 rounded-xl object-contain bg-gray-50 flex-shrink-0" alt=""><div class="flex-1 min-w-0"><p class="font-black text-sm truncate">' + esc(p.title) + '</p><p class="text-xs text-gray-500 mt-1">' + esc(p.platformName) + ' • ' + (ar() ? 'ضغطات ' : 'clicks ') + (p.clicks || 0) + ' • ' + (ar() ? 'مؤكد ' : 'confirmed ') + (p.confirmedCount || 0) + '</p>' +
                     (p.blocked ? '<p class="text-xs text-red-500 font-bold mt-1">' + (ar() ? 'موقوف من الإدارة' : 'Blocked by admin') + '</p>' : '<div class="flex gap-2 mt-2"><button data-edit="' + esc(p.id) + '" class="text-xs px-3 py-1.5 bg-navy-50 text-navy-700 rounded-lg font-bold">' + (ar() ? 'تعديل' : 'Edit') + '</button><button data-tgl="' + esc(p.id) + '" data-on="' + (p.active !== false ? '1' : '0') + '" class="text-xs px-3 py-1.5 rounded-lg font-bold ' + (p.active !== false ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500') + '">' + (p.active !== false ? (ar() ? 'ظاهر' : 'Visible') : (ar() ? 'مخفي' : 'Hidden')) + '</button></div>') + '</div></div>';
             }).join('') + '</div>' : '<p class="text-center text-gray-400 py-8 mb-4">' + (ar() ? 'لسه ما أضفتش منتجات' : 'No products yet') + '</p>');
         var ordBox = '<h3 class="font-black text-gray-900 mb-3">' + (ar() ? 'الطلبات المتتبعة' : 'Tracked orders') + '</h3>' + (ords.length ? '<div class="space-y-3">' + ords.map(function (o) {
@@ -136,10 +139,10 @@
     function openForm(p, done) {
         p = p || {}; photos = [].concat(p.image ? [p.image] : [], (p.images || []).filter(function (u) { return u !== p.image; })).slice(0, 5).map(function (u) { return { url: u }; });
         modal('<div class="flex justify-between items-start mb-3"><h3 class="font-black text-lg">' + (p.id ? (ar() ? 'تعديل المنتج' : 'Edit product') : (ar() ? 'منتج برابط خارجي' : 'External product')) + '</h3><button id="affX" class="text-gray-400 text-xl">&times;</button></div><div class="space-y-3">' +
+            field(ar() ? 'رابط المنتج على المنصة (https)' : 'Product link (https)', '<div class="flex gap-2 mt-1"><input id="afU" class="input-field flex-1 min-w-0" dir="ltr" placeholder="https://..." value=""><button type="button" id="afFetch" class="px-3 text-xs font-bold bg-navy-700 text-white rounded-xl whitespace-nowrap"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>' + (ar() ? 'جلب البيانات' : 'Fetch') + '</button></div><span id="afFetchMsg" class="text-[11px] text-gray-400 block mt-1">' + (p.id ? (ar() ? 'اكتب الرابط من جديد عند التعديل' : 'Re-enter the link when editing') : (ar() ? 'الصق الرابط واضغط «جلب البيانات» — العنوان والوصف والصور والسعر بيتملوا لوحدهم وتقدر تعدّلهم.' : 'Paste the link and press Fetch — title, description, photos and price are filled in for you.')) + '</span>') +
             field(ar() ? 'العنوان' : 'Title', '<input id="afT" class="input-field w-full mt-1" maxlength="120" value="' + esc(p.title || '') + '">') +
             field(ar() ? 'الوصف' : 'Description', '<textarea id="afD" rows="3" class="input-field w-full mt-1" maxlength="2000">' + esc(p.description || '') + '</textarea>') +
             field(ar() ? 'اسم المنصة اللي بتسوّق لها' : 'Platform name', '<input id="afP" class="input-field w-full mt-1" maxlength="40" value="' + esc(p.platformName || '') + '">') +
-            field(ar() ? 'رابط المنتج على المنصة (https)' : 'Product link (https)', '<input id="afU" class="input-field w-full mt-1" dir="ltr" placeholder="https://..." value="">' + (p.id ? '<span class="text-[11px] text-gray-400">' + (ar() ? 'اكتب الرابط من جديد عند التعديل' : 'Re-enter the link when editing') + '</span>' : '')) +
             '<div class="grid grid-cols-2 gap-3">' + field(ar() ? 'السعر للعرض (اختياري)' : 'Display price (optional)', '<input id="afPr" type="number" min="0" step="0.01" class="input-field w-full mt-1" value="' + (p.price || '') + '">') +
             field(ar() ? 'التصنيف' : 'Category', '<select id="afC" class="input-field w-full mt-1">' + CATS.map(function (c) { return '<option value="' + c[0] + '"' + (p.category === c[0] ? ' selected' : '') + '>' + (ar() ? c[1] : c[2]) + '</option>'; }).join('') + '</select>') + '</div>' +
             field(ar() ? 'اسم باراميتر التتبع في رابط المنصة (اختياري، لو بتدعمه)' : 'Tracking parameter name (optional)', '<input id="afK" class="input-field w-full mt-1" dir="ltr" maxlength="20" placeholder="sub_id" value="' + esc(p.trackParam || '') + '">') +
@@ -147,6 +150,25 @@
             '<button id="afSave" class="btn-primary w-full py-2.5">' + (ar() ? 'حفظ' : 'Save') + '</button></div>');
         photoGrid();
         document.getElementById('affX').onclick = closeModal;
+        document.getElementById('afFetch').onclick = async function () {
+            var b = this, msg = document.getElementById('afFetchMsg'), link = val('afU').trim();
+            if (!link) return toast(ar() ? 'الصق رابط المنتج الأول' : 'Paste the product link first', 'warning');
+            if (p.id && val('afT').trim() && !confirm(ar() ? 'هنستبدل العنوان والوصف والصور بالمجلوب من الرابط. تكمّل؟' : 'Replace title, description and photos with the fetched data?')) return;
+            b.disabled = true; msg.className = 'text-[11px] text-gray-500 block mt-1'; msg.textContent = ar() ? 'جاري قراءة الرابط...' : 'Reading the link...';
+            try {
+                var r = await api('fetchLink', { url: link }), f = r.found || {}, set = function (id, v) { var el = document.getElementById(id); if (el && v) el.value = v; };
+                set('afP', f.platformName);
+                if (r.blocked) { msg.className = 'text-[11px] text-amber-600 block mt-1'; msg.textContent = ar() ? 'المنصة منعت القراءة التلقائية للرابط (أمازون بيعمل كده كتير). اسم المنصة اتحط، كمّل العنوان والوصف وارفع الصور يدوي.' : 'The site blocked automatic reading. Fill in the rest manually.'; return; }
+                set('afT', f.title); set('afD', f.description); set('afPr', f.price);
+                if (f.images && f.images.length) { photos = f.images.slice(0, 5).map(function (u) { return { url: u }; }); photoGrid(); }
+                var notes = [];
+                if (!f.images || !f.images.length) notes.push(ar() ? 'ما لقيتش صور — ارفعها يدوي' : 'no photos found — upload them');
+                if (f.foreignPrice) notes.push((ar() ? 'السعر على المنصة بعملة ' : 'Price is in ') + f.foreignPrice.currency + (ar() ? ' — اكتب السعر بالجنيه لو عايز تعرضه' : ' — enter an EGP price if you want to show one'));
+                msg.className = 'text-[11px] ' + (notes.length ? 'text-amber-600' : 'text-green-600') + ' block mt-1';
+                msg.textContent = (ar() ? '✅ تم جلب البيانات — راجعها قبل الحفظ' : '✅ Fetched — review before saving') + (notes.length ? ' · ' + notes.join(' · ') : '');
+            } catch (e) { msg.className = 'text-[11px] text-red-500 block mt-1'; msg.textContent = e.message; }
+            finally { b.disabled = false; }
+        };
         document.getElementById('afPick').onclick = function () { document.getElementById('afF').click(); };
         document.getElementById('afF').onchange = function () {
             var files = Array.prototype.filter.call(this.files || [], function (f) { return f.type && f.type.indexOf('image/') === 0; }); this.value = '';
@@ -235,7 +257,7 @@
             var q = val('afQ').trim().toLowerCase(), rows = list.filter(function (p) { return !q || (p.title + ' ' + p.platformName + ' ' + (p.marketerName || '')).toLowerCase().indexOf(q) > -1; });
             var el = document.getElementById('afList');
             el.innerHTML = rows.length ? rows.map(function (p) {
-                return '<div class="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex gap-3"><img loading="lazy" decoding="async" src="' + esc(p.image) + '" class="w-14 h-14 rounded-xl object-cover flex-shrink-0" alt=""><div class="flex-1 min-w-0"><p class="font-black text-sm truncate">' + esc(p.title) + '</p><p class="text-xs text-gray-500 mt-0.5">' + esc(p.platformName) + ' • ' + esc(p.marketerName || '') + ' • ' + (ar() ? 'ضغطات ' : 'clicks ') + (p.clicks || 0) + ' • ' + (ar() ? 'مؤكد ' : 'confirmed ') + (p.confirmedCount || 0) + '</p>' +
+                return '<div class="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex gap-3"><img loading="lazy" decoding="async" src="' + esc(p.image) + '" class="w-14 h-14 rounded-xl object-contain bg-gray-50 flex-shrink-0" alt=""><div class="flex-1 min-w-0"><p class="font-black text-sm truncate">' + esc(p.title) + '</p><p class="text-xs text-gray-500 mt-0.5">' + esc(p.platformName) + ' • ' + esc(p.marketerName || '') + ' • ' + (ar() ? 'ضغطات ' : 'clicks ') + (p.clicks || 0) + ' • ' + (ar() ? 'مؤكد ' : 'confirmed ') + (p.confirmedCount || 0) + '</p>' +
                     (p.blocked ? '<p class="text-xs text-red-600 font-bold mt-1">⛔ ' + esc(p.blockReason || '') + '</p>' : '') +
                     '<div class="flex gap-2 mt-2 flex-wrap"><button data-open="' + esc(p.id) + '" class="text-xs px-3 py-1.5 bg-navy-50 text-navy-700 rounded-lg font-bold"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i>' + (ar() ? 'فتح الرابط' : 'Open link') + '</button><button data-blk="' + esc(p.id) + '" data-b="' + (p.blocked ? '0' : '1') + '" class="text-xs px-3 py-1.5 rounded-lg font-bold ' + (p.blocked ? 'bg-green-100 text-green-700' : 'bg-red-50 text-red-600') + '">' + (p.blocked ? (ar() ? 'رفع الحظر' : 'Unblock') : (ar() ? 'حظر' : 'Block')) + '</button></div></div></div>';
             }).join('') : '<p class="text-center text-gray-400 py-8">' + (ar() ? 'مفيش منتجات' : 'No products') + '</p>';

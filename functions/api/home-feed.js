@@ -55,7 +55,7 @@ export function shapeService(doc) {
     return out;
 }
 
-const STORE_FIELDS = ['name', 'description', 'tagline', 'country', 'city', 'categories', 'status', 'featuredUntil', 'planRank'];
+const STORE_FIELDS = ['name', 'description', 'tagline', 'country', 'city', 'categories', 'storeType', 'status', 'featuredUntil', 'planRank'];
 export function shapeStore(doc) {
     const out = { id: doc.id };
     for (const k of STORE_FIELDS) if (doc[k] !== undefined && doc[k] !== null) out[k] = stripData(doc[k]);
