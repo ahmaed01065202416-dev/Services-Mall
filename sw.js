@@ -19,7 +19,7 @@
  *  6. Runtime cache is capped (it used to grow without limit); Range requests (audio/video) are not touched.
  *  7. A 5xx from the origin falls back to the cached copy when we have one (stale-if-error).
  */
-const LOCAL_CACHE = 'mall-local-v3.41-store-types'; // bump on every release: old caches are deleted on activate
+const LOCAL_CACHE = 'mall-local-v3.42-affiliate-on'; // bump on every release: old caches are deleted on activate
 
 const LOCAL_ASSETS = [
   '/index.html',

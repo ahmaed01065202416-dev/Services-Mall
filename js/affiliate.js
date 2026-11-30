@@ -10,7 +10,7 @@
 (function () {
     'use strict';
     var CATS = [['clothing', 'ملابس', 'Clothing'], ['electronics', 'إلكترونيات', 'Electronics'], ['home', 'مستلزمات منزلية', 'Home'], ['beauty', 'مستحضرات تجميل', 'Beauty'], ['food', 'أطعمة ومشروبات', 'Food'], ['accessories', 'إكسسوارات', 'Accessories'], ['digital', 'منتجات رقمية', 'Digital'], ['other', 'أخرى', 'Other']];
-    var DEF = { AFF_ENABLED: false, AFF_COUNT_MODE: 'confirmed', AFF_FEE_ENABLED: false, AFF_FEE_MODE: 'fixed', AFF_FEE_FIXED: 2, AFF_FEE_TIERS: '[{"upTo":50,"fee":0},{"upTo":null,"fee":2}]', AFF_TIER_PERIOD: 'month', AFF_SUB_ENABLED: false, AFF_SUB_REQUIRED: false, AFF_DEBT_LIMIT: 100 };
+    var DEF = { AFF_ENABLED: true, AFF_COUNT_MODE: 'confirmed', AFF_FEE_ENABLED: false, AFF_FEE_MODE: 'fixed', AFF_FEE_FIXED: 2, AFF_FEE_TIERS: '[{"upTo":50,"fee":0},{"upTo":null,"fee":2}]', AFF_TIER_PERIOD: 'month', AFF_SUB_ENABLED: false, AFF_SUB_REQUIRED: false, AFF_DEBT_LIMIT: 100 };
     var ST = { clicked: ['بانتظار تأكيدك', 'Awaiting confirmation', 'bg-amber-100 text-amber-700'], confirmed: ['مؤكد', 'Confirmed', 'bg-green-100 text-green-700'], cancelled: ['ملغي', 'Cancelled', 'bg-gray-100 text-gray-500'] };
     var photos = [];
 
@@ -85,7 +85,9 @@
         var me = uid(); if (!me) return;
         container.innerHTML = loading();
         var cfg = await settings();
-        if (!cfg.AFF_ENABLED) { container.innerHTML = '<p class="text-center text-gray-400 py-12">' + (ar() ? 'منتجات التسويق غير متاحة حالياً' : 'Marketing products are currently disabled') + '</p>'; return; }
+        if (!cfg.AFF_ENABLED) {
+            var isAdm = window.AppState && AppState.currentUser && AppState.currentUser.role === 'admin';
+            container.innerHTML = '<div class="text-center py-12"><p class="text-gray-500 font-bold">' + (ar() ? 'إضافة منتجات التسويق بالرابط متوقفة حالياً من إدارة الموقع' : 'Link products are currently turned off by the site admin') + '</p>' + (isAdm ? '<p class="text-xs text-amber-600 mt-2">' + (ar() ? 'أنت الأدمن: من لوحة الإدارة ← منتجات التسويق ← شغّل «تفعيل منتجات التسويق بالرابط» واحفظ.' : 'You are the admin: Admin panel → Marketing products → turn on «Enable external-link products» and save.') + '</p>' : '') + '</div>'; return; }
         var acct = {}, prods = [], ords = [], plans = [];
         try { var a = await window.db.collection('marketer_accounts').doc(me).get(); acct = a.exists ? a.data() : {}; } catch (e) {}
         try { var ps = await window.db.collection('affiliate_products').where('marketerId', '==', me).get(); prods = ps.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (x) { return !storeId || (x.storeId || me) === storeId; }).sort(function (x, y) { return ms(y.createdAt) - ms(x.createdAt); }); } catch (e) {}

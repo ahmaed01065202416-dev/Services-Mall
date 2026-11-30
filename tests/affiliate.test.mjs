@@ -3,9 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeAff, computeOrderFee, accessStatus, counterField, parseTiers, DEFAULT_AFF } from '../functions/_shared/affiliate.js';
 
-test('everything is OFF by default', () => {
+test('link products are ON by default (affiliate is a store kind); fees and subscriptions are OFF', () => {
     const c = normalizeAff(null);
-    assert.equal(c.AFF_ENABLED, false); assert.equal(c.AFF_FEE_ENABLED, false);
+    assert.equal(c.AFF_ENABLED, true); assert.equal(normalizeAff({ AFF_ENABLED: false }).AFF_ENABLED, false);   // an admin can still turn it off
+    assert.equal(c.AFF_FEE_ENABLED, false);
     assert.equal(c.AFF_SUB_ENABLED, false); assert.equal(c.AFF_SUB_REQUIRED, false);
 });
 test('fee disabled → always 0', () => assert.equal(computeOrderFee(normalizeAff({ AFF_FEE_FIXED: 5 }), 0), 0));

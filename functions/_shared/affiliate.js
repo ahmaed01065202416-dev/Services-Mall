@@ -13,7 +13,7 @@
 import { fsGet } from './gcp.js';
 
 export const DEFAULT_AFF = {
-    AFF_ENABLED: false,            // master switch for external-link products
+    AFF_ENABLED: true,             // master switch for external-link products (ON unless an admin turns it off — affiliate is a store kind now)
     AFF_COUNT_MODE: 'confirmed',   // 'click' | 'confirmed' — what counts as an order
     AFF_FEE_ENABLED: false,        // per-order fee on/off
     AFF_FEE_MODE: 'fixed',         // 'fixed' | 'tiers'
@@ -38,7 +38,7 @@ export function parseTiers(raw) {
 export function normalizeAff(d) {
     const o = { ...DEFAULT_AFF };
     if (d) for (const k of Object.keys(DEFAULT_AFF)) if (d[k] !== undefined && d[k] !== null) o[k] = d[k];
-    o.AFF_ENABLED = o.AFF_ENABLED === true;
+    o.AFF_ENABLED = o.AFF_ENABLED !== false;
     o.AFF_COUNT_MODE = o.AFF_COUNT_MODE === 'click' ? 'click' : 'confirmed';
     o.AFF_FEE_ENABLED = o.AFF_FEE_ENABLED === true;
     o.AFF_FEE_MODE = o.AFF_FEE_MODE === 'tiers' ? 'tiers' : 'fixed';
