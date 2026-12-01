@@ -103,6 +103,15 @@
             if (!snap.exists) { showToast(t('general.error'), 'error'); return; }
             const order = snap.data();
             if (order.buyerId !== user.uid) { showToast(t('general.error'), 'error'); return; }
+            // Direct-sale orders (functions/api/dues.js): the customer pays the merchant, not the site.
+            if (order.paymentMode === 'direct' && window.DuesClient) {
+                if (order.status !== ORDER_STATUS.ACCEPTED && !order.heldForDues) {
+                    showToast(isAr ? 'البائع لسه ما وافقش على الطلب ده' : 'The seller hasn\'t accepted this request yet', 'warning');
+                    return;
+                }
+                window.DuesClient.showDirectPay(orderId, !!order.heldForDues);
+                return;
+            }
             if (order.status !== ORDER_STATUS.ACCEPTED) {
                 showToast(isAr ? 'البائع لسه ما وافقش على الطلب ده' : 'The seller hasn\'t accepted this request yet', 'warning');
                 return;

@@ -1,0 +1,243 @@
+/**
+ * js/dues.js — direct-sale commission ("dues"): seller page, admin console, buyer payment info.
+ * Server: /api/dues (functions/api/dues.js). Page: #dues. No inline handlers (strict CSP) — addEventListener only.
+ */
+(function () {
+    'use strict';
+    var API = '/api/dues';
+    var esc = function (v) { return window.escapeHtml ? window.escapeHtml(v) : String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var money = function (n) { return (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' جنيه'; };
+    var dateAr = function (ms) { return ms ? new Date(ms).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; };
+    var METHOD_KEYS = ['fawry', 'vodafone', 'instapay', 'bank'];
+    var METHOD_LABELS = { fawry: 'فوري', vodafone: 'فودافون كاش', instapay: 'إنستا باي', bank: 'تحويل بنكي' };
+    var DEFAULT_CFG = { DUES_ENABLED: true, ONLINE_PAYMENT_VISIBLE: false, ESCROW_BADGE_VISIBLE: false, LIMIT: 100,
+        COMMISSION: { products: { mode: 'percent', value: 5 }, services: { mode: 'percent', value: 5 } }, REVIEW_HOURS_TEXT: '12 إلى 24 ساعة أو أقل' };
+
+    function call(action, data) { return window.secureApiCall(API, action, data || {}); }
+    function toast(msg, type) { if (window.showToast) window.showToast(msg, type || 'info'); }
+    function isAdmin() { var u = window.AppState && window.AppState.currentUser; return !!(u && u.role === 'admin'); }
+    function el(html) { var d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
+
+    // ── public flags (settings/duesConfig is world-readable) ────────────────────────────────────────────
+    var cfgPromise = null;
+    function loadCfg(force) {
+        if (cfgPromise && !force) return cfgPromise;
+        if (!window.db) return Promise.resolve(window.DUES_CFG || Object.assign({}, DEFAULT_CFG));   // Firebase not ready yet: don't cache defaults
+        cfgPromise = window.db.collection('settings').doc('duesConfig').get()
+            .then(function (s) { return Object.assign({}, DEFAULT_CFG, s.exists ? s.data() : {}); })
+            .catch(function () { return Object.assign({}, DEFAULT_CFG); })
+            .then(function (c) {
+                window.DUES_CFG = c;
+                var root = document.documentElement;
+                root.classList.toggle('pay-online-hidden', !c.ONLINE_PAYMENT_VISIBLE);
+                root.classList.toggle('escrow-badge-hidden', !c.ESCROW_BADGE_VISIBLE);
+                return c;
+            });
+        return cfgPromise;
+    }
+
+    // ── buyer side: right after an order document is created ────────────────────────────────────────────
+    // Returns { mode: 'direct'|'online', held: bool }. Never throws: on any failure the caller keeps the old behaviour.
+    function afterOrderCreated(orderId) {
+        return call('registerOrder', { orderId: orderId }).catch(function (e) {
+            console.warn('[Dues] registerOrder failed:', e && e.message);
+            return { mode: 'online', held: false, failed: true };
+        });
+    }
+
+    function overlay(inner) {
+        var m = el('<div class="dues-modal"><div>' + inner + '</div></div>');
+        m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });
+        document.body.appendChild(m);
+        return m;
+    }
+
+    // Shown to the buyer instead of the payment page: pay the merchant directly.
+    function showDirectPay(orderId, held) {
+        return call('orderPayInfo', { orderId: orderId }).then(function (r) {
+            var info = r.info || {}, lines = '';
+            [['vodafone', 'فودافون كاش'], ['instapay', 'إنستا باي'], ['fawry', 'فوري'], ['bank', 'حساب بنكي']].forEach(function (p) {
+                if (info[p[0]]) lines += '<div class="dues-pay-line"><span>' + p[1] + '</span><b>' + esc(info[p[0]]) + '</b></div>';
+            });
+            if (!lines) lines = '<p class="d-muted">التاجر لسه ماضافش بيانات الدفع — كلّمه من المحادثة وهيبعتلك طريقة الدفع.</p>';
+            var m = overlay('<h3>✅ تم تسجيل طلبك</h3>' +
+                '<p class="d-text">الدفع بيتم مباشرة مع التاجر (مش من خلال الموقع). ادفع بإحدى الطرق دي وبعدين تابع الطلب من المحادثة:</p>' + lines +
+                (info.note ? '<p class="d-text d-gap">' + esc(info.note) + '</p>' : '') +
+                '<div class="dues-trust"><span>🛡️</span><span>المنصة تحققت من هوية التاجر وبياناته قبل تفعيل متجره. ومع ذلك اتأكد من اسم التاجر قبل أي تحويل، وماتدفعش خارج الرقم المعروض هنا.</span></div>' +
+                '<div class="dues-actions"><button class="dues-btn" data-go="orders">طلباتي</button><button class="dues-btn gray" data-close="1">إغلاق</button></div>');
+            m.querySelector('[data-go]').addEventListener('click', function () { m.remove(); window.navigateTo('orders'); });
+            m.querySelector('[data-close]').addEventListener('click', function () { m.remove(); });
+        }).catch(function (e) { toast(e.message || 'تعذّر عرض بيانات الدفع', 'error'); window.navigateTo('orders'); });
+    }
+
+    // ── image → small JPEG data URL (fits a Firestore document) ─────────────────────────────────────────
+    function compress(file) {
+        return new Promise(function (resolve, reject) {
+            if (!file || !/^image\//.test(file.type)) return reject(new Error('ارفع صورة'));
+            var fr = new FileReader();
+            fr.onerror = function () { reject(new Error('تعذّر قراءة الصورة')); };
+            fr.onload = function () {
+                var img = new Image();
+                img.onerror = function () { reject(new Error('الصورة غير صالحة')); };
+                img.onload = function () {
+                    var max = 1100, s = Math.min(1, max / Math.max(img.width, img.height));
+                    var c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    var q = 0.7, out = c.toDataURL('image/jpeg', q);
+                    while (out.length > 700000 && q > 0.3) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+                    if (out.length > 700000) return reject(new Error('الصورة كبيرة — صوّرها بجودة أقل'));
+                    resolve(out);
+                };
+                img.src = fr.result;
+            };
+            fr.readAsDataURL(file);
+        });
+    }
+
+    // ═════════════════════════ seller page ═════════════════════════════════════════════════════════════
+    function sellerView(box, d) {
+        var pct = d.limit > 0 ? Math.min(100, Math.round((d.owed / d.limit) * 100)) : 0;
+        var barCls = d.blocked ? 'bad' : (pct >= 70 ? 'warn' : '');
+        var comm = function (c) { return c.mode === 'fixed' ? (c.value + ' جنيه ثابتة') : (c.value + '%'); };
+        var h = '';
+        if (d.blocked) h += '<div class="dues-alert bad">⏸️ وصل رصيد العمولة المستحقة للحد (' + money(d.limit) + '). الطلبات الجديدة بتتسجّل عندنا <b>ومش بتظهرلك</b> لحد ما تسدّد وترفع إثبات الدفع. بعد موافقة الإدارة (' + esc(d.reviewText) + ') بتتفعّل طلباتك كلها.' + (d.heldCount ? ' (طلبات محجوبة: ' + d.heldCount + ')' : '') + '</div>';
+        else if (d.owed > 0) h += '<div class="dues-alert info">عليك عمولة مستحقة ' + money(d.owed) + '. لما توصل ' + money(d.limit) + ' الطلبات الجديدة هتتحجب لحد السداد.</div>';
+        else h += '<div class="dues-alert ok">✅ مفيش مستحقات عليك دلوقتي.</div>';
+        h += '<div class="dues-grid">' +
+            '<div class="dues-card ' + (d.blocked ? 'bad' : '') + '"><span>المستحق للمنصة الآن</span><b>' + money(d.owed) + '</b></div>' +
+            '<div class="dues-card"><span>حد الإيقاف</span><b>' + money(d.limit) + '</b></div>' +
+            '<div class="dues-card"><span>إجمالي مبيعاتك المسجلة</span><b>' + money(d.totalSales) + '</b></div>' +
+            '<div class="dues-card ok"><span>إجمالي ما دفعته للمنصة</span><b>' + money(d.totalPaid) + '</b></div>' +
+            '<div class="dues-card"><span>عدد الطلبات</span><b>' + d.ordersCount + '</b></div></div>' +
+            '<div class="dues-bar"><i class="' + barCls + '" id="duesBarFill"></i></div>' +
+            '<div class="dues-box"><h3>نسبة عمولة المنصة</h3><p class="d-text d-flat">المنتجات: <b>' + comm(d.commission.products) + '</b> — الخدمات: <b>' + comm(d.commission.services) + '</b> من قيمة كل طلب.</p></div>';
+
+        var mkeys = Object.keys(d.methods || {});
+        h += '<div class="dues-box"><h3>💳 سداد المستحقات</h3>';
+        if (!mkeys.length) h += '<p class="d-muted d-flat">طرق السداد لسه ماتفعلتش من الإدارة — جرّب بعد شوية.</p>';
+        else {
+            mkeys.forEach(function (k) { h += '<div class="dues-pay-line"><span>' + esc(d.methods[k].label) + '</span><b>' + esc(d.methods[k].details) + '</b></div>'; });
+            h += '<div class="dues-row d-top"><div><label>المبلغ اللي حوّلته</label><input type="number" id="duesAmount" min="1" step="0.01" value="' + (d.owed || '') + '"></div>' +
+                '<div><label>طريقة الدفع</label><select id="duesMethod">' + mkeys.map(function (k) { return '<option value="' + k + '">' + esc(d.methods[k].label) + '</option>'; }).join('') + '</select></div>' +
+                '<div><label>رقم العملية / ملاحظة (اختياري)</label><input type="text" id="duesRef" maxlength="80"></div>' +
+                '<div><label>صورة إثبات الدفع</label><input type="file" id="duesImage" accept="image/*"></div></div>' +
+                '<button class="dues-btn green" id="duesSubmit">إرسال الإثبات</button> <span class="d-small">الرد خلال ' + esc(d.reviewText) + '</span>';
+        }
+        h += '</div>';
+
+        var pi = d.payInfo || {};
+        h += '<div class="dues-box"><h3>📲 بيانات استلام الدفع من عملائك</h3><p class="d-muted d-sub">بتظهر للمشتري بعد ما يطلب منك (الدفع بيتم مباشرة بينكم).</p>' +
+            '<div class="dues-row"><div><label>فودافون كاش</label><input type="text" id="piVodafone" maxlength="120" value="' + esc(pi.vodafone) + '"></div>' +
+            '<div><label>إنستا باي</label><input type="text" id="piInstapay" maxlength="120" value="' + esc(pi.instapay) + '"></div>' +
+            '<div><label>فوري</label><input type="text" id="piFawry" maxlength="120" value="' + esc(pi.fawry) + '"></div>' +
+            '<div><label>حساب بنكي</label><input type="text" id="piBank" maxlength="120" value="' + esc(pi.bank) + '"></div></div>' +
+            '<label>ملاحظة للمشتري</label><input type="text" id="piNote" maxlength="200" value="' + esc(pi.note) + '"><div class="d-spacer"></div><button class="dues-btn" id="piSave">حفظ</button></div>';
+
+        h += '<div class="dues-box"><h3>آخر الطلبات والعمولة</h3><div class="dues-scroll"><table class="dues-table"><tr><th>الطلب</th><th>القيمة</th><th>العمولة</th><th>التاريخ</th></tr>' +
+            (d.ledger.length ? d.ledger.map(function (l) { return '<tr><td>' + (l.held ? '<span class="dues-pill held">محجوب</span> ' : '') + (l.held ? '—' : esc(l.title)) + '</td><td>' + money(l.base) + '</td><td>' + money(l.commission) + '</td><td>' + dateAr(l.createdAt) + '</td></tr>'; }).join('') : '<tr><td colspan="4" class="d-gray">لسه مفيش طلبات.</td></tr>') + '</table></div></div>';
+
+        h += '<div class="dues-box"><h3>إثباتات الدفع السابقة</h3><div class="dues-scroll"><table class="dues-table"><tr><th>المبلغ</th><th>الطريقة</th><th>الحالة</th><th>التاريخ</th></tr>' +
+            (d.proofs.length ? d.proofs.map(function (p) { var st = { pending: 'قيد المراجعة', approved: 'تمت الموافقة', rejected: 'مرفوض' }[p.status] || p.status; return '<tr><td>' + money(p.status === 'approved' ? p.approvedAmount : p.amount) + '</td><td>' + esc(METHOD_LABELS[p.method] || p.method) + '</td><td><span class="dues-pill ' + esc(p.status) + '">' + st + '</span>' + (p.note ? ' <small>' + esc(p.note) + '</small>' : '') + '</td><td>' + dateAr(p.createdAt) + '</td></tr>'; }).join('') : '<tr><td colspan="4" class="d-gray">لسه ماحصلش.</td></tr>') + '</table></div></div>';
+        box.innerHTML = h;
+        var fill = document.getElementById('duesBarFill'); if (fill) fill.style.width = pct + '%';
+
+        var sub = document.getElementById('duesSubmit');
+        if (sub) sub.addEventListener('click', function () {
+            var f = document.getElementById('duesImage').files[0];
+            sub.disabled = true;
+            compress(f).then(function (img) {
+                return call('submitProof', { amount: document.getElementById('duesAmount').value, method: document.getElementById('duesMethod').value, ref: document.getElementById('duesRef').value, image: img });
+            }).then(function (r) { toast('تم إرسال الإثبات — الرد خلال ' + r.reviewText, 'success'); initDuesPage(); })
+              .catch(function (e) { toast(e.message || 'تعذّر الإرسال', 'error'); sub.disabled = false; });
+        });
+        var save = document.getElementById('piSave');
+        if (save) save.addEventListener('click', function () {
+            save.disabled = true;
+            call('savePayInfo', { vodafone: val('piVodafone'), instapay: val('piInstapay'), fawry: val('piFawry'), bank: val('piBank'), note: val('piNote') })
+                .then(function () { toast('تم الحفظ', 'success'); }).catch(function (e) { toast(e.message, 'error'); }).then(function () { save.disabled = false; });
+        });
+    }
+    function val(id) { var e = document.getElementById(id); return e ? e.value : ''; }
+
+    // ═════════════════════════ admin console ═══════════════════════════════════════════════════════════
+    var adminTab = 'overview';
+    function adminView(box) {
+        box.innerHTML = '<div class="dues-tabs">' + [['overview', 'نظرة عامة'], ['proofs', 'إثباتات الدفع'], ['settings', 'الإعدادات']].map(function (t) { return '<button class="dues-tab ' + (adminTab === t[0] ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div><div id="duesAdminBody">جاري التحميل…</div>';
+        box.querySelectorAll('[data-tab]').forEach(function (b) { b.addEventListener('click', function () { adminTab = b.getAttribute('data-tab'); adminView(box); }); });
+        var body = document.getElementById('duesAdminBody');
+        if (adminTab === 'settings') return adminSettings(body);
+        call('adminOverview').then(function (d) { adminTab === 'proofs' ? adminProofs(body, d, box) : adminOverviewTab(body, d, box); })
+            .catch(function (e) { body.innerHTML = '<div class="dues-alert bad">' + esc(e.message) + '</div>'; });
+    }
+    function adminOverviewTab(body, d, box) {
+        body.innerHTML = '<div class="dues-grid"><div class="dues-card bad"><span>إجمالي المستحق على التجار</span><b>' + money(d.totals.owed) + '</b></div>' +
+            '<div class="dues-card"><span>تجار محجوبة طلباتهم</span><b>' + d.totals.blocked + '</b></div><div class="dues-card"><span>إثباتات تنتظر المراجعة</span><b>' + d.totals.pendingProofs + '</b></div></div>' +
+            '<div class="dues-box"><h3>التجار عليهم مستحقات</h3><div class="dues-scroll"><table class="dues-table"><tr><th>التاجر</th><th>المستحق</th><th>الحد</th><th>المبيعات</th><th>المدفوع</th><th></th></tr>' +
+            (d.sellers.length ? d.sellers.map(function (s) { return '<tr><td>' + (s.blocked ? '<span class="dues-pill held">محجوب</span> ' : '') + esc(s.name || s.sellerId.slice(0, 8)) + '</td><td>' + money(s.owed) + '</td><td>' + money(s.limit) + '</td><td>' + money(s.totalSales) + '</td><td>' + money(s.totalPaid) + '</td><td><button class="dues-btn gray" data-zero="' + esc(s.sellerId) + '">تصفير</button> <button class="dues-btn gray" data-lim="' + esc(s.sellerId) + '">حد خاص</button></td></tr>'; }).join('') : '<tr><td colspan="6" class="d-gray">مفيش مستحقات.</td></tr>') + '</table></div></div>';
+        body.querySelectorAll('[data-zero]').forEach(function (b) { b.addEventListener('click', function () {
+            if (!confirm('تصفير رصيد التاجر وتفعيل متجره وإظهار طلباته المحجوبة؟')) return;
+            call('adminZero', { sellerId: b.getAttribute('data-zero') }).then(function (r) { toast('تم التصفير' + (r.released ? ' — ظهر ' + r.released + ' طلب' : ''), 'success'); adminView(box); }).catch(function (e) { toast(e.message, 'error'); });
+        }); });
+        body.querySelectorAll('[data-lim]').forEach(function (b) { b.addEventListener('click', function () {
+            var v = prompt('الحد الخاص بالتاجر ده (جنيه). اكتب 0 للرجوع للحد العام:'); if (v === null) return;
+            call('adminSetLimit', { sellerId: b.getAttribute('data-lim'), limit: v }).then(function () { toast('تم', 'success'); adminView(box); }).catch(function (e) { toast(e.message, 'error'); });
+        }); });
+    }
+    function adminProofs(body, d, box) {
+        if (!d.proofs.length) { body.innerHTML = '<div class="dues-alert ok">مفيش إثباتات تنتظر المراجعة.</div>'; return; }
+        body.innerHTML = d.proofs.map(function (p) {
+            return '<div class="dues-proof"><img src="' + esc(p.image) + '" alt="إثبات" data-zoom="' + esc(p.id) + '"><div><b>' + esc(p.sellerName || p.sellerId) + '</b><div class="d-text d-gap4">' + esc(METHOD_LABELS[p.method] || p.method) + ' — ' + dateAr(p.createdAt) + (p.ref ? ' — ' + esc(p.ref) : '') + '<br>كان عليه وقت الإرسال: ' + money(p.owedAtSubmit) + '</div>' +
+                '<div class="dues-row"><div><label>المبلغ المعتمد</label><input type="number" step="0.01" min="0.01" value="' + p.amount + '" data-amt="' + esc(p.id) + '"></div><div><label>ملاحظة (للرفض)</label><input type="text" maxlength="200" data-note="' + esc(p.id) + '"></div></div>' +
+                '<div class="dues-actions"><button class="dues-btn green" data-ok="' + esc(p.id) + '">موافقة وتفعيل</button><button class="dues-btn red" data-no="' + esc(p.id) + '">رفض</button></div></div></div>';
+        }).join('');
+        var q = function (a, id) { return body.querySelector('[' + a + '="' + id + '"]'); };
+        var byId = {}; d.proofs.forEach(function (p) { byId[p.id] = p; });
+        body.querySelectorAll('[data-zoom]').forEach(function (im) { im.addEventListener('click', function () { var m = overlay('<img src="' + esc(byId[im.getAttribute('data-zoom')].image) + '" alt="" class="d-fullimg">'); }); });
+        function review(id, decision) {
+            call('reviewProof', { id: id, decision: decision, amount: q('data-amt', id).value, note: q('data-note', id).value })
+                .then(function (r) { toast(decision === 'approve' ? 'تمت الموافقة' + (r.released ? ' — ظهر ' + r.released + ' طلب' : '') : 'تم الرفض', 'success'); adminView(box); })
+                .catch(function (e) { toast(e.message, 'error'); });
+        }
+        body.querySelectorAll('[data-ok]').forEach(function (b) { b.addEventListener('click', function () { b.disabled = true; review(b.getAttribute('data-ok'), 'approve'); }); });
+        body.querySelectorAll('[data-no]').forEach(function (b) { b.addEventListener('click', function () { b.disabled = true; review(b.getAttribute('data-no'), 'reject'); }); });
+    }
+    function adminSettings(body) {
+        Promise.all([window.db.collection('settings').doc('duesConfig').get(), window.db.collection('settings').doc('duesPayMethods').get()]).then(function (r) {
+            var c = Object.assign({}, DEFAULT_CFG, r[0].exists ? r[0].data() : {}), m = r[1].exists ? r[1].data() : {};
+            c.COMMISSION = Object.assign({}, DEFAULT_CFG.COMMISSION, c.COMMISSION || {});
+            var comm = function (k, label) { var x = c.COMMISSION[k] || DEFAULT_CFG.COMMISSION[k]; return '<div><label>عمولة ' + label + '</label><div class="dues-row d-flat"><select id="cm_' + k + '"><option value="percent"' + (x.mode !== 'fixed' ? ' selected' : '') + '>نسبة %</option><option value="fixed"' + (x.mode === 'fixed' ? ' selected' : '') + '>قيمة ثابتة</option></select><input type="number" step="0.01" min="0" id="cv_' + k + '" value="' + x.value + '"></div></div>'; };
+            var h = '<div class="dues-box"><h3>التحكم العام</h3>' +
+                '<p><label class="d-inline"><input type="checkbox" id="sDues"' + (c.DUES_ENABLED ? ' checked' : '') + '>تفعيل نظام العمولة والمستحقات</label></p>' +
+                '<p><label class="d-inline"><input type="checkbox" id="sOnline"' + (c.ONLINE_PAYMENT_VISIBLE ? ' checked' : '') + '>إظهار الدفع من خلال الموقع (بوابة الدفع)</label></p>' +
+                '<p><label class="d-inline"><input type="checkbox" id="sEscrow"' + (c.ESCROW_BADGE_VISIBLE ? ' checked' : '') + '>إظهار شارة «نظام الضمان / Escrow»</label></p>' +
+                '<div class="dues-row"><div><label>حد إيقاف الطلبات (جنيه)</label><input type="number" min="1" id="sLimit" value="' + c.LIMIT + '"></div><div><label>نص مدة المراجعة</label><input type="text" id="sHours" maxlength="60" value="' + esc(c.REVIEW_HOURS_TEXT) + '"></div></div>' +
+                '<div class="dues-row">' + comm('products', 'المنتجات') + comm('services', 'الخدمات') + '</div></div>' +
+                '<div class="dues-box"><h3>طرق سداد التاجر للمنصة (فعّل واخفِ اللي تحبه)</h3>' + METHOD_KEYS.map(function (k) { var x = m[k] || {}; return '<div class="dues-row"><div><label class="d-inline"><input type="checkbox" id="mEn_' + k + '"' + (x.enabled ? ' checked' : '') + '>' + METHOD_LABELS[k] + '</label><input type="text" id="mLb_' + k + '" maxlength="40" value="' + esc(x.label || METHOD_LABELS[k]) + '"></div><div class="d-span2"><label>البيانات (رقم / حساب / اسم المستفيد)</label><input type="text" id="mDt_' + k + '" maxlength="300" value="' + esc(x.details || '') + '"></div></div>'; }).join('') + '</div>' +
+                '<button class="dues-btn green" id="sSave">حفظ الإعدادات</button>';
+            body.innerHTML = h;
+            document.getElementById('sSave').addEventListener('click', function () {
+                var cfg = { DUES_ENABLED: document.getElementById('sDues').checked, ONLINE_PAYMENT_VISIBLE: document.getElementById('sOnline').checked, ESCROW_BADGE_VISIBLE: document.getElementById('sEscrow').checked,
+                    LIMIT: Number(val('sLimit')) || 100, REVIEW_HOURS_TEXT: val('sHours') || DEFAULT_CFG.REVIEW_HOURS_TEXT,
+                    COMMISSION: { products: { mode: val('cm_products'), value: Number(val('cv_products')) || 0 }, services: { mode: val('cm_services'), value: Number(val('cv_services')) || 0 } } };
+                var methods = {}; METHOD_KEYS.forEach(function (k) { methods[k] = { enabled: document.getElementById('mEn_' + k).checked, label: val('mLb_' + k), details: val('mDt_' + k) }; });
+                Promise.all([window.db.collection('settings').doc('duesConfig').set(cfg, { merge: true }), window.db.collection('settings').doc('duesPayMethods').set(methods, { merge: true })])
+                    .then(function () { toast('تم حفظ الإعدادات', 'success'); loadCfg(true); }).catch(function (e) { toast(e.message || 'تعذّر الحفظ', 'error'); });
+            });
+        }).catch(function (e) { body.innerHTML = '<div class="dues-alert bad">' + esc(e.message) + '</div>'; });
+    }
+
+    // ── page entry (navigateTo('dues') → initDuesPage) ─────────────────────────────────────────────────
+    function initDuesPage() {
+        var box = document.getElementById('duesContent'); if (!box) return;
+        var u = window.AppState && window.AppState.currentUser;
+        if (!u) { box.innerHTML = '<div class="dues-alert info">سجّل دخولك الأول.</div>'; return; }
+        box.innerHTML = '<div class="dues-title">💰 المستحقات والعمولة</div><p class="dues-sub">' + (isAdmin() ? 'لوحة الإدارة: المستحقات، إثباتات الدفع، والإعدادات.' : 'عمولة المنصة على طلباتك وسداد المستحقات.') + '</p><div id="duesInner">جاري التحميل…</div>';
+        var inner = document.getElementById('duesInner');
+        if (isAdmin()) return adminView(inner);
+        call('myDues').then(function (d) { sellerView(inner, d); }).catch(function (e) { inner.innerHTML = '<div class="dues-alert bad">' + esc(e.message) + '</div>'; });
+    }
+
+    window.initDuesPage = initDuesPage;
+    window.DuesClient = { loadCfg: loadCfg, afterOrderCreated: afterOrderCreated, showDirectPay: showDirectPay, reverseOrder: function (id) { return call('reverseOrder', { orderId: id }).catch(function () {}); } };
+    (function boot(tries) { if (window.db) { loadCfg(); return; } if (tries < 40) setTimeout(function () { boot(tries + 1); }, 500); })(0);
+})();

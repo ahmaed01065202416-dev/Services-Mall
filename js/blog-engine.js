@@ -153,8 +153,22 @@
 
       if (opts.category) q = q.where('category','==',opts.category);
 
-      const snap  = await q.get();
-      const posts = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+      let posts;
+      try {
+        const snap = await q.get();
+        posts = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+      } catch (idxErr) {
+        // Missing composite index (or mixed createdAt types) made the whole list fail: fall back to a simple
+        // query and sort in the browser so published articles always show up.
+        console.warn('[Blog] indexed query failed, using fallback:', idxErr && idxErr.code);
+        let fq = window.db.collection(BLOG_COL).where('published','==',true).limit(100);
+        const fsnap = await fq.get();
+        posts = fsnap.docs.map(d => ({ id:d.id, ...d.data() }));
+        if (opts.category) posts = posts.filter(p => p.category === opts.category);
+        const ms = v => (v && v.toMillis) ? v.toMillis() : (Date.parse(v) || 0);
+        posts.sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+        posts = posts.slice(0, opts.limit || PAGE_SIZE);
+      }
 
       if (posts.length === 0) {
         container.innerHTML = `

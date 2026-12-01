@@ -15,6 +15,15 @@
     // request → seller approves → buyer pays flow (System 1).
     let _instantMode = false;
 
+    // ── Direct-sale commission (functions/api/dues.js) ───────────────────────
+    // Called right after an order document is created. 'direct' = the customer pays the merchant himself (the site
+    // books the commission and may HOLD the order — hidden from the merchant — when his unpaid commission hit the limit).
+    // On any failure it answers 'online', i.e. the previous behaviour.
+    async function _bookDues(orderId) {
+        try { if (window.DuesClient) return await window.DuesClient.afterOrderCreated(orderId); } catch (_) { /* keep old flow */ }
+        return { mode: 'online', held: false };
+    }
+
     // ── Link the buyer on the RTDB chat node through the server ──────────────
     // ⚠️ FIXED: this file used to do `rtdb.ref('chats/<id>/buyerId').set(uid)`
     // straight from the browser, but database.rules.json sets `.write: false`
@@ -184,6 +193,7 @@
 
             // Write order to Firestore
             await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).set(orderData);
+            const dues = await _bookDues(orderId);            // direct-sale: commission booked / order possibly held
 
             // ⚠️ FIXED: the order above is already saved at this point. Below,
             // the RTDB chat message used to run un-guarded — any failure there
@@ -195,6 +205,7 @@
             // Chat/notification failures are now non-fatal, same as the
             // notification block already correctly does below.
             try {
+                if (dues.held) throw new Error('held order: chat is opened after release');
                 // Send first message in chat — a structured request-brief card
                 // (not a plain-text emoji blob) so it renders professionally,
                 // consistent with the delivery-message card style.
@@ -215,8 +226,9 @@
                 console.error('[RequestSystem] Chat message failed (order was still created):', chatErr);
             }
 
-            // Notify the seller
+            // Notify the seller (direct-sale orders are announced by the server — and never for a held order)
             try {
+                if (dues.mode === 'direct') throw new Error('notified by /api/dues');
                 await window.db.collection(COLLECTIONS.NOTIFICATIONS).add({
                     userId:    service.sellerId,
                     type:      instant ? 'new_order' : 'new_request',
@@ -237,6 +249,11 @@
             _pendingService = null;
             _instantMode = false;
 
+            if (dues.held) {
+                showToast(isAr ? 'تم استلام طلبك — الدفع مباشرة مع التاجر' : 'Order received — pay the merchant directly', 'success', 3000);
+                setTimeout(() => { if (window.DuesClient) window.DuesClient.showDirectPay(orderId, true); else navigateTo('orders'); }, 400);
+                return;
+            }
             if (instant) {
                 showToast(isAr ? 'تم إنشاء الطلب — انتقل للدفع الآن' : 'Order created — proceeding to payment', 'success', 2500);
                 setTimeout(() => {
@@ -381,6 +398,7 @@
                 createdAt:     serverTimestamp(),
                 updatedAt:     serverTimestamp(),
             });
+            await _bookDues(orderId);
 
             hideLoading();
             if (window.PaymentSystem) {
@@ -592,6 +610,7 @@
                 orderDoc.buyerNotes = notes;
             }
             await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).set(orderDoc);
+            const dues = await _bookDues(orderId);            // direct-sale: commission booked / order possibly held
 
             // Post the buyer's shipping details as the first chat message —
             // same "structured brief card" pattern as service requests, so
@@ -599,7 +618,7 @@
             // ⚠️ CHANGED: skipped for digital orders — there's no shipping
             // info to show, and the buyer already sees their instant
             // delivery content via the dedicated card in the order page.
-            if (!isDigital) {
+            if (!isDigital && !dues.held) {
                 try {
                     if (window.rtdb) {
                         await _linkChatViaServer(orderId);

@@ -175,6 +175,8 @@ service cloud.firestore {
                     && !('dropship' in request.resource.data) && !('supplierId' in request.resource.data)
                     && !('trackingNumber' in request.resource.data) && !('carrier' in request.resource.data)
                     && !('returnDays' in request.resource.data)   // snapshot of the seller's return window — written only by functions/api/payment.js
+                    && !('heldForDues' in request.resource.data) && !('heldSellerId' in request.resource.data)   // direct-sale hold: server only (functions/api/dues.js)
+                    && !('paymentMode' in request.resource.data) && !('commission' in request.resource.data) && !('dueRecorded' in request.resource.data)
                     && (
                          !('serviceId' in request.resource.data) ||
                          (
@@ -223,6 +225,12 @@ service cloud.firestore {
                          request.resource.data.get('shippingMode', null)  == resource.data.get('shippingMode', null) &&
                          request.resource.data.get('codAmount', null)     == resource.data.get('codAmount', null) &&
                          request.resource.data.get('returnDays', null)    == resource.data.get('returnDays', null) &&
+                         // direct-sale commission / hold markers: written only by functions/api/dues.js
+                         request.resource.data.get('paymentMode', null)   == resource.data.get('paymentMode', null) &&
+                         request.resource.data.get('commission', null)    == resource.data.get('commission', null) &&
+                         request.resource.data.get('dueRecorded', null)   == resource.data.get('dueRecorded', null) &&
+                         request.resource.data.get('heldForDues', null)   == resource.data.get('heldForDues', null) &&
+                         request.resource.data.get('heldSellerId', null)  == resource.data.get('heldSellerId', null) &&
                          request.resource.data.get('trackingNumber', null) == resource.data.get('trackingNumber', null) &&
                          request.resource.data.get('carrier', null)       == resource.data.get('carrier', null) &&
                          (!resource.data.get('dropship', false) || (
@@ -579,7 +587,7 @@ service cloud.firestore {
     match /settings/{docId} {
       // seoAuto = auto-article scheduler (upcoming topics, provider order, last-run errors) → admin only.
       // The server (service account) and the admin dashboard are unaffected; the public site only reads settings/platform.
-      allow read:  if docId != 'seoAuto' || isAdmin();
+      allow read:  if (docId != 'seoAuto' && docId != 'duesPayMethods') || isAdmin();
       allow write: if isAdmin();
     }
 
@@ -730,6 +738,26 @@ service cloud.firestore {
         allow read:  if isSignedIn() && (request.auth.uid == get(/databases/$(database)/documents/affiliate_products/$(pid)).data.marketerId || isAdmin());
         allow write: if false;
       }
+    }
+    // ── direct-sale dues (functions/api/dues.js — ALL writes use the service account) ──────────────────────
+    match /seller_dues/{uid} {
+      allow read:  if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+    match /dues_orders/{oid} {
+      allow read:  if isSignedIn() && (request.auth.uid == resource.data.sellerId || isAdmin());
+      allow write: if false;
+    }
+    match /dues_proofs/{pid} {
+      allow read:  if isSignedIn() && (request.auth.uid == resource.data.sellerId || isAdmin());
+      allow write: if false;
+    }
+    match /dues_adjustments/{aid} {
+      allow read:  if isAdmin();
+      allow write: if false;
+    }
+    match /seller_pay_info/{uid} {
+      allow read, write: if false;   // returned to the buyer of an order only, by /api/dues orderPayInfo
     }
     match /affiliate_orders/{oid} {
       allow read:  if isSignedIn() && (request.auth.uid == resource.data.marketerId || request.auth.uid == resource.data.buyerId || isAdmin());

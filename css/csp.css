@@ -22,3 +22,8 @@ html.deep-link #page-home{display:none;opacity:0}
 @media (max-width:1023px){
   .st-preview-col{order:-1;top:68px;max-height:36vh;background:#fff;border-radius:1rem;box-shadow:0 6px 16px rgba(15,23,42,.08)}
 }
+
+/* search fields: .form-input (inline theme) resets padding after Tailwind, so the icon covered the typed text */
+.form-input.ps-11{padding-inline-start:2.75rem}
+.form-input.pe-4{padding-inline-end:1rem}
+.form-input.ps-11 ~ i,.relative > i.fa-search{pointer-events:none}
