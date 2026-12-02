@@ -13,7 +13,7 @@
  * ============================================================================
  */
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeUpdate, writeCreate, writeIncrement } from '../_shared/gcp.js';
-import { getAffSettings, counterField, computeOrderFee, accessStatus, toMs } from '../_shared/affiliate.js';
+import { getAffSettings, counterField, computeOrderFee, accessStatus, toMs, planGrant, freeClaimWait } from '../_shared/affiliate.js';
 import { createInvoice } from '../_shared/gateway.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
@@ -256,6 +256,7 @@ async function trackOrder(body, env, auth) {
             buyerId: auth.uid, buyerName: (buyer && (buyer.name || buyer.displayName)) || '', trackingCode: code, status: 'clicked', counted: false, feeAmount: 0, createdAt: new Date() };
         await fsCreate(env, 'affiliate_orders', order, id);
         await fsCommit(env, [multiInc(env, `affiliate_products/${pid}`, { clicks: 1 })]).catch(() => {});
+        if (acct && acct.clicksLimited) await fsCommit(env, [multiInc(env, `marketer_accounts/${p.marketerId}`, { clicksLeft: -1, clicksUsed: 1 })]).catch(() => {});
         if (cfg.AFF_COUNT_MODE === 'click') await chargeOrder(env, cfg, id);
         await notify(env, p.marketerId, '🛒 عميل جديد طلب منتجك', `"${p.title}" — كود التتبع ${code}`, { orderId: id });
     }
@@ -296,9 +297,9 @@ async function adminBlockProduct(body, env) {
 // ── subscription ─────────────────────────────────────────────────────────────
 async function applyMarketerPlan(env, uid, plan, days) {
     const acct = await fsGet(env, `marketer_accounts/${uid}`);
-    const until = new Date(Math.max(Date.now(), toMs(acct && acct.subscriptionUntil)) + days * DAY);
-    await fsSet(env, `marketer_accounts/${uid}`, { subscriptionUntil: until, planId: plan.id || '', planName: plan.nameAr || plan.name || '', updatedAt: new Date() }, true);
-    return until;
+    const g = planGrant(acct, { days, clicks: plan.clicks });
+    await fsSet(env, `marketer_accounts/${uid}`, { subscriptionUntil: g.subscriptionUntil, clicksLimited: g.clicksLimited, clicksLeft: g.clicksLeft, planId: plan.id || '', planName: plan.nameAr || plan.name || '', updatedAt: new Date() }, true);
+    return g.subscriptionUntil;
 }
 async function customerOf(env, uid, auth) {
     const user = await fsGet(env, `users/${uid}`).catch(() => ({})) || {};
@@ -313,10 +314,16 @@ async function buyPlan(body, env, auth) {
     const planId = safeId(body.planId), plan = planId && await fsGet(env, `marketer_plans/${planId}`);
     if (!plan || plan.enabled === false) throw err(404, 'الباقة غير متاحة');
     const days = Math.max(1, Number(plan.days) || 0), price = Math.max(0, r2(plan.price) || 0);
+    const clicks = Math.max(0, parseInt(plan.clicks, 10) || 0);
+    if (price <= 0) {
+        const acct0 = await fsGet(env, `marketer_accounts/${auth.uid}`).catch(() => null);
+        if (freeClaimWait(acct0, { days }) > 0) throw err(409, 'الباقة المجانية بتتاخد مرة واحدة كل ' + days + ' يوم');
+    }
     const subId = crypto.randomUUID();
-    await fsCreate(env, 'marketer_subscriptions', { userId: auth.uid, planId, planName: plan.nameAr || '', days, price, status: price > 0 ? 'pending_payment' : 'active', createdAt: new Date() }, subId);
+    await fsCreate(env, 'marketer_subscriptions', { userId: auth.uid, planId, planName: plan.nameAr || '', days, clicks, price, status: price > 0 ? 'pending_payment' : 'active', createdAt: new Date() }, subId);
     if (price <= 0) {
         const until = await applyMarketerPlan(env, auth.uid, { id: planId, ...plan }, days);
+        await fsSet(env, `marketer_accounts/${auth.uid}`, { lastFreeAt: new Date() }, true);
         await fsSet(env, `marketer_subscriptions/${subId}`, { paid: false, activatedAt: new Date(), endAt: until }, true);
         return { status: 'active', subscriptionUntil: until.toISOString() };
     }
@@ -371,7 +378,7 @@ export async function activateMarketerPayment(env, payLoad, invoiceId) {
                 { status: 'active', paid: true, paidAmount: Number(sub.price) || 0, invoiceId: String(invoiceId || ''), paidAt: new Date() }, { updateTime: sub._updateTime })]);
         } catch (_) { return { skipped: true, reason: 'concurrent' }; }
         let until;
-        try { until = await applyMarketerPlan(env, sub.userId, { id: sub.planId, nameAr: sub.planName }, sub.days); }
+        try { until = await applyMarketerPlan(env, sub.userId, { id: sub.planId, nameAr: sub.planName, clicks: sub.clicks }, sub.days); }
         catch (e) { await fsSet(env, `marketer_subscriptions/${sub.id}`, { status: 'pending_payment', paid: false }, true).catch(() => {}); throw e; }
         await fsSet(env, `marketer_subscriptions/${sub.id}`, { endAt: until, activatedAt: new Date() }, true);
         await notify(env, sub.userId, '✅ تم تفعيل اشتراك المسوّق', `اشتراكك ساري لحد ${until.toISOString().slice(0, 10)}.`);

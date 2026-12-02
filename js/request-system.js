@@ -80,9 +80,12 @@
         const title = document.getElementById('requestModalTitle');
         const info  = document.getElementById('requestModalInfo');
         const btn   = document.getElementById('submitRequestBtn');
-        if (title) title.textContent = 'اطلب وادفع الآن';
-        if (info)  info.textContent  = 'اكتب تفاصيل طلبك، وهتنتقل على طول لصفحة الدفع — البائع هيبدأ الشغل فور ما يوصله الطلب والدفع مع بعض. فلوسك هتفضل محجوزة في الضمان لحد ما تستلم وتأكد.';
-        if (btn)   btn.innerHTML     = '<i class="fa-solid fa-lock"></i> إرسال الطلب والدفع الآن';
+        const online = !!(window.DuesClient && window.DuesClient.online());
+        if (title) title.textContent = online ? 'اطلب وادفع الآن' : 'اطلب الآن';
+        if (info)  info.textContent  = online
+            ? 'اكتب تفاصيل طلبك، وهتنتقل على طول لصفحة الدفع — البائع هيبدأ الشغل فور ما يوصله الطلب والدفع مع بعض. فلوسك هتفضل محجوزة في الضمان لحد ما تستلم وتأكد.'
+            : 'اكتب تفاصيل طلبك، وهتظهرلك بيانات الدفع المباشر للتاجر. تابع معاه من المحادثة.';
+        if (btn)   btn.innerHTML     = online ? '<i class="fa-solid fa-lock"></i> إرسال الطلب والدفع الآن' : '<i class="fa-solid fa-paper-plane"></i> إرسال الطلب';
         openModal('requestServiceModal');
     }
 

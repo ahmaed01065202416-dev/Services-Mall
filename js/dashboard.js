@@ -380,6 +380,9 @@
         if (window.__ensureDashModules) await window.__ensureDashModules();   // ads / coupons / insights: loaded on first dashboard use
         try {
 
+            // ── DUES & COMMISSION (js/dues.js → /api/dues): direct-sale commission, payment proofs, limits, payment methods ──
+            if (tab === 'dues') { window.DuesClient.renderAdminTab(container); return; }
+
             // ── SITE DESIGN (js/design.js) ────────────────────────────────────
             if (tab === 'design') { window.MallDesign.renderAdminTab(container, isAr); return; }
 
@@ -1885,27 +1888,38 @@
           </div>
 
           <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-            <nav class="flex overflow-x-auto p-2 gap-1.5 border-b border-gray-100">
-              <button data-on-click="adminTab('orders')"     class="tab-btn admin-pill-tab active" id="adminTab_orders"><i class="fa-solid fa-bag-shopping"></i>${isAr?'الطلبات':'Orders'}</button>
-              <button data-on-click="adminTab('disputes')"   class="tab-btn admin-pill-tab" id="adminTab_disputes"><i class="fa-solid fa-flag text-red-500"></i>${isAr?'النزاعات':'Disputes'}</button>
-              <button data-on-click="adminTab('kyc')"        class="tab-btn admin-pill-tab" id="adminTab_kyc"><i class="fa-solid fa-id-card text-emerald-600"></i>${isAr?'توثيق البائعين':'Seller verification'}</button>
-              <button data-on-click="adminTab('users')"      class="tab-btn admin-pill-tab" id="adminTab_users"><i class="fa-solid fa-users"></i>${isAr?'المستخدمون':'Users'}</button>
-              <button data-on-click="adminTab('services')"   class="tab-btn admin-pill-tab" id="adminTab_services"><i class="fa-solid fa-layer-group"></i>${isAr?'الخدمات والمنتجات':'Services'}</button>
-              <button data-on-click="adminTab('withdraw')"   class="tab-btn admin-pill-tab" id="adminTab_withdraw"><i class="fa-solid fa-money-bill-transfer text-amber-500"></i>${isAr?'السحوبات':'Withdrawals'}</button>
-              <button data-on-click="adminTab('coupons')"    class="tab-btn admin-pill-tab" id="adminTab_coupons"><i class="fa-solid fa-ticket"></i>${isAr?'الكوبونات':'Coupons'}</button>
-              <button data-on-click="adminTab('categories')" class="tab-btn admin-pill-tab" id="adminTab_categories"><i class="fa-solid fa-tags"></i>${isAr?'الفئات':'Categories'}</button>
-              <button data-on-click="adminTab('analytics')"  class="tab-btn admin-pill-tab" id="adminTab_analytics"><i class="fa-solid fa-chart-line"></i>${isAr?'التحليلات':'Analytics'}</button>
-              <button data-on-click="adminTab('insights')"   class="tab-btn admin-pill-tab" id="adminTab_insights"><i class="fa-solid fa-users-viewfinder text-teal-600"></i>${isAr?'العملاء والزوار':'Customers & visitors'}</button>
-              <button data-on-click="adminTab('reviews')"    class="tab-btn admin-pill-tab" id="adminTab_reviews"><i class="fa-solid fa-star text-amber-400"></i>${isAr?'التقييمات':'Reviews'}</button>
-              <button data-on-click="adminTab('reports')"    class="tab-btn admin-pill-tab" id="adminTab_reports"><i class="fa-solid fa-triangle-exclamation"></i>${isAr?'البلاغات':'Reports'}</button>
-              <button data-on-click="adminTab('broadcast')"  class="tab-btn admin-pill-tab" id="adminTab_broadcast"><i class="fa-solid fa-paper-plane"></i>${isAr?'الإشعارات':'Broadcast'}</button>
-              <button data-on-click="adminTab('payments')"   class="tab-btn admin-pill-tab" id="adminTab_payments"><i class="fa-solid fa-credit-card"></i>${isAr?'المدفوعات':'Payments'}</button>
-              <button data-on-click="adminTab('dropship')"   class="tab-btn admin-pill-tab" id="adminTab_dropship"><i class="fa-solid fa-boxes-packing text-turquoise-500"></i>${isAr?'دروبشيبنج':'Dropshipping'}</button>
-              <button data-on-click="adminTab('affiliate')"  class="tab-btn admin-pill-tab" id="adminTab_affiliate"><i class="fa-solid fa-link text-turquoise-500"></i>${isAr?'التسويق بالرابط':'Link marketing'}</button>
-              <button data-on-click="adminTab('stores')"     class="tab-btn admin-pill-tab" id="adminTab_stores"><i class="fa-solid fa-store text-amber-500"></i>${isAr?'المتاجر':'Stores'}</button>
-              <button data-on-click="adminTab('ads')"        class="tab-btn admin-pill-tab" id="adminTab_ads"><i class="fa-solid fa-bullhorn text-turquoise-500"></i>${isAr?'الإعلانات':'Ads'}</button>
-              <button data-on-click="adminTab('design')"     class="tab-btn admin-pill-tab" id="adminTab_design"><i class="fa-solid fa-palette text-amber-500"></i>${isAr?'تصميم الموقع':'Site design'}</button>
-              <button data-on-click="adminTab('settings')"   class="tab-btn admin-pill-tab" id="adminTab_settings"><i class="fa-solid fa-sliders"></i>${isAr?'الإعدادات':'Settings'}</button>
+            <nav class="adm-groups border-b border-gray-100">
+              <div class="adm-group"><span class="adm-glabel">${isAr?'💰 المال والطلبات':'💰 Money & orders'}</span><div class="adm-gtabs">
+                <button data-on-click="adminTab('orders')"     class="tab-btn admin-pill-tab active" id="adminTab_orders"><i class="fa-solid fa-bag-shopping"></i>${isAr?'الطلبات':'Orders'}</button>
+                <button data-on-click="adminTab('payments')"   class="tab-btn admin-pill-tab" id="adminTab_payments"><i class="fa-solid fa-credit-card"></i>${isAr?'المدفوعات':'Payments'}</button>
+                <button data-on-click="adminTab('dues')"       class="tab-btn admin-pill-tab" id="adminTab_dues"><i class="fa-solid fa-sack-dollar text-emerald-600"></i>${isAr?'المستحقات والعمولة':'Dues & commission'}</button>
+                <button data-on-click="adminTab('withdraw')"   class="tab-btn admin-pill-tab" id="adminTab_withdraw"><i class="fa-solid fa-money-bill-transfer text-amber-500"></i>${isAr?'السحوبات':'Withdrawals'}</button>
+                <button data-on-click="adminTab('disputes')"   class="tab-btn admin-pill-tab" id="adminTab_disputes"><i class="fa-solid fa-flag text-red-500"></i>${isAr?'النزاعات':'Disputes'}</button>
+                <button data-on-click="adminTab('coupons')"    class="tab-btn admin-pill-tab" id="adminTab_coupons"><i class="fa-solid fa-ticket"></i>${isAr?'الكوبونات':'Coupons'}</button>
+              </div></div>
+              <div class="adm-group"><span class="adm-glabel">${isAr?'🏪 التجار والمتاجر':'🏪 Merchants & stores'}</span><div class="adm-gtabs">
+                <button data-on-click="adminTab('kyc')"        class="tab-btn admin-pill-tab" id="adminTab_kyc"><i class="fa-solid fa-id-card text-emerald-600"></i>${isAr?'توثيق البائعين':'Seller verification'}</button>
+                <button data-on-click="adminTab('users')"      class="tab-btn admin-pill-tab" id="adminTab_users"><i class="fa-solid fa-users"></i>${isAr?'المستخدمون':'Users'}</button>
+                <button data-on-click="adminTab('stores')"     class="tab-btn admin-pill-tab" id="adminTab_stores"><i class="fa-solid fa-store text-amber-500"></i>${isAr?'المتاجر':'Stores'}</button>
+                <button data-on-click="adminTab('services')"   class="tab-btn admin-pill-tab" id="adminTab_services"><i class="fa-solid fa-layer-group"></i>${isAr?'الخدمات والمنتجات':'Services'}</button>
+                <button data-on-click="adminTab('affiliate')"  class="tab-btn admin-pill-tab" id="adminTab_affiliate"><i class="fa-solid fa-link text-turquoise-500"></i>${isAr?'التسويق بالرابط':'Link marketing'}</button>
+                <button data-on-click="adminTab('dropship')"   class="tab-btn admin-pill-tab" id="adminTab_dropship"><i class="fa-solid fa-boxes-packing text-turquoise-500"></i>${isAr?'دروبشيبنج':'Dropshipping'}</button>
+                <button data-on-click="adminTab('reviews')"    class="tab-btn admin-pill-tab" id="adminTab_reviews"><i class="fa-solid fa-star text-amber-400"></i>${isAr?'التقييمات':'Reviews'}</button>
+              </div></div>
+              <div class="adm-group"><span class="adm-glabel">${isAr?'📣 التسويق والمحتوى':'📣 Marketing & content'}</span><div class="adm-gtabs">
+                <button data-on-click="adminTab('ads')"        class="tab-btn admin-pill-tab" id="adminTab_ads"><i class="fa-solid fa-bullhorn text-turquoise-500"></i>${isAr?'الإعلانات':'Ads'}</button>
+                <button data-on-click="adminTab('broadcast')"  class="tab-btn admin-pill-tab" id="adminTab_broadcast"><i class="fa-solid fa-paper-plane"></i>${isAr?'الإشعارات':'Broadcast'}</button>
+                <button data-on-click="adminTab('categories')" class="tab-btn admin-pill-tab" id="adminTab_categories"><i class="fa-solid fa-tags"></i>${isAr?'الفئات':'Categories'}</button>
+                <button data-on-click="adminTab('design')"     class="tab-btn admin-pill-tab" id="adminTab_design"><i class="fa-solid fa-palette text-amber-500"></i>${isAr?'تصميم الموقع':'Site design'}</button>
+              </div></div>
+              <div class="adm-group"><span class="adm-glabel">${isAr?'📊 المتابعة والتقارير':'📊 Insights & reports'}</span><div class="adm-gtabs">
+                <button data-on-click="adminTab('analytics')"  class="tab-btn admin-pill-tab" id="adminTab_analytics"><i class="fa-solid fa-chart-line"></i>${isAr?'التحليلات':'Analytics'}</button>
+                <button data-on-click="adminTab('insights')"   class="tab-btn admin-pill-tab" id="adminTab_insights"><i class="fa-solid fa-users-viewfinder text-teal-600"></i>${isAr?'العملاء والزوار':'Customers & visitors'}</button>
+                <button data-on-click="adminTab('reports')"    class="tab-btn admin-pill-tab" id="adminTab_reports"><i class="fa-solid fa-triangle-exclamation"></i>${isAr?'البلاغات':'Reports'}</button>
+              </div></div>
+              <div class="adm-group"><span class="adm-glabel">${isAr?'⚙️ الإعدادات':'⚙️ Settings'}</span><div class="adm-gtabs">
+                <button data-on-click="adminTab('settings')"   class="tab-btn admin-pill-tab" id="adminTab_settings"><i class="fa-solid fa-sliders"></i>${isAr?'الإعدادات':'Settings'}</button>
+              </div></div>
             </nav>
             <div class="p-5" id="adminTabContent"></div>
           </div>

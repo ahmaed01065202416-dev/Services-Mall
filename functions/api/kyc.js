@@ -231,6 +231,14 @@ export async function onRequest(context) {
             return json(200, CORS, { success: true, items: rows.map(publicApp).sort((a, b) => b.submittedAt - a.submittedAt) });
         }
 
+        // one-off / repair: mark every merchant that was already approved before the public marker existed
+        if (action === 'backfillVerified') {
+            const rows = (await fsQuery(env, { from: [{ collectionId: 'seller_applications' }], where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'approved' } } }, limit: 500 }).catch(() => [])) || [];
+            let n = 0;
+            for (const r of rows) { await fsSet(env, `verified_sellers/${r.id}`, { verified: true, at: new Date() }, true).then(() => { n++; }).catch(() => {}); }
+            return json(200, CORS, { success: true, marked: n, total: rows.length });
+        }
+
         if (action === 'adminSetRequired') {
             const on = body.required === true;
             await fsSet(env, 'settings/platform', { KYC_REQUIRED: on, kycToggledBy: auth.uid, kycToggledAt: new Date() }, true);
@@ -289,6 +297,8 @@ export async function onRequest(context) {
 
             if (decision === 'approve') {
                 await fsSet(env, `users/${uid}`, { role: 'seller', sellerStatus: 'approved', sellerApprovedAt: new Date(), updatedAt: new Date() }, true);
+                // public marker (no personal data) the site uses to show «تاجر موثّق» on his listings
+                await fsSet(env, `verified_sellers/${uid}`, { verified: true, at: new Date() }, true).catch(() => {});
             }
             await fsSet(env, `seller_applications/${uid}`, {
                 status: decision === 'approve' ? 'approved' : 'rejected',

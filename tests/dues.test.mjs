@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeConfig, normalizeMethods, commissionFor, limitFor, isBlocked, applyPayment, kindOf, isImageData, DUES_DEFAULTS } from '../functions/_shared/dues.js';
+import { normalizeConfig, normalizeMethods, commissionFor, limitFor, isBlocked, applyPayment, kindOf, isImageData, nextDirectStatus, DUES_DEFAULTS } from '../functions/_shared/dues.js';
 
 test('defaults: limit 100, online payment hidden', () => {
     const c = normalizeConfig(null);
@@ -42,4 +42,19 @@ test('proof image validation', () => {
     assert.equal(isImageData('data:image/jpeg;base64,/9j/4AAQ'), true);
     assert.equal(isImageData('data:text/html;base64,AAAA'), false);
     assert.equal(isImageData('javascript:alert(1)'), false);
+});
+
+test('direct order status machine', () => {
+    const o = (status, extra = {}) => ({ paymentMode: 'direct', sellerId: 'S', buyerId: 'B', status, ...extra });
+    assert.equal(nextDirectStatus(o('accepted'), 'S', 'delivered'), 'delivered');
+    assert.equal(nextDirectStatus(o('accepted'), 'B', 'delivered'), null);          // buyer cannot deliver
+    assert.equal(nextDirectStatus(o('pending'), 'S', 'delivered'), null);           // must be accepted first
+    assert.equal(nextDirectStatus(o('delivered'), 'B', 'completed'), 'completed');
+    assert.equal(nextDirectStatus(o('delivered'), 'S', 'completed'), null);         // seller cannot self-complete
+    assert.equal(nextDirectStatus(o('in_progress'), 'S', 'cancelled'), 'cancelled');
+    assert.equal(nextDirectStatus(o('accepted'), 'B', 'cancelled'), 'cancelled');
+    assert.equal(nextDirectStatus(o('in_progress'), 'B', 'cancelled'), null);       // buyer cannot cancel mid-work
+    assert.equal(nextDirectStatus(o('delivered'), 'S', 'cancelled'), null);
+    assert.equal(nextDirectStatus(o('accepted', { heldForDues: true }), 'S', 'delivered'), null);
+    assert.equal(nextDirectStatus({ ...o('accepted'), paymentMode: 'escrow' }, 'S', 'delivered'), null);
 });

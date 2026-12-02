@@ -147,7 +147,7 @@
 
                   <!-- Escrow indicator -->
                   ${order.escrowHeld && order.status !== ORDER_STATUS.COMPLETED && order.status !== ORDER_STATUS.REFUNDED ? `
-                  <div class="mt-2 flex items-center gap-2 text-xs text-amber-600 bg-amber-50 px-3 py-1.5 rounded-lg w-fit">
+                  <div class="if-escrow mt-2 flex items-center gap-2 text-xs text-amber-600 bg-amber-50 px-3 py-1.5 rounded-lg w-fit">
                     <i class="fa-solid fa-shield-halved"></i>
                     <span>${isAr ? 'الدفع محجوز في الضمان' : 'Payment held in escrow'}</span>
                   </div>

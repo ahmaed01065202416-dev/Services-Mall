@@ -490,7 +490,7 @@
                     class="w-7 h-7 rounded-full object-cover flex-shrink-0" loading="lazy"
                     data-on-error="this.src='https://ui-avatars.com/api/?name=U&background=0284c7&color=fff'">
                   <span class="text-xs text-gray-600 font-semibold truncate">${escapeHtml(s.sellerName || '—')}</span>
-                  ${s.sellerVerified ? '<i class="fa-solid fa-circle-check text-turquoise-600 text-xs flex-shrink-0"></i>' : ''}
+                  <i data-vseller="${escapeHtml(s.sellerId)}" ${s.sellerVerified ? '' : 'hidden'} class="fa-solid fa-circle-check text-turquoise-600 text-xs flex-shrink-0"></i>
                 </div>
 
                 <!-- Title -->
@@ -517,9 +517,13 @@
 
                 <!-- Buyer Protection badge — real, backed by our escrow system:
                      money is held until the buyer confirms delivery. -->
-                <div class="flex items-center gap-1.5 mt-2.5 text-[11px] text-green-700 font-bold">
+                <div class="if-escrow flex items-center gap-1.5 mt-2.5 text-[11px] text-green-700 font-bold">
                   <i class="fa-solid fa-shield-halved text-green-500"></i>
                   <span>${isAr ? 'مدفوعاتك محمية بنظام Escrow' : 'Payments protected by Escrow'}</span>
+                </div>
+                <div data-vseller="${escapeHtml(s.sellerId)}" ${s.sellerVerified ? '' : 'hidden'} class="if-no-escrow flex items-center gap-1.5 mt-2.5 text-[11px] text-green-700 font-bold">
+                  <i class="fa-solid fa-circle-check text-green-500"></i>
+                  <span>${isAr ? 'تاجر تحققت المنصة من هويته وبياناته' : 'Merchant identity & data verified by the platform'}</span>
                 </div>
 
                 <!-- Action Buttons -->
@@ -659,7 +663,7 @@
                             <p class="font-black text-gray-900">${escapeHtml(s.sellerName || '—')}</p>
                             <p class="text-sm text-gray-500">${escapeHtml(s.sellerTitle || '')}</p>
                           </div>
-                          ${s.sellerVerified ? '<span class="ms-auto bg-navy-100 text-navy-700 text-xs font-bold px-3 py-1 rounded-full"><i class="fa-solid fa-check me-1"></i>موثّق</span>' : ''}
+                          <span data-vseller="${escapeHtml(s.sellerId)}" ${s.sellerVerified ? '' : 'hidden'} class="ms-auto bg-navy-100 text-navy-700 text-xs font-bold px-3 py-1 rounded-full"><i class="fa-solid fa-check me-1"></i>موثّق</span>
                         </div>
 
                         <!-- Description -->
@@ -698,9 +702,10 @@
                               ${s.listingType === 'product' && s.category !== 'digital' && !s.dropship ? `<p class="text-navy-100 text-xs mt-1"><i class="fa-solid fa-truck-fast me-1"></i>${Number(s.shippingFee) > 0 ? (isAr ? `الشحن ${formatCurrency(s.shippingFee)} — ${s.shippingMode === 'cod' ? 'عند الاستلام' : 'يتدفع مع المنتج'}` : `Shipping ${formatCurrency(s.shippingFee)} — ${s.shippingMode === 'cod' ? 'on delivery' : 'paid with the product'}`) : (isAr ? 'شحن مجاني' : 'Free shipping')}</p>` : ''}
 ${s.listingType === 'product' ? `<p class="text-navy-100 text-xs mt-1"><i class="fa-solid fa-rotate-left me-1"></i>${s.category !== 'digital' ? (Number(s.returnDays) > 0 ? (isAr ? `الاسترجاع: خلال ${Number(s.returnDays)} يوم من التسليم` : `Returns within ${Number(s.returnDays)} days of delivery`) : (isAr ? 'بدون استرجاع (غيّرت رأيي)' : 'No change-of-mind returns')) : (isAr ? 'منتج رقمي: بدون استرجاع، ويمكن طلب مراجعة' : 'Digital product: no returns, revision can be requested')}</p>` : ''}
                             </div>
-                            <div class="bg-white/15 rounded-xl px-3 py-2 text-sm font-bold">
+                            <div class="if-escrow bg-white/15 rounded-xl px-3 py-2 text-sm font-bold">
                               ${isAr ? 'مدفوع بأمان عبر Escrow' : 'Secured by Escrow'}
                             </div>
+                            <div data-vseller="${escapeHtml(s.sellerId)}" ${s.sellerVerified ? '' : 'hidden'} class="if-no-escrow bg-white/15 rounded-xl px-3 py-2 text-sm font-bold">${isAr ? 'تاجر موثّق' : 'Verified merchant'}</div>
                           </div>
                           <div class="flex gap-3">
                             ${s.listingType === 'product' ? `
@@ -714,7 +719,7 @@ ${s.listingType === 'product' ? `<p class="text-navy-100 text-xs mt-1"><i class=
                             </button>` : s.orderMode === 'instant' ? `
                             <button data-on-click="closeModal('serviceModal');RequestSystem.openInstantModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
-                              <i class="fa-solid fa-lock"></i>${AppState.language === 'en' ? 'Pay & Request' : 'اطلب وادفع الآن'}
+                              <i class="fa-solid fa-lock"></i><span class="if-online">${AppState.language === 'en' ? 'Pay & Request' : 'اطلب وادفع الآن'}</span><span class="if-no-online">${AppState.language === 'en' ? 'Request now' : 'اطلب الآن'}</span>
                             </button>` : `
                             <button data-on-click="closeModal('serviceModal');RequestSystem.openRequestModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
@@ -932,7 +937,7 @@ ${s.listingType === 'product' ? `<p class="text-navy-100 text-xs mt-1"><i class=
                           <input type="radio" name="svcOrderMode" value="request_first" id="svcOrderModeRequest"
                             ${service?.orderMode === 'instant' ? '' : 'checked'} class="w-4 h-4 mt-1 accent-navy-700">
                           <div><p class="font-bold text-gray-900 text-sm">${isAr?'طلب ثم موافقتك':'Request, then your approval'}</p>
-                            <p class="text-xs text-gray-400">${isAr?'العميل يبعت التفاصيل، وبعد موافقتك تظهر له بوابة الدفع':'Buyer sends the brief; payment only opens after you accept'}</p></div>
+                            <p class="text-xs text-gray-400">${isAr?'العميل يبعت التفاصيل، وبعد موافقتك يظهر له طريقة الدفع':'Buyer sends the brief; payment details are shown after you accept'}</p></div>
                         </label>
                         <label class="flex items-start gap-2 border-2 rounded-2xl p-4 cursor-pointer transition has-[:checked]:border-turquoise-500 has-[:checked]:bg-turquoise-50 border-gray-200">
                           <input type="radio" name="svcOrderMode" value="instant" id="svcOrderModeInstant"

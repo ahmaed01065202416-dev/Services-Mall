@@ -314,8 +314,35 @@
                    return already exists for this order. ────────────────── -->
               <div id="returnCardSlot"></div>
 
+              <!-- ── DIRECT-SALE orders (functions/api/dues.js): the customer pays the merchant himself, not the site ── -->
+              ${order.paymentMode === 'direct' ? `
+                ${isSeller && order.status === ORDER_STATUS.PENDING ? `
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+                  <h3 class="font-black text-gray-900 mb-3 flex items-center gap-2"><i class="fa-solid fa-circle-question text-amber-500"></i>${isAr ? 'طلب جديد بانتظار موافقتك' : 'New request awaiting your response'}</h3>
+                  <p class="text-sm text-gray-500 mb-4">${isAr ? 'راجع التفاصيل في المحادثة. الدفع بيتم مباشرة بينك وبين العميل (على الأرقام اللي ضفتها في صفحة المستحقات)، والمنصة بتسجّل عمولتها على الطلب.' : 'Review the details in the chat. The customer pays you directly; the platform books its commission on the order.'}</p>
+                  <div class="flex gap-3">
+                    <button data-on-click="OrderWorkspace.respondToRequest('${orderId}','accept')" class="btn-primary flex-1 py-3 text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-check"></i>${isAr ? 'قبول الطلب' : 'Accept Request'}</button>
+                    <button data-on-click="OrderWorkspace.respondToRequest('${orderId}','reject')" class="btn-secondary flex-1 py-3 text-sm border-red-300 text-red-600 hover:bg-red-600 hover:text-white flex items-center justify-center gap-2"><i class="fa-solid fa-xmark"></i>${isAr ? 'رفض' : 'Decline'}</button>
+                  </div>
+                </div>` : ''}
+                ${isBuyer && order.status === ORDER_STATUS.PENDING ? `
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-center gap-3"><i class="fa-solid fa-hourglass-half text-amber-500 text-xl"></i>
+                  <p class="text-sm text-amber-700 font-bold">${isAr ? 'بانتظار موافقة التاجر على طلبك' : 'Waiting for the seller to accept your request'}</p></div>` : ''}
+                ${isBuyer && [ORDER_STATUS.ACCEPTED, ORDER_STATUS.IN_PROGRESS].includes(order.status) ? `
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+                  <h3 class="font-black text-gray-900 mb-3 flex items-center gap-2"><i class="fa-solid fa-circle-check text-green-600"></i>${isAr ? 'التاجر وافق على طلبك' : 'The seller accepted your request'}</h3>
+                  <p class="text-sm text-gray-500 mb-4">${isAr ? 'الدفع بيتم مباشرة مع التاجر (مش من خلال الموقع). شوف بياناته وادفع، وبعدها تابع التنفيذ معاه من المحادثة.' : 'Payment is made directly to the seller (not through the site). See their details, pay, then follow up in the chat.'}</p>
+                  <button data-on-click="PaymentSystem.payForOrder('${orderId}')" class="btn-primary w-full py-3 text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-wallet"></i>${isAr ? 'عرض بيانات الدفع للتاجر' : 'Show seller payment details'}</button>
+                </div>` : ''}
+                ${(isSeller && [ORDER_STATUS.ACCEPTED, ORDER_STATUS.IN_PROGRESS].includes(order.status)) || (isBuyer && order.status === ORDER_STATUS.ACCEPTED) ? `
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex items-center justify-between gap-3">
+                  <p class="text-xs text-gray-500">${isAr ? 'لو الطلب مش هيكمل تقدر تلغيه (قبل التسليم).' : 'If the order will not go ahead you can cancel it (before delivery).'}</p>
+                  <button data-on-click="OrderWorkspace.cancelDirectOrder('${orderId}')" class="btn-secondary px-4 py-2 text-xs border-red-300 text-red-600 hover:bg-red-600 hover:text-white">${isAr ? 'إلغاء الطلب' : 'Cancel order'}</button>
+                </div>` : ''}
+              ` : ''}
+
               <!-- ── SELLER: Accept/Reject a custom request (before any payment) ── -->
-              ${isSeller && order.status === ORDER_STATUS.PENDING && order.paymentStatus === 'no_payment' ? `
+              ${isSeller && order.status === ORDER_STATUS.PENDING && order.paymentStatus === 'no_payment' && order.paymentMode !== 'direct' ? `
               <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
                 <h3 class="font-black text-gray-900 mb-3 flex items-center gap-2">
                   <i class="fa-solid fa-circle-question text-amber-500"></i>
@@ -338,7 +365,7 @@
               ` : ''}
 
               <!-- ── BUYER: waiting for seller to accept ─────────────────── -->
-              ${isBuyer && order.status === ORDER_STATUS.PENDING && order.paymentStatus === 'no_payment' ? `
+              ${isBuyer && order.status === ORDER_STATUS.PENDING && order.paymentStatus === 'no_payment' && order.paymentMode !== 'direct' ? `
               <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-center gap-3">
                 <i class="fa-solid fa-hourglass-half text-amber-500 text-xl"></i>
                 <p class="text-sm text-amber-700 font-bold">
@@ -348,7 +375,7 @@
               ` : ''}
 
               <!-- ── BUYER: seller accepted — pay now (funds held in escrow) ── -->
-              ${isBuyer && order.status === ORDER_STATUS.ACCEPTED ? `
+              ${isBuyer && order.status === ORDER_STATUS.ACCEPTED && order.paymentMode !== 'direct' ? `
               <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
                 <h3 class="font-black text-gray-900 mb-3 flex items-center gap-2">
                   <i class="fa-solid fa-shield-check text-green-600"></i>
@@ -365,7 +392,7 @@
               ` : ''}
 
               <!-- ── SELLER: accepted, waiting on buyer to pay ───────────── -->
-              ${isSeller && order.status === ORDER_STATUS.ACCEPTED ? `
+              ${isSeller && order.status === ORDER_STATUS.ACCEPTED && order.paymentMode !== 'direct' ? `
               <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-center gap-3">
                 <i class="fa-solid fa-hourglass-half text-amber-500 text-xl"></i>
                 <p class="text-sm text-amber-700 font-bold">
@@ -380,7 +407,7 @@
                    (and the buyer could be marked "delivered") on a request that
                    was never paid — PENDING or ACCEPTED, before PAYMENT_HELD.
                    Now only shown once the buyer has actually paid. -->
-              ${isSeller && (order.status === ORDER_STATUS.PAYMENT_HELD || order.status === ORDER_STATUS.IN_PROGRESS || order.status === ORDER_STATUS.REVISION) ? `
+              ${isSeller && (order.status === ORDER_STATUS.PAYMENT_HELD || order.status === ORDER_STATUS.IN_PROGRESS || order.status === ORDER_STATUS.REVISION || (order.paymentMode === 'direct' && order.status === ORDER_STATUS.ACCEPTED)) ? `
               <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
                 <h3 class="font-black text-gray-900 mb-4 flex items-center gap-2">
                   <i class="fa-solid fa-box-open text-purple-600"></i>
@@ -1131,14 +1158,19 @@
 
             const batch = window.db.batch();
 
-            batch.update(window.db.collection(COLLECTIONS.ORDERS).doc(_currentOrderId), {
-                status:      ORDER_STATUS.DELIVERED,
-                deliveredAt: _ts(),
-                updatedAt:   _ts(),
-            });
+            if (AppState.currentOrder?.paymentMode === 'direct' && window.DuesClient) {
+                // direct-sale order: no gateway/escrow, so the server performs the status change (and notifies the buyer)
+                await window.DuesClient.directStatus(_currentOrderId, 'delivered');
+            } else {
+                batch.update(window.db.collection(COLLECTIONS.ORDERS).doc(_currentOrderId), {
+                    status:      ORDER_STATUS.DELIVERED,
+                    deliveredAt: _ts(),
+                    updatedAt:   _ts(),
+                });
+            }
 
             const order = AppState.currentOrder;
-            if (order?.buyerId) {
+            if (order?.buyerId && order.paymentMode !== 'direct') {
                 const notifRef = window.db.collection(COLLECTIONS.NOTIFICATIONS).doc();
                 batch.set(notifRef, {
                     userId:    order.buyerId,
@@ -1843,6 +1875,23 @@
     // ── Seller responds to a pending custom request (accept/reject) ──────────
     // Plain status update — allowed by Firestore rules since it never touches
     // price/escrow/payment fields and never sets status to "completed".
+    // Direct-sale orders: cancel before delivery (the server checks who may cancel and takes the commission back).
+    async function cancelDirectOrder(orderId) {
+        const isAr = AppState.language !== 'en';
+        if (!window.DuesClient) return;
+        if (!window.confirm(isAr ? 'متأكد إنك عايز تلغي الطلب ده؟' : 'Cancel this order?')) return;
+        showLoading();
+        try {
+            await window.DuesClient.directStatus(orderId, 'cancelled');
+            hideLoading();
+            showToast(isAr ? 'تم إلغاء الطلب' : 'Order cancelled', 'success');
+            await openWorkspace(orderId);
+        } catch (err) {
+            hideLoading();
+            showToast(err.message || t('general.error'), 'error');
+        }
+    }
+
     async function respondToRequest(orderId, decision) {
         const isAr = AppState.language !== 'en';
         if (decision === 'reject') {
@@ -1868,6 +1917,8 @@
                 status: decision === 'accept' ? ORDER_STATUS.ACCEPTED : ORDER_STATUS.CANCELLED,
                 updatedAt: _ts(),
             });
+            // direct-sale order declined → the commission booked for it is taken back
+            if (decision !== 'accept' && order.paymentMode === 'direct' && window.DuesClient) window.DuesClient.reverseOrder(orderId);
 
             // ⚠️ ADDED: tell the buyer explicitly it's time to pay — a
             // notification doc + a chat message — instead of relying on them
@@ -1878,7 +1929,9 @@
                         userId:    order.buyerId,
                         type:      'request_accepted',
                         title:     isAr ? '✅ البائع وافق على طلبك!' : '✅ Seller accepted your request!',
-                        message:   isAr ? `ادفع الآن عشان البائع يبدأ تنفيذ "${order.serviceTitle||''}"` : `Pay now so the seller can start "${order.serviceTitle||''}"`,
+                        message:   order.paymentMode === 'direct'
+                            ? (isAr ? `التاجر وافق على "${order.serviceTitle||''}" — شوف بيانات الدفع المباشر` : `The seller accepted "${order.serviceTitle||''}" — see the direct payment details`)
+                            : (isAr ? `ادفع الآن عشان البائع يبدأ تنفيذ "${order.serviceTitle||''}"` : `Pay now so the seller can start "${order.serviceTitle||''}"`),
                         orderId,
                         read:      false,
                         createdAt: _ts(),
@@ -1890,7 +1943,9 @@
                             senderId:   AppState.currentUser.uid,
                             senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'Seller',
                             type:       'text',
-                            text:       isAr ? '✅ وافقت على طلبك — تقدر تدفع دلوقتي عشان أبدأ الشغل.' : "✅ I accepted your request — you can pay now so I can start.",
+                            text:       order.paymentMode === 'direct'
+                                ? (isAr ? '✅ وافقت على طلبك — تقدر تدفع لي مباشرة على البيانات المعروضة وتبلغني هنا.' : '✅ I accepted your request — pay me directly using the details shown and tell me here.')
+                                : (isAr ? '✅ وافقت على طلبك — تقدر تدفع دلوقتي عشان أبدأ الشغل.' : "✅ I accepted your request — you can pay now so I can start."),
                             createdAt:  firebase.database.ServerValue.TIMESTAMP,
                         });
                     }
@@ -1951,7 +2006,7 @@
         setRating, submitReview, previewDeliveryFiles,
         handleDeliveryDrop, wsActivateTab,
         sendBuyerInstructions, previewBuyerFiles,
-        respondToRequest,
+        respondToRequest, cancelDirectOrder,
         addStageField, saveCustomStages, setOrderStage,
         markProductShipped, markProductDelivered,
     };

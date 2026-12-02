@@ -66,12 +66,33 @@ export function computeOrderFee(cfg, countBefore) {
     return r2(tier ? tier.fee : 0);
 }
 
+const DAY_MS = 86400000;
+/**
+ * What a plan grants the marketer's account. A plan has `days` (weekly = 7, monthly = 30 … admin-defined) and an optional
+ * `clicks` quota (0/absent = unlimited clicks inside the period). Renewing while still active keeps the unused clicks.
+ */
+export function planGrant(acct, plan, now = Date.now()) {
+    const a = acct || {};
+    const days = Math.max(1, parseInt(plan && plan.days, 10) || 1);
+    const activeUntil = toMs(a.subscriptionUntil);
+    const clicks = Math.max(0, parseInt(plan && plan.clicks, 10) || 0);
+    const carry = (a.clicksLimited && activeUntil > now) ? Math.max(0, Number(a.clicksLeft) || 0) : 0;
+    return { subscriptionUntil: new Date(Math.max(now, activeUntil) + days * DAY_MS), clicksLimited: clicks > 0, clicksLeft: clicks > 0 ? carry + clicks : 0 };
+}
+/** Free plans can't be claimed over and over: one claim per plan period. Returns the ms still to wait (0 = allowed). */
+export function freeClaimWait(acct, plan, now = Date.now()) {
+    const last = toMs(acct && acct.lastFreeAt);
+    const wait = last + Math.max(1, parseInt(plan && plan.days, 10) || 1) * DAY_MS - now;
+    return wait > 0 ? wait : 0;
+}
+
 export function toMs(v) { if (!v) return 0; if (typeof v === 'string') return Date.parse(v) || 0; if (v.seconds) return v.seconds * 1000; return +v || 0; }
 
 // Can this marketer add products / receive tracked orders right now?
 export function accessStatus(cfg, acct, now = Date.now()) {
     const a = acct || {};
     if (cfg.AFF_SUB_ENABLED && cfg.AFF_SUB_REQUIRED && toMs(a.subscriptionUntil) <= now) return { ok: false, reason: 'subscription', message: 'اشتراك المسوّق منتهي — جدّده علشان تكمّل' };
+    if (cfg.AFF_SUB_ENABLED && cfg.AFF_SUB_REQUIRED && a.clicksLimited && (Number(a.clicksLeft) || 0) <= 0) return { ok: false, reason: 'clicks', message: 'خلصت نقرات باقتك — جدّد الباقة علشان تكمّل' };
     if (cfg.AFF_DEBT_LIMIT > 0 && (Number(a.owed) || 0) >= cfg.AFF_DEBT_LIMIT) return { ok: false, reason: 'debt', message: 'عليك مستحقات للمنصة وصلت للحد المسموح — سدّدها علشان تكمّل' };
     return { ok: true };
 }

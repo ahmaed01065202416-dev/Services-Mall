@@ -40,7 +40,7 @@
     // What the store IS: sells products itself, sells services, or promotes other platforms' products by link for a commission.
     // Stores created before this field existed have no type ('') and keep every tab (nothing breaks for them).
     const STORE_TYPES = [
-        ['products', 'متجر منتجات', 'Products store', 'fa-box', 'بتبيع منتجات وتوصّلها للعميل — الدفع محمي من خلال الموقع', 'You sell products and ship them — payments are protected by the site'],
+        ['products', 'متجر منتجات', 'Products store', 'fa-box', 'بتبيع منتجات وتوصّلها للعميل — والدفع مباشرة مع عميلك', 'You sell products and ship them — customers pay you directly'],
         ['services', 'متجر خدمات', 'Services store', 'fa-toolbox', 'بتقدّم خدمات (تصميم، برمجة، صيانة...) والعميل بيطلبها منك', 'You offer services and customers order them from you'],
         ['affiliate', 'متجر تسويق بالعمولة', 'Affiliate store', 'fa-link', 'بتعرض منتجات من منصات تانية (أمازون وغيرها) بلينك والعميل بيشتري من هناك', 'You showcase other platforms\' products by link; customers buy there'],
     ];

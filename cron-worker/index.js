@@ -10,7 +10,9 @@
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runDailyJob(env));
+    // every minute: deliver new notifications as device pushes. once a day: the daily job.
+    if (event.cron === '* * * * *') ctx.waitUntil(runPushSweep(env));
+    else ctx.waitUntil(runDailyJob(env));
   },
   // Optional: allow manual trigger via HTTP for testing
   async fetch(request, env) {
@@ -158,4 +160,18 @@ async function runDailyJob(env) {
     console.error('[CRON] Failed:', err.message);
     return { error: err.message };
   }
+}
+
+
+async function runPushSweep(env) {
+  const baseUrl = env.SITE_URL || 'https://your-site.pages.dev';
+  try {
+    const res = await fetch(`${baseUrl}/api/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(env.ADMIN_SECRET ? { 'X-Admin-Token': env.ADMIN_SECRET } : {}) },
+      body: JSON.stringify({ action: 'sweep' }),
+    });
+    const r = await res.json().catch(() => ({}));
+    if (r.sent) console.log('[CRON] push sweep:', JSON.stringify(r));
+  } catch (e) { console.warn('[CRON] push sweep failed:', e && e.message); }
 }

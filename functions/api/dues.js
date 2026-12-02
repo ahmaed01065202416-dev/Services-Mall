@@ -17,7 +17,8 @@
  * ============================================================================
  */
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeUpdate, writeCreate } from '../_shared/gcp.js';
-import { normalizeConfig, normalizeMethods, kindOf, commissionFor, limitFor, isBlocked, applyPayment, isImageData, METHOD_KEYS } from '../_shared/dues.js';
+import { planGrant } from '../_shared/affiliate.js';
+import { normalizeConfig, normalizeMethods, kindOf, commissionFor, limitFor, isBlocked, applyPayment, isImageData, nextDirectStatus, METHOD_KEYS } from '../_shared/dues.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
 const safeId = v => { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_\-]{1,128}$/.test(s) ? s : null; };
@@ -155,7 +156,7 @@ async function myDues(env, auth) {
         commission: cfg.COMMISSION, reviewText: cfg.REVIEW_HOURS_TEXT,
         methods: Object.fromEntries(METHOD_KEYS.filter(k => methods[k].enabled).map(k => [k, methods[k]])),
         ledger: ledger.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 30).map(l => ({ orderId: l.orderId, title: l.title, base: l.base, commission: l.commission, held: !!l.held, createdAt: toMs(l.createdAt) })),
-        proofs: proofs.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 15).map(p => ({ id: p.id, amount: p.amount, approvedAmount: p.approvedAmount || 0, method: p.method, status: p.status, note: p.note || '', createdAt: toMs(p.createdAt) })),
+        proofs: proofs.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 15).map(p => ({ id: p.id, purpose: p.purpose || 'dues', planName: p.planName || '', amount: p.amount, approvedAmount: p.approvedAmount || 0, method: p.method, status: p.status, note: p.note || '', createdAt: toMs(p.createdAt) })),
         payInfo: info ? { vodafone: info.vodafone || '', instapay: info.instapay || '', bank: info.bank || '', fawry: info.fawry || '', note: info.note || '' } : {},
     };
 }
@@ -167,16 +168,40 @@ async function submitProof(env, auth, body) {
     const amount = r2(Number(body.amount));
     if (!(amount > 0) || amount > 1000000) throw err(400, 'اكتب المبلغ اللي حوّلته');
     if (!isImageData(body.image)) throw err(400, 'ارفع صورة إثبات الدفع (JPG أو PNG)');
-    if (!(Number(dues.owed) > 0)) throw err(409, 'مفيش مستحقات عليك دلوقتي');
+
+    // purpose 'dues'  = settle the commission balance          purpose 'plan' = pay for a marketer (affiliate-store) package
+    const purpose = body.purpose === 'plan' ? 'plan' : 'dues';
+    const extra = {};
+    if (purpose === 'plan') {
+        const me = await fsGet(env, `users/${auth.uid}`).catch(() => null);
+        if (!me || !['seller', 'admin'].includes(me.role)) throw err(403, 'سجّل كمسوّق الأول');
+        const planId = safeId(body.planId);
+        const plan = planId && await fsGet(env, `marketer_plans/${planId}`);
+        if (!plan || plan.enabled === false) throw err(404, 'الباقة غير متاحة');
+        const price = r2(Number(plan.price) || 0);
+        if (!(price > 0)) throw err(400, 'الباقة دي مجانية — اشترك فيها مباشرة من غير دفع');
+        if (amount + 0.001 < price) throw err(400, `سعر الباقة ${price} جنيه — المبلغ أقل من كده`);
+        Object.assign(extra, { planId, planName: clean(plan.nameAr || plan.name, 60), planDays: Math.max(1, parseInt(plan.days, 10) || 1), planClicks: Math.max(0, parseInt(plan.clicks, 10) || 0), planPrice: price });
+    } else if (!(Number(dues.owed) > 0)) throw err(409, 'مفيش مستحقات عليك دلوقتي');
+
     const mine = await fsQuery(env, { from: [{ collectionId: 'dues_proofs' }], where: { fieldFilter: { field: { fieldPath: 'sellerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } }, limit: 50 });
     if (mine.filter(p => p.status === 'pending').length >= 3) throw err(429, 'عندك إثباتات لسه تحت المراجعة — استنى الرد عليها');
     const user = await fsGet(env, `users/${auth.uid}`).catch(() => null);
     const created = await fsCreate(env, 'dues_proofs', {
-        sellerId: auth.uid, sellerName: clean((user && (user.displayName || user.name)) || dues.sellerName || '', 80), amount, method,
+        sellerId: auth.uid, sellerName: clean((user && (user.displayName || user.name)) || dues.sellerName || '', 80), amount, method, purpose, ...extra,
         ref: clean(body.ref, 80), image: body.image, status: 'pending', owedAtSubmit: r2(Number(dues.owed) || 0), createdAt: new Date(),
     });
-    await notify(env, 'ADMIN', '💳 إثبات دفع مستحقات جديد', `تاجر رفع إثبات دفع ${amount} جنيه (${methods[method].label}) — راجعه من لوحة الإدارة.`, { proofId: created.id });
+    await notify(env, 'ADMIN', purpose === 'plan' ? '💳 إثبات دفع باقة مسوّق' : '💳 إثبات دفع مستحقات جديد', `${purpose === 'plan' ? 'باقة «' + extra.planName + '» — ' : ''}تاجر رفع إثبات دفع ${amount} جنيه (${methods[method].label}) — راجعه من لوحة الإدارة.`, { proofId: created.id });
     return { ok: true, id: created.id, reviewText: cfg.REVIEW_HOURS_TEXT };
+}
+
+async function planPayInfo(env, auth, body) {
+    const planId = safeId(body.planId);
+    const plan = planId && await fsGet(env, `marketer_plans/${planId}`);
+    if (!plan || plan.enabled === false) throw err(404, 'الباقة غير متاحة');
+    const methods = await getMethods(env), cfg = await getCfg(env);
+    return { ok: true, plan: { id: planId, name: clean(plan.nameAr || plan.name, 60), days: Number(plan.days) || 0, clicks: Number(plan.clicks) || 0, price: r2(Number(plan.price) || 0) },
+        methods: Object.fromEntries(METHOD_KEYS.filter(k => methods[k].enabled).map(k => [k, methods[k]])), reviewText: cfg.REVIEW_HOURS_TEXT };
 }
 
 // ── admin ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -189,7 +214,7 @@ async function adminOverview(env) {
     const rows = sellers.map(s => ({ sellerId: s.id, name: s.sellerName || '', owed: r2(Number(s.owed) || 0), totalAccrued: r2(Number(s.totalAccrued) || 0), totalPaid: r2(Number(s.totalPaid) || 0),
         totalSales: r2(Number(s.totalSales) || 0), ordersCount: Number(s.ordersCount) || 0, limit: limitFor(cfg, s), blocked: isBlocked(Number(s.owed) || 0, limitFor(cfg, s)), blockedSince: toMs(s.blockedSince) })).sort((a, b) => b.owed - a.owed);
     return { ok: true, sellers: rows, totals: { owed: r2(rows.reduce((t, r) => t + r.owed, 0)), blocked: rows.filter(r => r.blocked).length, pendingProofs: pending.length },
-        proofs: pending.sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt)).map(p => ({ id: p.id, sellerId: p.sellerId, sellerName: p.sellerName || '', amount: p.amount, method: p.method, ref: p.ref || '', image: p.image, owedAtSubmit: p.owedAtSubmit || 0, createdAt: toMs(p.createdAt) })) };
+        proofs: pending.sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt)).map(p => ({ id: p.id, purpose: p.purpose || 'dues', planName: p.planName || '', planDays: p.planDays || 0, planClicks: p.planClicks || 0, sellerId: p.sellerId, sellerName: p.sellerName || '', amount: p.amount, method: p.method, ref: p.ref || '', image: p.image, owedAtSubmit: p.owedAtSubmit || 0, createdAt: toMs(p.createdAt) })) };
 }
 
 // Sets the merchant's new balance + unblocks/releases when it falls under the limit.
@@ -217,6 +242,17 @@ async function reviewProof(env, auth, body) {
         return { ok: true, status: 'rejected' };
     }
     if (body.decision !== 'approve') throw err(400, 'قرار غير صالح');
+    if (proof.purpose === 'plan') {
+        // claim first (precondition) so a double click can't activate the package twice
+        try { await fsCommit(env, [writeUpdate(env, `dues_proofs/${id}`, { status: 'approved', approvedAmount: Number(proof.amount) || 0, reviewedBy: auth.uid, reviewedAt: new Date(), note: clean(body.note, 200) }, { updateTime: proof._updateTime })]); }
+        catch (_) { throw err(409, 'الإثبات ده اتراجع قبل كده'); }
+        const acct = await fsGet(env, `marketer_accounts/${proof.sellerId}`).catch(() => null);
+        const g = planGrant(acct, { days: proof.planDays, clicks: proof.planClicks });
+        await fsSet(env, `marketer_accounts/${proof.sellerId}`, { subscriptionUntil: g.subscriptionUntil, clicksLimited: g.clicksLimited, clicksLeft: g.clicksLeft, planId: proof.planId || '', planName: proof.planName || '', updatedAt: new Date() }, true);
+        await fsCreate(env, 'marketer_subscriptions', { userId: proof.sellerId, planId: proof.planId || '', planName: proof.planName || '', days: proof.planDays, clicks: proof.planClicks || 0, price: proof.planPrice || 0, status: 'active', paid: true, via: 'manual_proof', proofId: id, activatedAt: new Date(), endAt: g.subscriptionUntil, createdAt: new Date() }).catch(() => {});
+        await notify(env, proof.sellerId, '✅ تم تفعيل باقتك', `باقة «${proof.planName || ''}» اتفعلت لحد ${g.subscriptionUntil.toLocaleDateString('ar-EG')}${g.clicksLimited ? ' — نقرات متاحة: ' + g.clicksLeft : ''}.`);
+        return { ok: true, status: 'approved', plan: true };
+    }
     const dues = await getDues(env, proof.sellerId);
     const amount = r2(body.amount === undefined || body.amount === '' ? Number(proof.amount) : Number(body.amount));
     if (!(amount > 0)) throw err(400, 'المبلغ غير صالح');
@@ -252,16 +288,10 @@ async function adminSetLimit(env, auth, body) {
 }
 
 
-// Cancelled / refunded orders must not stay on the merchant's debt. Called by the client after a cancel, and by the admin.
-async function reverseOrder(env, auth, body) {
-    const orderId = safeId(body.orderId);
-    const order = orderId && await fsGet(env, `orders/${orderId}`);
-    if (!order) throw err(404, 'الطلب غير موجود');
-    const sellerId = order.sellerId || order.heldSellerId;
-    if (order.buyerId !== auth.uid && sellerId !== auth.uid && !(await isAdminUid(env, auth.uid))) throw err(403, 'غير مصرح');
+// Cancelled / refunded orders must not stay on the merchant's debt (shared by reverseOrder + directStatus).
+async function reverseCore(env, orderId) {
     const ledger = await fsGet(env, `dues_orders/${orderId}`);
     if (!ledger || ledger.status !== 'accrued') return { ok: true, already: true };
-    if (!['cancelled', 'refunded', 'rejected'].includes(order.status)) throw err(409, 'الطلب لسه شغال');
     try { await fsCommit(env, [writeUpdate(env, `dues_orders/${orderId}`, { status: 'reversed', reversedAt: new Date() }, { updateTime: ledger._updateTime })]); }
     catch (_) { return { ok: true, already: true }; }
     const cfg = await getCfg(env);
@@ -274,6 +304,41 @@ async function reverseOrder(env, auth, body) {
     const { newOwed } = applyPayment(dues.owed, ledger.commission, limitFor(cfg, dues));
     const res = await settleBalance(env, ledger.sellerId, newOwed, 0, cfg);
     return { ok: true, newOwed, released: res.released };
+}
+async function reverseOrder(env, auth, body) {
+    const orderId = safeId(body.orderId);
+    const order = orderId && await fsGet(env, `orders/${orderId}`);
+    if (!order) throw err(404, 'الطلب غير موجود');
+    const sellerId = order.sellerId || order.heldSellerId;
+    if (order.buyerId !== auth.uid && sellerId !== auth.uid && !(await isAdminUid(env, auth.uid))) throw err(403, 'غير مصرح');
+    if (!['cancelled', 'refunded', 'rejected'].includes(order.status)) throw err(409, 'الطلب لسه شغال');
+    return reverseCore(env, orderId);
+}
+
+// Direct orders never go through the payment gateway, so the statuses the gateway used to set are set here:
+//   seller: accepted/in_progress/revision → delivered      buyer: delivered → completed (this also enables the review)
+//   cancel: seller (accepted/in_progress) or buyer (accepted) → cancelled, and the commission is taken back.
+async function directStatus(env, auth, body) {
+    const orderId = safeId(body.orderId);
+    const order = orderId && await fsGet(env, `orders/${orderId}`);
+    if (!order || order.paymentMode !== 'direct') throw err(404, 'الطلب غير موجود');
+    if (order.heldForDues) throw err(409, 'الطلب لسه مش متاح');
+    const isSeller = order.sellerId === auth.uid;
+    const to = String(body.to || '');
+    const next = nextDirectStatus(order, auth.uid, to);
+    if (!next) throw err(409, 'الإجراء ده مش متاح في حالة الطلب الحالية');
+    const patch = { status: next };
+    if (next === 'delivered') patch.deliveredAt = new Date();
+    else if (next === 'completed') patch.completedAt = new Date();
+    else Object.assign(patch, { cancelledAt: new Date(), cancelledBy: auth.uid });
+    patch.updatedAt = new Date();
+    await fsSet(env, `orders/${orderId}`, patch, true);
+    if (to === 'cancelled') await reverseCore(env, orderId);
+    const title = clean(order.serviceTitle, 80);
+    if (to === 'delivered') await notify(env, order.buyerId, '📦 تم تسليم طلبك', `"${title}" اتسلّم — راجعه وأكّد الاستلام.`, { orderId });
+    else if (to === 'completed') await notify(env, order.sellerId, '✅ العميل أكّد الاستلام', `تم إكمال الطلب "${title}".`, { orderId });
+    else await notify(env, isSeller ? order.buyerId : order.sellerId, '❌ تم إلغاء الطلب', `الطلب "${title}" اتلغى.`, { orderId });
+    return { ok: true, status: patch.status };
 }
 
 // ── router ────────────────────────────────────────────────────────────────────────────────────────────
@@ -299,7 +364,9 @@ export async function onRequest(context) {
         switch (body.action) {
             case 'registerOrder': return json(200, CORS, await registerOrder(env, auth, body));
             case 'orderPayInfo': return json(200, CORS, await orderPayInfo(env, auth, body));
+            case 'directStatus': return json(200, CORS, await directStatus(env, auth, body));
             case 'reverseOrder': return json(200, CORS, await reverseOrder(env, auth, body));
+            case 'planPayInfo': return json(200, CORS, await planPayInfo(env, auth, body));
             case 'savePayInfo': return json(200, CORS, await savePayInfo(env, auth, body));
             case 'myDues': return json(200, CORS, await myDues(env, auth));
             case 'submitProof': return json(200, CORS, await submitProof(env, auth, body));

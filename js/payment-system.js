@@ -65,6 +65,12 @@
         if (context === 'cart' && (!AppState.cart || AppState.cart.length === 0)) {
             showToast(t('cart.empty'), 'warning'); return;
         }
+        // Site checkout is switched off by the admin (direct-sale mode, see js/dues.js): carts/services are bought one by one
+        // through the request flow, which shows the merchant's direct payment details. Paying an accepted ORDER is routed in payForOrder.
+        if (context !== 'order' && window.DuesClient && !window.DuesClient.online()) {
+            showToast(AppState.language !== 'en' ? 'الدفع بيتم مباشرة مع التاجر — اطلب كل منتج من صفحته' : 'Payment is made directly to the seller — order each item from its page', 'info', 4000);
+            return;
+        }
         if (serviceData) AppState.currentPaymentService = serviceData;
 
         // NOTE: this total is an ESTIMATE for display only. The actual amount

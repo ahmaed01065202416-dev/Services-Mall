@@ -59,3 +59,27 @@ html.dark .dues-tab.on{background:#E2E8F0;color:#0F172A}
 .dues-wrap label.d-inline{display:inline}
 .dues-wrap .d-span2{grid-column:span 2}
 html.dark .dues-wrap .d-text,html.dark .dues-modal .d-text{color:#CBD5E1}
+
+/* admin switches (settings/duesConfig): html classes are set by js/dues.js — defaults are "hidden" so nothing flashes */
+html.escrow-badge-hidden .if-escrow{display:none!important}
+html:not(.escrow-badge-hidden) .if-no-escrow{display:none!important}
+html.pay-online-hidden .if-online{display:none!important}
+html:not(.pay-online-hidden) .if-no-online{display:none!important}
+
+[data-vseller][hidden]{display:none!important}
+
+/* device-notifications bar inside the notifications dropdown */
+#pushBar{padding:10px 14px;border-bottom:1px solid #F1F5F9;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#F8FAFC}
+#pushBar[hidden]{display:none}
+#pushBar .push-note{margin:0;font-size:12px;color:#475569;flex:1 1 100%;line-height:1.6}
+#pushBar .push-btn{border:0;border-radius:8px;padding:6px 12px;font:inherit;font-weight:800;font-size:12px;cursor:pointer}
+#pushBar .push-btn.on{background:#0F172A;color:#fff}#pushBar .push-btn.off{background:#E2E8F0;color:#0F172A}
+html.dark #pushBar{background:#0B1220;border-color:#243049}html.dark #pushBar .push-note{color:#CBD5E1}
+
+/* admin dashboard: grouped tab bar (replaces one long scrolling row) */
+.adm-groups{display:flex;flex-wrap:wrap;gap:10px 22px;padding:12px 14px}
+.adm-group{display:flex;flex-direction:column;gap:6px;min-width:0}
+.adm-glabel{font-size:11px;font-weight:800;color:#64748B;letter-spacing:.2px}
+.adm-gtabs{display:flex;flex-wrap:wrap;gap:6px}
+.dues-embedded{padding:0;max-width:none}
+html.dark .adm-glabel{color:#94A3B8}

@@ -88,3 +88,17 @@ export function applyPayment(owed, amount, limit) {
 }
 
 export const isImageData = u => typeof u === 'string' && u.length <= 750000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
+
+/**
+ * Status machine for DIRECT orders (no gateway / escrow). Returns the new status, or null when the move is not allowed.
+ *   seller: accepted | in_progress | revision → delivered      buyer: delivered → completed
+ *   cancel: seller (accepted | in_progress) · buyer (accepted)
+ */
+export function nextDirectStatus(order, uid, to) {
+    if (!order || order.paymentMode !== 'direct' || order.heldForDues) return null;
+    const isSeller = order.sellerId === uid, isBuyer = order.buyerId === uid, st = order.status;
+    if (to === 'delivered' && isSeller && ['accepted', 'in_progress', 'revision'].includes(st)) return 'delivered';
+    if (to === 'completed' && isBuyer && st === 'delivered') return 'completed';
+    if (to === 'cancelled' && ((isSeller && ['accepted', 'in_progress'].includes(st)) || (isBuyer && st === 'accepted'))) return 'cancelled';
+    return null;
+}

@@ -19,7 +19,7 @@
  *  6. Runtime cache is capped (it used to grow without limit); Range requests (audio/video) are not touched.
  *  7. A 5xx from the origin falls back to the cached copy when we have one (stale-if-error).
  */
-const LOCAL_CACHE = 'mall-local-v3.44-dues-direct'; // bump on every release: old caches are deleted on activate
+const LOCAL_CACHE = 'mall-local-v3.45-push'; // bump on every release: old caches are deleted on activate
 
 const LOCAL_ASSETS = [
   '/index.html',
@@ -179,4 +179,24 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') { event.respondWith(handleNavigation(event)); return; }
   event.respondWith(handleAsset(event));
+});
+
+
+// ── Web Push (functions/api/push.js → the browser's push service → here) ─────────────────────────────────────
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (_) { d = { body: event.data ? event.data.text() : '' }; }
+  event.waitUntil(self.registration.showNotification(d.title || 'مول الخدمات', {
+    body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+    tag: d.tag || undefined, lang: 'ar', dir: 'rtl', data: { url: d.url || '/' },
+  }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) { if (w.url.startsWith(self.location.origin) && 'focus' in w) { try { if ('navigate' in w) await w.navigate(url); } catch (_) {} return w.focus(); } }
+    return self.clients.openWindow(url);
+  })());
 });

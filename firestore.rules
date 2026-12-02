@@ -740,6 +740,13 @@ service cloud.firestore {
       }
     }
     // ── direct-sale dues (functions/api/dues.js — ALL writes use the service account) ──────────────────────
+    match /verified_sellers/{uid} {
+      allow read:  if true;
+      allow write: if false;   // written by functions/api/kyc.js when an application is approved
+    }
+    match /push_subs/{sid} {
+      allow read, write: if false;   // device subscriptions: only functions/api/push.js (service account)
+    }
     match /seller_dues/{uid} {
       allow read:  if isSignedIn() && (request.auth.uid == uid || isAdmin());
       allow write: if false;

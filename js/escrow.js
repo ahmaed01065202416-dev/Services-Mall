@@ -12,6 +12,31 @@
         // ── Confirm Delivery (Buyer) ──────────────────────────────────────────
         async confirmDelivery(orderId) {
             const isAr = AppState.language !== 'en';
+            // Direct-sale order (functions/api/dues.js): nothing is held on the site, so confirming only completes the order.
+            try {
+                const od = await window.db.collection('orders').doc(orderId).get();
+                if (od.exists && od.data().paymentMode === 'direct' && window.DuesClient) {
+                    const okDirect = await _showConfirmDialog(
+                        isAr ? 'تأكيد استلام الطلب' : 'Confirm you received the order',
+                        isAr ? 'هل استلمت الطلب كاملاً وتأكدت منه؟ بعد التأكيد بيتقفل الطلب ويقدر تقيّم التاجر.' : 'Have you received and checked everything? After confirming the order is closed and you can rate the seller.',
+                        isAr ? 'نعم، استلمت' : 'Yes, received'
+                    );
+                    if (!okDirect) return;
+                    showLoading();
+                    try {
+                        await window.DuesClient.directStatus(orderId, 'completed');
+                        hideLoading();
+                        showToast(isAr ? 'تم تأكيد الاستلام' : 'Receipt confirmed', 'success');
+                        setTimeout(() => { if (window.ReviewsUI) ReviewsUI.open(orderId); }, 900);
+                        setTimeout(() => {
+                            if (typeof OrdersManager?.loadOrders === 'function') OrdersManager.loadOrders();
+                            if (typeof renderOrders === 'function') renderOrders();
+                            if (window.OrderWorkspace && AppState.currentOrder && AppState.currentOrder.id === orderId) window.OrderWorkspace.openWorkspace(orderId);
+                        }, 500);
+                    } catch (e) { hideLoading(); showToast(e.message || t('general.error'), 'error'); }
+                    return;
+                }
+            } catch (_) { /* fall through to the normal (escrow) flow */ }
             const confirmed = await _showConfirmDialog(
                 isAr ? 'تأكيد استلام الخدمة' : 'Confirm Service Delivery',
                 isAr ? 'بعد التأكيد، سيتم تحويل الأموال للبائع نهائياً ولا يمكن الاسترداد أو إرجاع المنتج بعدها. هل استلمت الطلب كاملاً وتأكدت منه؟'
