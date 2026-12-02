@@ -50,9 +50,15 @@ async function importPrivateKey(pem) {
 // ── Google OAuth2 access token via service-account JWT bearer flow ───────────
 let _tokenCache = null; // { token, exp } — best-effort reuse within a warm isolate
 
+let _tokenInflight = null; // calls that start together share ONE token request (parallel Firestore calls were each signing + fetching)
 async function getAccessToken(env) {
     const now = Math.floor(Date.now() / 1000);
     if (_tokenCache && _tokenCache.exp > now + 30) return _tokenCache.token;
+    if (!_tokenInflight) _tokenInflight = _fetchAccessToken(env).finally(() => { _tokenInflight = null; });
+    return _tokenInflight;
+}
+async function _fetchAccessToken(env) {
+    const now = Math.floor(Date.now() / 1000);
 
     if (!env.FIREBASE_SERVICE_ACCOUNT) {
         throw new Error('Server not configured: FIREBASE_SERVICE_ACCOUNT env var is missing');

@@ -1333,7 +1333,7 @@
         <button data-on-click="closeModal('productOrderModal')" class="flex-1 btn-secondary py-3">إلغاء</button>
         <button data-on-click="RequestSystem.submitProductOrder()" id="submitProductOrderBtn"
           class="flex-1 btn-primary py-3 flex items-center justify-center gap-2">
-          <i class="fa-solid fa-lock"></i> تأكيد الطلب والدفع
+          <i class="fa-solid fa-lock"></i> <span class="if-online">تأكيد الطلب والدفع</span><span class="if-no-online">تأكيد الطلب</span>
         </button>
       </div>
     </div>

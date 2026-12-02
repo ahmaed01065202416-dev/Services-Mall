@@ -27,6 +27,7 @@ const clean = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u00
 const err = (status, message) => { const e = new Error(message); e.status = status; return e; };
 const toMs = v => (v && v.toMillis ? v.toMillis() : (v instanceof Date ? v.getTime() : (Date.parse(v) || 0)));
 const docName = (env, path) => `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${path}`;
+const publicPayInfo = i => ({ vodafone: (i && i.vodafone) || '', instapay: (i && i.instapay) || '', bank: (i && i.bank) || '', fawry: (i && i.fawry) || '', note: (i && i.note) || '' });
 const notify = (env, userId, title, message, extra = {}) =>
     fsCreate(env, 'notifications', { userId, type: 'dues', title, message, read: false, createdAt: new Date(), ...extra }).catch(e => console.warn('[dues] notify failed', e.message));
 
@@ -49,11 +50,10 @@ async function getDues(env, uid) { return (await fsGet(env, `seller_dues/${uid}`
 async function registerOrder(env, auth, body) {
     const orderId = safeId(body.orderId);
     if (!orderId) throw err(400, 'رقم الطلب غير صالح');
-    const order = await fsGet(env, `orders/${orderId}`);
+    const [order, cfg] = await Promise.all([fsGet(env, `orders/${orderId}`), getCfg(env)]);
     if (!order || order.buyerId !== auth.uid) throw err(403, 'الطلب غير موجود');
-    if (order.dueRecorded) return { ok: true, mode: order.paymentMode || 'direct', held: !!order.heldForDues, already: true };
-
-    const cfg = await getCfg(env);
+    const payOf = async sid => { const i = sid && await fsGet(env, `seller_pay_info/${sid}`).catch(() => null); return publicPayInfo(i); };
+    if (order.dueRecorded) return { ok: true, mode: order.paymentMode || 'direct', held: !!order.heldForDues, already: true, payInfo: await payOf(order.sellerId || order.heldSellerId) };
     if (!cfg.DUES_ENABLED || cfg.ONLINE_PAYMENT_VISIBLE) return { ok: true, mode: 'online', held: false };
 
     const svcId = safeId(order.serviceId);
@@ -68,46 +68,48 @@ async function registerOrder(env, auth, body) {
     const kind = kindOf(svc);
     const base = Math.max(0, Number(svc.price) || 0);        // the price comes from the listing, never from the browser
     const commission = commissionFor(cfg, kind, base);
-    const dues = await getDues(env, sellerId);
+    const [dues, payInfo] = await Promise.all([getDues(env, sellerId), payOf(sellerId)]);
     const limit = limitFor(cfg, dues);
-    const held = isBlocked(Number(dues.owed) || 0, limit);   // already over the limit BEFORE this order → hide it
+    const owedBefore = Number(dues.owed) || 0;
+    const held = isBlocked(owedBefore, limit);               // already over the limit BEFORE this order → hide it
+    const blockNow = !dues.blockedSince && isBlocked(owedBefore + commission, limit);
 
-    // Ledger row + counters in one atomic commit; the fixed ledger id (= orderId) makes a retry harmless.
+    // ONE atomic commit: ledger row (fixed id = orderId ⇒ a retry is harmless) + the merchant's counters/marker.
+    const now = new Date();
+    const duesFields = { sellerName: { stringValue: clean(svc.sellerName, 80) }, updatedAt: { timestampValue: now.toISOString() } };
+    if (blockNow) duesFields.blockedSince = { timestampValue: now.toISOString() };
+    const incs = { owed: commission, totalAccrued: commission, totalSales: base, ordersCount: 1 };
     try {
         await fsCommit(env, [
-            writeCreate(env, `dues_orders/${orderId}`, { orderId, sellerId, buyerId: auth.uid, kind, base, commission, held, status: 'accrued', title: clean(svc.title, 120), createdAt: new Date() }),
-            multiInc(env, `seller_dues/${sellerId}`, { owed: commission, totalAccrued: commission, totalSales: base, ordersCount: 1 }),
+            writeCreate(env, `dues_orders/${orderId}`, { orderId, sellerId, buyerId: auth.uid, kind, base, commission, held, status: 'accrued', title: clean(svc.title, 120), createdAt: now }),
+            { update: { name: docName(env, `seller_dues/${sellerId}`), fields: duesFields }, updateMask: { fieldPaths: Object.keys(duesFields) },
+              updateTransforms: Object.entries(incs).map(([f, n]) => ({ fieldPath: f, increment: Number.isInteger(n) ? { integerValue: String(n) } : { doubleValue: n } })) },
         ]);
     } catch (e) {
-        if (/ALREADY_EXISTS|already exists|exists/i.test(e.message)) return { ok: true, mode: 'direct', held, already: true };
+        if (/ALREADY_EXISTS|already exists|exists/i.test(e.message)) return { ok: true, mode: 'direct', held, already: true, payInfo };
         throw e;
     }
-    const fresh = await getDues(env, sellerId);
-    const patch = { sellerName: clean(svc.sellerName, 80), updatedAt: new Date() };
-    if (!fresh.blockedSince && isBlocked(Number(fresh.owed) || 0, limit)) patch.blockedSince = new Date();
-    await fsSet(env, `seller_dues/${sellerId}`, patch, true);
 
-    const orderPatch = { paymentMode: 'direct', commission, commissionKind: kind, dueRecorded: true, updatedAt: new Date() };
-    if (held) Object.assign(orderPatch, { sellerId: '', heldSellerId: sellerId, heldForDues: true, heldAt: new Date() });
-    await fsSet(env, `orders/${orderId}`, orderPatch, true);
-
-    // Stock-limited products: same best-effort decrement the online flow does after payment.
-    if (svc.stockLimit != null) {
+    // everything below is independent → run together
+    const orderPatch = { paymentMode: 'direct', commission, commissionKind: kind, dueRecorded: true, updatedAt: now };
+    if (held) Object.assign(orderPatch, { sellerId: '', heldSellerId: sellerId, heldForDues: true, heldAt: now });
+    const after = [fsSet(env, `orders/${orderId}`, orderPatch, true)];
+    if (svc.stockLimit != null) {   // stock-limited products: same best-effort decrement the online flow does after payment
         const left = Math.max(0, (Number(svc.stockLimit) || 0) - 1);
-        await fsSet(env, `services/${svcId}`, left === 0 ? { stockLimit: 0, active: false } : { stockLimit: left }, true).catch(() => {});
+        after.push(fsSet(env, `services/${svcId}`, left === 0 ? { stockLimit: 0, active: false } : { stockLimit: left }, true).catch(() => {}));
     }
-
     if (held) {
         // One reminder every 12h at most, with no order details (the merchant must not see the held orders).
-        if (Date.now() - toMs(fresh.heldNoticeAt) > 12 * 3600 * 1000) {
-            await notify(env, sellerId, '⏸️ طلبات محجوبة لحين سداد المستحقات', `وصل رصيد العمولة المستحقة إلى ${r2(fresh.owed)} جنيه. سدّد المستحق وارفع إثبات الدفع من صفحة «المستحقات» وهتتفعّل طلباتك خلال ${cfg.REVIEW_HOURS_TEXT}.`);
-            await fsSet(env, `seller_dues/${sellerId}`, { heldNoticeAt: new Date() }, true);
+        if (Date.now() - toMs(dues.heldNoticeAt) > 12 * 3600 * 1000) {
+            after.push(notify(env, sellerId, '⏸️ طلبات محجوبة لحين سداد المستحقات', `وصل رصيد العمولة المستحقة إلى ${r2(owedBefore)} جنيه. سدّد المستحق وارفع إثبات الدفع من صفحة «المستحقات» وهتتفعّل طلباتك خلال ${cfg.REVIEW_HOURS_TEXT}.`));
+            after.push(fsSet(env, `seller_dues/${sellerId}`, { heldNoticeAt: now }, true).catch(() => {}));
         }
-        await notify(env, 'ADMIN', '⏸️ طلب محجوب', `تم حجز طلب جديد للتاجر ${clean(svc.sellerName, 60)} لحين سداد المستحقات.`, { orderId });
+        after.push(notify(env, 'ADMIN', '⏸️ طلب محجوب', `تم حجز طلب جديد للتاجر ${clean(svc.sellerName, 60)} لحين سداد المستحقات.`, { orderId }));
     } else {
-        await notify(env, sellerId, '🛒 طلب جديد', `طلب جديد على: ${clean(svc.title, 80)}`, { orderId });
+        after.push(notify(env, sellerId, '🛒 طلب جديد', `طلب جديد على: ${clean(svc.title, 80)}`, { orderId }));
     }
-    return { ok: true, mode: 'direct', held, commission };
+    await Promise.all(after);
+    return { ok: true, mode: 'direct', held, commission, payInfo };
 }
 
 // Release every held order of a merchant (after an approved payment brought the balance under the limit).

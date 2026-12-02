@@ -127,6 +127,42 @@
             </div>
           </div>
 
+          <!-- ── ORDER SUMMARY — the details of the order, up top where they cannot be missed (sidebar copy stays) ── -->
+          <div class="max-w-6xl mx-auto px-4 pt-4">
+            <div class="ws-sum">
+              <div class="ws-sum-head">
+                <span class="ws-sum-title"><i class="fa-solid fa-clipboard-list"></i> ${isAr ? 'تفاصيل الطلب' : 'Order details'}</span>
+                <span class="ws-sum-id">#${orderId.substr(-8).toUpperCase()}</span>
+                ${order.paymentMode === 'direct' ? `<span class="ws-sum-tag">${isAr ? 'دفع مباشر مع التاجر' : 'Direct payment'}</span>` : ''}
+              </div>
+              <div class="ws-sum-body">
+                <div class="ws-sum-prod">
+                  ${order.serviceImage || order.image ? `<img src="${escapeHtml(order.serviceImage || order.image)}" alt="" loading="lazy">` : ''}
+                  <div>
+                    <b>${escapeHtml(order.serviceTitle || '')}</b>
+                    <span>${formatCurrency(order.price || 0)}${order.shippingFee > 0 ? ` + ${isAr ? 'شحن' : 'shipping'} ${formatCurrency(order.shippingFee)}` : ''}</span>
+                    <span>${isBuyer ? (isAr ? 'البائع: ' : 'Seller: ') : (isAr ? 'المشتري: ' : 'Buyer: ')}${escapeHtml(isBuyer ? (order.sellerName || '—') : (order.buyerName || '—'))} • ${formatDateAr(order.createdAt)}</span>
+                  </div>
+                </div>
+                ${order.shippingInfo ? `
+                <div class="ws-sum-col">
+                  <div class="ws-sum-row"><i class="fa-solid fa-user"></i><b>${escapeHtml(order.shippingInfo.fullName || '')}</b></div>
+                  ${order.shippingInfo.phone ? `<div class="ws-sum-row"><i class="fa-solid fa-phone"></i><b dir="ltr">${escapeHtml(order.shippingInfo.phone)}</b>
+                    <a class="ws-sum-act" href="tel:${escapeHtml(String(order.shippingInfo.phone).replace(/[^0-9+]/g, ''))}">${isAr ? 'اتصال' : 'Call'}</a>
+                    <a class="ws-sum-act wa" target="_blank" rel="noopener" href="https://wa.me/${escapeHtml((() => { const d = String(order.shippingInfo.phone).replace(/\D/g, ''); return d.startsWith('0') ? '2' + d : d; })())}">WhatsApp</a></div>` : ''}
+                  <div class="ws-sum-row"><i class="fa-solid fa-location-dot"></i><span>${escapeHtml(order.shippingInfo.address || '')}</span></div>
+                  ${order.shippingInfo.notes ? `<div class="ws-sum-row"><i class="fa-solid fa-note-sticky"></i><span>${escapeHtml(order.shippingInfo.notes)}</span></div>` : ''}
+                </div>` : ''}
+                ${order.selectedFields && Object.keys(order.selectedFields).length ? `
+                <div class="ws-sum-col"><div class="ws-sum-chips">${Object.values(order.selectedFields).map(f => `<span>${escapeHtml(f.label)}: <b>${escapeHtml(f.value)}</b></span>`).join('')}</div></div>` : ''}
+                ${order.listingType !== 'product' && order.requestDetails ? `
+                <div class="ws-sum-col ws-sum-wide"><div class="ws-sum-row"><i class="fa-solid fa-file-lines"></i><span class="ws-sum-text">${_linkify(escapeHtml(order.requestDetails))}</span></div>
+                  ${order.requestDeadline ? `<div class="ws-sum-row"><i class="fa-regular fa-clock"></i><span>${isAr ? 'الميعاد:' : 'Deadline:'} ${escapeHtml(order.requestDeadline)}</span></div>` : ''}
+                  ${order.requestBudget ? `<div class="ws-sum-row"><i class="fa-solid fa-sack-dollar"></i><span>${isAr ? 'الميزانية:' : 'Budget:'} ${escapeHtml(order.requestBudget)}</span></div>` : ''}</div>` : ''}
+              </div>
+            </div>
+          </div>
+
           <!-- ── Main Grid ──────────────────────────────────────────────── -->
           <div class="max-w-6xl mx-auto p-4 grid grid-cols-1 lg:grid-cols-3 gap-6">
 

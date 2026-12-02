@@ -20,8 +20,35 @@
     // books the commission and may HOLD the order — hidden from the merchant — when his unpaid commission hit the limit).
     // On any failure it answers 'online', i.e. the previous behaviour.
     async function _bookDues(orderId) {
-        try { if (window.DuesClient) return await window.DuesClient.afterOrderCreated(orderId); } catch (_) { /* keep old flow */ }
+        // bounded: a slow server must never freeze the buyer's screen. 'unknown' = no answer in time → the order exists, send him to «طلباتي».
+        try { if (window.DuesClient) return await _withTimeout(window.DuesClient.afterOrderCreated(orderId), 15000, { mode: 'unknown', held: false }); } catch (_) { /* keep old flow */ }
         return { mode: 'online', held: false };
+    }
+    function _withTimeout(p, ms, fallback) {
+        return Promise.race([Promise.resolve(p).catch(() => fallback), new Promise(r => setTimeout(() => r(fallback), ms))]);
+    }
+    // Chat link + first message. Always run through here: the caller waits at most `waitMs`, the work itself continues in the
+    // background (before, a stalled Realtime Database froze the whole order screen until the user refreshed).
+    function _postChatBrief(orderId, payload, waitMs) {
+        const job = (async () => {
+            try {
+                if (!window.rtdb) return;
+                await _linkChatViaServer(orderId);
+                window.rtdb.ref(`chats/${orderId}/messages`).push(payload).catch(e => console.error('[RequestSystem] chat brief failed:', e));
+            } catch (e) { console.error('[RequestSystem] chat link failed (order was still created):', e); }
+        })();
+        return _withTimeout(job, waitMs || 6000, null);
+    }
+    // After the order exists: direct payment details / online payment / «طلباتي» when the answer did not arrive.
+    function _afterOrder(orderId, dues, isAr, opts) {
+        opts = opts || {};
+        if (dues.mode === 'direct' && window.DuesClient) { window.DuesClient.showDirectPay(orderId, !!dues.held, dues.payInfo); return Promise.resolve(); }
+        if (dues.mode === 'unknown') {
+            showToast(isAr ? 'تم إنشاء طلبك — تابعه من «طلباتي»' : 'Your order was created — follow it in My Orders', 'success', 4000);
+            navigateTo('orders'); return Promise.resolve();
+        }
+        if (window.PaymentSystem) return window.PaymentSystem.payForOrder(orderId);
+        navigateTo('orders'); return Promise.resolve();
     }
 
     // ── Link the buyer on the RTDB chat node through the server ──────────────
@@ -207,26 +234,18 @@
             // order for a request that had actually already gone through.
             // Chat/notification failures are now non-fatal, same as the
             // notification block already correctly does below.
-            try {
-                if (dues.held) throw new Error('held order: chat is opened after release');
-                // Send first message in chat — a structured request-brief card
-                // (not a plain-text emoji blob) so it renders professionally,
-                // consistent with the delivery-message card style.
-                if (window.rtdb) {
-                    await _linkChatViaServer(orderId);
-                    await window.rtdb.ref(`chats/${orderId}/messages`).push({
-                        senderId:   user.uid,
-                        senderName: user.displayName || user.email || 'عميل',
-                        type:       'request_brief',
-                        details,
-                        deadline:   deadline || '',
-                        budget:     budget || '',
-                        readBy:     { [user.uid]: true },
-                        createdAt:  firebase.database.ServerValue.TIMESTAMP,
-                    });
-                }
-            } catch (chatErr) {
-                console.error('[RequestSystem] Chat message failed (order was still created):', chatErr);
+            if (!dues.held) {
+                // Send first message in chat — a structured request-brief card (bounded wait, see _postChatBrief)
+                await _postChatBrief(orderId, {
+                    senderId:   user.uid,
+                    senderName: user.displayName || user.email || 'عميل',
+                    type:       'request_brief',
+                    details,
+                    deadline:   deadline || '',
+                    budget:     budget || '',
+                    readBy:     { [user.uid]: true },
+                    createdAt:  firebase.database.ServerValue.TIMESTAMP,
+                });
             }
 
             // Notify the seller (direct-sale orders are announced by the server — and never for a held order)
@@ -252,17 +271,15 @@
             _pendingService = null;
             _instantMode = false;
 
-            if (dues.held) {
-                showToast(isAr ? 'تم استلام طلبك — الدفع مباشرة مع التاجر' : 'Order received — pay the merchant directly', 'success', 3000);
-                setTimeout(() => { if (window.DuesClient) window.DuesClient.showDirectPay(orderId, true); else navigateTo('orders'); }, 400);
+            if (dues.held || (instant && dues.mode !== 'online')) {
+                // direct-sale (or a held order): the buyer pays the merchant himself — show the details at once
+                showToast(isAr ? 'تم استلام طلبك — الدفع مباشرة مع التاجر' : 'Order received — pay the merchant directly', 'success', 2500);
+                await _afterOrder(orderId, dues.held ? { ...dues, mode: 'direct' } : dues, isAr);
                 return;
             }
             if (instant) {
                 showToast(isAr ? 'تم إنشاء الطلب — انتقل للدفع الآن' : 'Order created — proceeding to payment', 'success', 2500);
-                setTimeout(() => {
-                    if (window.PaymentSystem) window.PaymentSystem.payForOrder(orderId);
-                    else navigateTo('orders');
-                }, 400);
+                await _afterOrder(orderId, dues, isAr);
                 return;
             }
 
@@ -273,13 +290,11 @@
             );
 
             // Navigate to the chat workspace
-            setTimeout(() => {
-                if (typeof openWorkspace === 'function') {
-                    openWorkspace(orderId);
-                } else {
-                    navigateTo('orders');
-                }
-            }, 600);
+            if (typeof openWorkspace === 'function') {
+                openWorkspace(orderId);
+            } else {
+                navigateTo('orders');
+            }
 
         } catch (err) {
             hideLoading();
@@ -401,14 +416,10 @@
                 createdAt:     serverTimestamp(),
                 updatedAt:     serverTimestamp(),
             });
-            await _bookDues(orderId);
+            const dues = await _bookDues(orderId);
 
             hideLoading();
-            if (window.PaymentSystem) {
-                await window.PaymentSystem.payForOrder(orderId);
-            } else {
-                navigateTo('orders');
-            }
+            await _afterOrder(orderId, dues, isAr);
         } catch (err) {
             hideLoading();
             console.error('[RequestSystem] buyProductNow failed:', err);
@@ -557,6 +568,8 @@
         }
 
         const btn = document.getElementById('submitProductOrderBtn');
+        const _payWord = (window.DuesClient && !window.DuesClient.online());
+        const _btnLabel = () => `<i class="fa-solid fa-lock"></i> ${_payWord ? (isAr ? 'تأكيد الطلب' : 'Confirm order') : (isAr ? 'تأكيد الطلب والدفع' : 'Confirm order & pay')}`;
         if (btn) { btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${isAr ? 'جاري تجهيز طلبك...' : 'Preparing your order...'}`; }
 
         showLoading(isAr ? 'جاري إنشاء الطلب...' : 'Creating your order...');
@@ -622,35 +635,25 @@
             // info to show, and the buyer already sees their instant
             // delivery content via the dedicated card in the order page.
             if (!isDigital && !dues.held) {
-                try {
-                    if (window.rtdb) {
-                        await _linkChatViaServer(orderId);
-                        await window.rtdb.ref(`chats/${orderId}/messages`).push({
-                            senderId:   user.uid,
-                            senderName: user.displayName || user.email || (isAr ? 'عميل' : 'Customer'),
-                            type:       'product_order_brief',
-                            fullName: orderDoc.shippingInfo.fullName, phone: orderDoc.shippingInfo.phone,
-                            address: orderDoc.shippingInfo.address, notes: orderDoc.shippingInfo.notes,
-                            selectedFields: Object.values(selectedFields).map(f => `${f.label}: ${f.value}`).join(' · '),
-                            readBy:     { [user.uid]: true },
-                            createdAt:  firebase.database.ServerValue.TIMESTAMP,
-                        });
-                    }
-                } catch (chatErr) {
-                    console.error('[RequestSystem] Product order chat message failed (order was still created):', chatErr);
-                }
+                await _postChatBrief(orderId, {
+                    senderId:   user.uid,
+                    senderName: user.displayName || user.email || (isAr ? 'عميل' : 'Customer'),
+                    type:       'product_order_brief',
+                    fullName: orderDoc.shippingInfo.fullName, phone: orderDoc.shippingInfo.phone,
+                    address: orderDoc.shippingInfo.address, notes: orderDoc.shippingInfo.notes,
+                    selectedFields: Object.values(selectedFields).map(f => `${f.label}: ${f.value}`).join(' · '),
+                    readBy:     { [user.uid]: true },
+                    createdAt:  firebase.database.ServerValue.TIMESTAMP,
+                });
             }
 
             hideLoading();
             closeModal('productOrderModal');
-            if (window.PaymentSystem) {
-                await window.PaymentSystem.payForOrder(orderId);
-            } else {
-                navigateTo('orders');
-            }
+            if (btn) { btn.disabled = false; btn.innerHTML = _btnLabel(); }   // the next order starts from a clean button
+            await _afterOrder(orderId, dues, isAr);
         } catch (err) {
             hideLoading();
-            if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-lock"></i> ${isAr ? 'تأكيد الطلب والدفع' : 'Confirm order & pay'}`; }
+            if (btn) { btn.disabled = false; btn.innerHTML = _btnLabel(); }
             console.error('[RequestSystem] submitProductOrder failed:', err);
             showToast(err.message || (isAr ? 'حدث خطأ، حاول مرة أخرى' : 'Something went wrong, please try again'), 'error');
         }

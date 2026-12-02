@@ -549,11 +549,21 @@ async function secureApiCall(endpoint, action, data = {}) {
     const user = window.auth?.currentUser;
     if (!user) throw new Error(AppState.language === 'en' ? 'Please login first' : 'يرجى تسجيل الدخول أولاً');
     const idToken = await user.getIdToken();
-    const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
-        body: JSON.stringify({ action, ...data }),
-    });
+    // a stalled connection used to leave the screen waiting forever (the user had to refresh) — give up after 25s
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), 25000) : null;
+    let resp;
+    try {
+        resp = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
+            body: JSON.stringify({ action, ...data }),
+            signal: ctl ? ctl.signal : undefined,
+        });
+    } catch (e) {
+        if (e && e.name === 'AbortError') throw new Error(AppState.language === 'en' ? 'The connection is slow — please try again' : 'الاتصال بطيء — حاول تاني');
+        throw e;
+    } finally { if (timer) clearTimeout(timer); }
     if (resp.status === 401) throw new Error('Session expired');
     if (resp.status === 429) throw new Error('Rate limit exceeded');
     if (!resp.ok) {

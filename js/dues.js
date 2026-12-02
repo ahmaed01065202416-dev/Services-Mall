@@ -38,8 +38,12 @@
 
     // ── buyer side: right after an order document is created ────────────────────────────────────────────
     // Returns { mode: 'direct'|'online', held: bool }. Never throws: on any failure the caller keeps the old behaviour.
+    var payCache = {};
     function afterOrderCreated(orderId) {
-        return call('registerOrder', { orderId: orderId }).catch(function (e) {
+        return call('registerOrder', { orderId: orderId }).then(function (r) {
+            if (r && r.payInfo) payCache[orderId] = r.payInfo;
+            return r;
+        }).catch(function (e) {
             console.warn('[Dues] registerOrder failed:', e && e.message);
             return { mode: 'online', held: false, failed: true };
         });
@@ -53,8 +57,9 @@
     }
 
     // Shown to the buyer instead of the payment page: pay the merchant directly.
-    function showDirectPay(orderId, held) {
-        return call('orderPayInfo', { orderId: orderId }).then(function (r) {
+    function showDirectPay(orderId, held, knownInfo) {
+        var info0 = knownInfo || payCache[orderId];
+        return (info0 ? Promise.resolve({ info: info0 }) : call('orderPayInfo', { orderId: orderId })).then(function (r) {
             var info = r.info || {}, lines = '';
             [['vodafone', 'فودافون كاش'], ['instapay', 'إنستا باي'], ['fawry', 'فوري'], ['bank', 'حساب بنكي']].forEach(function (p) {
                 if (info[p[0]]) lines += '<div class="dues-pay-line"><span>' + p[1] + '</span><b>' + esc(info[p[0]]) + '</b></div>';

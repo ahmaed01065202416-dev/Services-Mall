@@ -83,3 +83,32 @@ html.dark #pushBar{background:#0B1220;border-color:#243049}html.dark #pushBar .p
 .adm-gtabs{display:flex;flex-wrap:wrap;gap:6px}
 .dues-embedded{padding:0;max-width:none}
 html.dark .adm-glabel{color:#94A3B8}
+
+/* order summary card on top of the order workspace */
+.ws-sum{background:#fff;border:1px solid #CBD5E1;border-radius:16px;overflow:hidden;box-shadow:0 6px 22px -14px rgba(15,23,42,.45)}
+.ws-sum-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px;background:linear-gradient(90deg,#0F172A,#134E4A);color:#fff}
+.ws-sum-title{font-weight:900;font-size:15px;display:flex;align-items:center;gap:8px}
+.ws-sum-id{font-family:monospace;font-size:12px;opacity:.8}
+.ws-sum-tag{margin-inline-start:auto;background:#10B981;color:#fff;font-size:11px;font-weight:800;border-radius:99px;padding:3px 10px}
+.ws-sum-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;padding:14px 16px}
+.ws-sum-prod{display:flex;gap:12px;align-items:center}
+.ws-sum-prod img{width:64px;height:64px;border-radius:12px;object-fit:cover;background:#F1F5F9;flex:none}
+.ws-sum-prod b{display:block;font-size:14px;color:#0F172A}
+.ws-sum-prod span{display:block;font-size:12px;color:#64748B;margin-top:2px}
+.ws-sum-col{display:flex;flex-direction:column;gap:6px}
+.ws-sum-wide{grid-column:1/-1}
+.ws-sum-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:#334155}
+.ws-sum-row i{width:16px;color:#94A3B8;flex:none}
+.ws-sum-text{white-space:pre-wrap;word-break:break-word}
+.ws-sum-act{border-radius:8px;padding:3px 10px;font-size:11px;font-weight:800;background:#E2E8F0;color:#0F172A;text-decoration:none}
+.ws-sum-act.wa{background:#DCFCE7;color:#166534}
+.ws-sum-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ws-sum-chips span{background:#F1F5F9;border-radius:99px;padding:4px 10px;font-size:12px;color:#334155}
+html.dark .ws-sum{background:#131B2E;border-color:#243049}html.dark .ws-sum-prod b{color:#E2E8F0}html.dark .ws-sum-row,html.dark .ws-sum-chips span{color:#CBD5E1}html.dark .ws-sum-chips span{background:#0B1220}
+
+/* order details strip inside the seller dashboard's order cards */
+.sd-ord-details{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;padding:8px 10px;background:#F0FDFA;border:1px solid #99F6E4;border-radius:10px;font-size:12px;color:#134E4A}
+.sd-ord-details span{display:inline-flex;align-items:center;gap:6px}
+.sd-ord-details i{color:#0F766E;width:14px}
+.sd-ord-details .chip{background:#fff;border-radius:99px;padding:2px 8px}
+html.dark .sd-ord-details{background:#0B1F1E;border-color:#115E59;color:#99F6E4}html.dark .sd-ord-details .chip{background:#0B1220}

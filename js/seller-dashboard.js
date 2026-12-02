@@ -682,7 +682,11 @@
         _orderCard(o, isAr) {
             const price = o.price || 0;
             let actionsHtml = '';
-            if (o.status === ORDER_STATUS.ACCEPTED) {
+            const direct = o.paymentMode === 'direct';
+            if (direct && [ORDER_STATUS.ACCEPTED, ORDER_STATUS.IN_PROGRESS, ORDER_STATUS.REVISION].includes(o.status)) {
+                // direct-sale order: nothing to "remind" about payment — the seller works the order and delivers from its page
+                actionsHtml = `<button data-on-click="openWorkspace('${o.id}')" class="px-3 py-1.5 bg-turquoise-600 hover:bg-turquoise-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 transition"><i class="fa-solid fa-box-open"></i>${isAr?'فتح الطلب وتسليمه':'Open & deliver'}</button>`;
+            } else if (o.status === ORDER_STATUS.ACCEPTED) {
                 actionsHtml = `<button data-on-click="SellerDash.sendPaymentReminder('${o.id}')" class="px-3.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-bold transition">${isAr?'إرسال تذكير بالدفع':'Send payment reminder'}</button>`;
             } else if ([ORDER_STATUS.IN_PROGRESS, ORDER_STATUS.PAYMENT_HELD, ORDER_STATUS.REVISION].includes(o.status)) {
                 actionsHtml = `
@@ -705,6 +709,15 @@
                   </div>
                   <h4 class="text-sm font-bold text-gray-900 truncate">${escapeHtml(o.serviceTitle||'—')}</h4>
                   <p class="text-xs text-gray-500 mt-1">${isAr?'العميل:':'Buyer:'} <strong class="text-gray-700">${escapeHtml(o.buyerName||'—')}</strong> · ${formatDateAr(o.createdAt)}</p>
+                  ${(o.shippingInfo || (o.selectedFields && Object.keys(o.selectedFields).length) || o.requestDetails) ? `
+                  <div class="sd-ord-details">
+                    ${o.shippingInfo ? `<span><i class="fa-solid fa-user"></i>${escapeHtml(o.shippingInfo.fullName||'')}</span>
+                      ${o.shippingInfo.phone ? `<span dir="ltr"><i class="fa-solid fa-phone"></i>${escapeHtml(o.shippingInfo.phone)}</span>` : ''}
+                      <span><i class="fa-solid fa-location-dot"></i>${escapeHtml(o.shippingInfo.address||'')}</span>
+                      ${o.shippingInfo.notes ? `<span><i class="fa-solid fa-note-sticky"></i>${escapeHtml(o.shippingInfo.notes)}</span>` : ''}` : ''}
+                    ${o.selectedFields && Object.keys(o.selectedFields).length ? Object.values(o.selectedFields).map(f => `<span class="chip">${escapeHtml(f.label)}: <b>${escapeHtml(f.value)}</b></span>`).join('') : ''}
+                    ${!o.shippingInfo && o.requestDetails ? `<span><i class="fa-solid fa-file-lines"></i>${escapeHtml(String(o.requestDetails).slice(0,160))}${String(o.requestDetails).length>160?'…':''}</span>` : ''}
+                  </div>` : ''}
                 </div>
               </div>
               <div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100">
