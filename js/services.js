@@ -453,7 +453,7 @@
 
         _serviceCard(s, isAr) {
             const stars = Math.round(s.rating || 0);
-            const price = formatCurrency(s.price || 0);
+            const price = (s.isAffiliate && !Number(s.price)) ? (AppState.language === 'en' ? 'Price on store' : 'السعر على المتجر') : formatCurrency(s.price || 0);
             return `
             <div class="service-card card group cursor-pointer" data-on-click="ServicesManager.openServiceDetail('${s.id}')">
               <!-- Thumbnail -->
@@ -464,13 +464,18 @@
                   data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'">
                 ${s.featured ? '<span class="absolute top-3 start-3 bg-gradient-to-r from-navy-700 to-turquoise-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow"><i class="fa-solid fa-star"></i> مميز</span>' : ''}
                 ${(Number(s.deliveryDays) || 3) <= 1 ? '<span class="absolute top-3 end-3 bg-orange-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow flex items-center gap-1"><i class="fa-solid fa-bolt"></i> سريع</span>' : ''}
+                ${s.isAffiliate ? '<span class="absolute top-3 end-3 bg-orange-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow flex items-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square"></i> ' + (AppState.language === 'en' ? 'External store' : 'من متجر خارجي') + '</span>' : ''}
                 ${s.recurring ? '<span class="absolute top-3 end-3 bg-purple-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow flex items-center gap-1" data-style="' + ((Number(s.deliveryDays)||3)<=1 ? 'top:2.6rem' : '') + '"><i class="fa-solid fa-rotate"></i> اشتراك شهري</span>' : ''}
                 <div class="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-all duration-300 flex items-center justify-center gap-3 opacity-0 group-hover:opacity-100">
                   <button data-on-click="event.stopPropagation();ServicesManager.openServiceDetail('${s.id}')"
                     class="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid fa-eye text-navy-700"></i>
                   </button>
-                  ${s.dropship ? '' : s.listingType === 'product' ? `
+                  ${s.isAffiliate ? `
+                  <button data-on-click="event.stopPropagation();AffiliateUI.order('${window.safeId(s.affiliateProductId || '')}')"
+                    class="w-10 h-10 bg-turquoise-600 rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
+                    <i class="fa-solid fa-arrow-up-right-from-square text-white"></i>
+                  </button>` : s.dropship ? '' : s.listingType === 'product' ? `
                   <button data-on-click="event.stopPropagation();addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})"
                     class="w-10 h-10 bg-turquoise-600 rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid fa-cart-plus text-white"></i>
@@ -536,6 +541,10 @@
                     var serviceDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;');
                     var cartDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||''}).replace(/"/g,'&quot;');
                     var lang = AppState.language;
+                    if (s.isAffiliate) {
+                      if (isOwnService || isAdm) return '<span class="flex-1 text-center text-xs text-gray-500 py-2.5">' + (lang !== 'en' ? 'منتج تسويق — يُدار من «متجري»' : 'Link product — managed from My Store') + '</span>';
+                      return '<button data-on-click="event.stopPropagation();AffiliateUI.order(\'' + window.safeId(s.affiliateProductId || '') + '\')" class="flex-1 bg-turquoise-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-turquoise-700 transition flex items-center justify-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>' + (lang !== 'en' ? 'اشترِ من ' : 'Buy at ') + escapeHtml(s.affiliatePlatform || (lang !== 'en' ? 'المتجر الأصلي' : 'the store')) + '</button>';
+                    }
                     if (isOwnService || isAdm) {
                       return '<button data-on-click="event.stopPropagation();ServicesManager.deleteService(\'' + s.id + '\')" class="flex-1 bg-red-50 border-2 border-red-200 text-red-600 rounded-xl py-2.5 text-sm font-bold hover:bg-red-600 hover:text-white transition flex items-center justify-center gap-1"><i class=\"fa-solid fa-trash text-xs\"></i>' + (lang !== 'en' ? 'حذف الإعلان' : 'Delete') + '</button>'
                            + '<button data-on-click="event.stopPropagation();navigateTo(\'add-service\', ' + editDataStr + ')" class="w-10 h-10 flex-shrink-0 border-2 border-gray-200 text-gray-600 rounded-xl flex items-center justify-center hover:bg-gray-100 transition"><i class=\"fa-solid fa-pen text-xs\"></i></button>';
@@ -647,6 +656,7 @@
                         <!-- Title & Category -->
                         <div>
                           <span class="text-xs bg-navy-50 text-navy-600 font-bold px-3 py-1 rounded-full">${escapeHtml(s.category || '')}</span>
+                          ${s.isAffiliate ? `<span class="text-xs bg-turquoise-50 text-turquoise-700 font-bold px-3 py-1 rounded-full ms-1"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i>${isAr ? 'من متجر خارجي' : 'External store'}${s.affiliatePlatform ? ' • ' + escapeHtml(s.affiliatePlatform) : ''}</span>` : ''}
                           ${s.dropship ? `<span class="text-xs bg-turquoise-50 text-turquoise-700 font-bold px-3 py-1 rounded-full ms-1"><i class="fa-solid fa-truck-fast me-1"></i>${isAr ? 'يُشحن من المورد' : 'Ships from supplier'}${s.deliveryDays ? (isAr ? ` • خلال ${s.deliveryDays} أيام` : ` • within ${s.deliveryDays} days`) : ''}</span>` : ''}
                           <h2 class="text-2xl font-black text-gray-900 mt-2">${escapeHtml(s.title || '—')}</h2>
                           <div class="flex items-center gap-2 mt-2">
@@ -698,17 +708,20 @@
                           <div class="flex items-center justify-between mb-4">
                             <div>
                               <p class="text-navy-200 text-sm">${isAr ? 'السعر الإجمالي' : 'Total Price'}</p>
-                              <p class="text-3xl font-black" data-price-egp="${s.price||0}">${formatCurrency(s.price || 0)}</p>
-                              ${s.listingType === 'product' && s.category !== 'digital' && !s.dropship ? `<p class="text-navy-100 text-xs mt-1"><i class="fa-solid fa-truck-fast me-1"></i>${Number(s.shippingFee) > 0 ? (isAr ? `الشحن ${formatCurrency(s.shippingFee)} — ${s.shippingMode === 'cod' ? 'عند الاستلام' : 'يتدفع مع المنتج'}` : `Shipping ${formatCurrency(s.shippingFee)} — ${s.shippingMode === 'cod' ? 'on delivery' : 'paid with the product'}`) : (isAr ? 'شحن مجاني' : 'Free shipping')}</p>` : ''}
-${s.listingType === 'product' ? `<p class="text-navy-100 text-xs mt-1"><i class="fa-solid fa-rotate-left me-1"></i>${s.category !== 'digital' ? (Number(s.returnDays) > 0 ? (isAr ? `الاسترجاع: خلال ${Number(s.returnDays)} يوم من التسليم` : `Returns within ${Number(s.returnDays)} days of delivery`) : (isAr ? 'بدون استرجاع (غيّرت رأيي)' : 'No change-of-mind returns')) : (isAr ? 'منتج رقمي: بدون استرجاع، ويمكن طلب مراجعة' : 'Digital product: no returns, revision can be requested')}</p>` : ''}
+                              <p class="text-3xl font-black" data-price-egp="${s.price||0}">${s.isAffiliate && !Number(s.price) ? (isAr ? 'السعر على المتجر الأصلي' : 'Price on the original store') : formatCurrency(s.price || 0)}</p>
+                              ${s.listingType === 'product' && s.category !== 'digital' && !s.dropship && !s.isAffiliate ? `<p class="text-navy-100 text-xs mt-1"><i class="fa-solid fa-truck-fast me-1"></i>${Number(s.shippingFee) > 0 ? (isAr ? `الشحن ${formatCurrency(s.shippingFee)} — ${s.shippingMode === 'cod' ? 'عند الاستلام' : 'يتدفع مع المنتج'}` : `Shipping ${formatCurrency(s.shippingFee)} — ${s.shippingMode === 'cod' ? 'on delivery' : 'paid with the product'}`) : (isAr ? 'شحن مجاني' : 'Free shipping')}</p>` : ''}
+${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-xs mt-1"><i class="fa-solid fa-rotate-left me-1"></i>${s.category !== 'digital' ? (Number(s.returnDays) > 0 ? (isAr ? `الاسترجاع: خلال ${Number(s.returnDays)} يوم من التسليم` : `Returns within ${Number(s.returnDays)} days of delivery`) : (isAr ? 'بدون استرجاع (غيّرت رأيي)' : 'No change-of-mind returns')) : (isAr ? 'منتج رقمي: بدون استرجاع، ويمكن طلب مراجعة' : 'Digital product: no returns, revision can be requested')}</p>` : ''}
                             </div>
-                            <div class="if-escrow bg-white/15 rounded-xl px-3 py-2 text-sm font-bold">
+                            ${s.isAffiliate ? '' : `<div class="if-escrow bg-white/15 rounded-xl px-3 py-2 text-sm font-bold">
                               ${isAr ? 'مدفوع بأمان عبر Escrow' : 'Secured by Escrow'}
-                            </div>
+                            </div>`}
                             <div data-vseller="${escapeHtml(s.sellerId)}" ${s.sellerVerified ? '' : 'hidden'} class="if-no-escrow bg-white/15 rounded-xl px-3 py-2 text-sm font-bold">${isAr ? 'تاجر موثّق' : 'Verified merchant'}</div>
                           </div>
                           <div class="flex gap-3">
-                            ${s.listingType === 'product' ? `
+                            ${s.isAffiliate ? `<button data-on-click="closeModal('serviceModal');AffiliateUI.order('${window.safeId(s.affiliateProductId || '')}')"
+                              class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
+                              <i class="fa-solid fa-arrow-up-right-from-square"></i>${isAr ? 'اشترِ من ' : 'Buy at '}${escapeHtml(s.affiliatePlatform || (isAr ? 'المتجر الأصلي' : 'the store'))}
+                            </button>` : s.listingType === 'product' ? `
                             ${s.dropship ? '' : `<button data-on-click="addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
                               <i class="fa-solid fa-cart-plus"></i>${AppState.language === 'en' ? 'Add to Cart' : 'أضف للسلة'}

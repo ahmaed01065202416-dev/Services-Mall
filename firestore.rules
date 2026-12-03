@@ -113,6 +113,8 @@ service cloud.firestore {
                     && request.resource.data.get('returnDays', 0) <= 90
                     && !('supplierProductId' in request.resource.data)
                     && !('supplierId' in request.resource.data)
+                     // external-link (affiliate) listings are mirrored ONLY by functions/api/affiliate.js
+                     && !('isAffiliate' in request.resource.data) && !('affiliateProductId' in request.resource.data)
                     // SECURITY: ranking/badge fields are server- or admin-controlled (qualityScore is recomputed by cron)
                     && !request.resource.data.keys().hasAny(['qualityScore','featuredUntil','sponsored','adBoost','badge','pinned',
                          'topRated','isTopRated','promoted','boost','rankScore','verified','isVerified'])
@@ -120,7 +122,8 @@ service cloud.firestore {
                     && (!('storeId' in request.resource.data) || (request.resource.data.storeId is string
                          && request.resource.data.storeId.matches(request.auth.uid + '(_[2-5])?')));
       allow update: if isAdmin() || (
-                      isSellerOwner(resource.data.sellerId) && isSeller() && !sellerBlocked() &&
+                      isSellerOwner(resource.data.sellerId) && isSeller() && !sellerBlocked()
+                      && !resource.data.get('isAffiliate', false) &&   // link listings are managed by the server only
                       request.resource.data.diff(resource.data).affectedKeys()
                         .hasOnly(['title','description','category','price','deliveryDays',
                                   'revisions','image','images','tags','active','status','recurring','updatedAt',
@@ -137,7 +140,7 @@ service cloud.firestore {
                       // a dropship listing can never be priced below wholesale + minimum margin (floor kept in sync by the server)
                       && (!resource.data.get('dropship', false) || request.resource.data.price >= resource.data.get('dropshipFloorPrice', 0))
                     );
-      allow delete: if isSellerOwner(resource.data.sellerId) || isAdmin();
+      allow delete: if (isSellerOwner(resource.data.sellerId) && !resource.data.get('isAffiliate', false)) || isAdmin();
     }
 
     // ── orders ────────────────────────────────────────────────────────────────

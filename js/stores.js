@@ -198,7 +198,7 @@
                 const ownerId = store ? store.ownerId : storeId;
                 const isFirst = !store || store.id === store.ownerId;
                 const seen = new Set(); const ls = { docs: [...byStore.docs, ...(isFirst ? bySeller.docs : [])].filter(d => !seen.has(d.id) && seen.add(d.id)) };
-                items = ls.docs.map(d => ({ id: d.id, ...d.data() }));
+                items = ls.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.isAffiliate);   // link products have their own section below (AffiliateUI) — avoids showing them twice
                 if (isFirst) items = items.filter(x => !x.storeId || x.storeId === storeId);
             } catch (e) { if (head) head.innerHTML = `<p class="text-center text-red-500 py-8">${esc(e.message)}</p>`; return; }
             if (!store && !items.length) { if (head) head.innerHTML = `<p class="text-center text-gray-400 py-12">${isAr() ? 'المتجر غير موجود' : 'Store not found'}</p>`; return; }
@@ -316,7 +316,7 @@
             D.aff = afs.docs.map(d => ({ id: d.id, ...d.data() }));
             D.stores = ss.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.id === user.uid ? -1 : 0) - (b.id === user.uid ? -1 : 0) || String(a.id).localeCompare(b.id));
             D.plans = ps.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.enabled !== false).sort((a, b) => (a.price || 0) - (b.price || 0));
-            D.listings = ls.docs.map(d => ({ id: d.id, ...d.data() }));
+            D.listings = ls.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.isAffiliate);   // mirrored link products are managed from the marketer tab (D.aff), not as normal listings
             D.orders = os.docs.map(d => ({ id: d.id, ...d.data() }));
             if (!D.cur || !D.stores.find(x => x.id === D.cur)) D.cur = D.stores[0] ? D.stores[0].id : null;
         },

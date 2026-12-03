@@ -59,6 +59,8 @@ async function registerOrder(env, auth, body) {
     const svcId = safeId(order.serviceId);
     const svc = svcId ? await fsGet(env, `services/${svcId}`) : null;
     if (!svc || !svc.sellerId) throw err(404, 'الخدمة غير موجودة');
+    // External-link (affiliate) listings are never ordered here: the buyer goes to the original store, so no order / commission / dues.
+    if (svc.isAffiliate) throw err(400, 'المنتج ده من متجر خارجي — الشراء بيتم من صفحة المتجر الأصلي');
     // Dropshipping needs the supplier payout that only the online/escrow flow performs — keep it on that flow.
     if (svc.dropship) return { ok: true, mode: 'online', held: false };
     const sellerId = svc.sellerId;

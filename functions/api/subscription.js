@@ -61,6 +61,7 @@ async function handleSubscribe(body, env, CORS, auth) {
 
     const svc = await fsGet(env, `services/${serviceId}`);
     if (!svc) return json(404, CORS, { error: 'الخدمة غير موجودة' });
+    if (svc.isAffiliate) return json(400, CORS, { error: 'المنتج ده من متجر خارجي' });
     if (!svc.recurring) return json(400, CORS, { error: 'الخدمة دي مش اشتراك شهري' });
     if (svc.active === false) return json(400, CORS, { error: 'الخدمة موقوفة حالياً' });
     if (svc.sellerId === auth.uid) return json(400, CORS, { error: 'مينفعش تشترك في خدمتك أنت' });

@@ -159,7 +159,9 @@
             if (!container || !user) return;
             const isAr = AppState.language !== 'en';
             try {
-                const snap = await window.db.collection(COLLECTIONS.SERVICES).where('sellerId','==',user.uid).get();
+                const snap0 = await window.db.collection(COLLECTIONS.SERVICES).where('sellerId','==',user.uid).get();
+                const snap = { docs: snap0.docs.filter(d => !d.data().isAffiliate) };   // link products are managed from «متجري» → التسويق
+                snap.size = snap.docs.length; snap.empty = !snap.size;
                 const cnt = document.getElementById('sellerServicesCount');
                 if (cnt) cnt.textContent = snap.size;
                 if (snap.empty) { container.innerHTML = `<div class="text-center py-8"><i class="fa-solid fa-layer-group text-gray-200 text-4xl mb-3"></i><p class="text-gray-400">${isAr?'لا توجد خدمات بعد':'No services yet'}</p></div>`; return; }

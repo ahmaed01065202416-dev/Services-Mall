@@ -196,6 +196,7 @@ async function resolveOrderItems(items, env, auth) {
         if (svc.active === false || svc.status === 'inactive' || svc.status === 'deleted') throw new Error('الخدمة دي مش متاحة حالياً');
         if (auth && svc.sellerId === auth.uid) throw new Error('مينفعش تشتري خدمتك أنت');
         // Dropship products need the buyer's shipping address, which only the direct "buy now" flow collects.
+        if (svc.isAffiliate) throw new Error('المنتج ده من متجر خارجي — الشراء بيتم من صفحة المتجر الأصلي');
         if (svc.dropship) throw new Error('منتجات الدروبشيبنج بتتشترى مباشرة من صفحة المنتج (اضغط اشتري الآن)');
         // Orders/escrow are created one-per-item at `price` (no quantity
         // concept anywhere downstream). Honouring quantity>1 here charged the
@@ -234,6 +235,7 @@ async function resolveExistingOrder(orderId, auth, env) {
     const svc = svcId ? await fsGet(env, `services/${svcId}`) : null;
     if (!svc) throw new Error('الخدمة غير موجودة');
     if (svc.sellerId === auth.uid) throw new Error('مينفعش تشتري خدمتك أنت');
+    if (svc.isAffiliate) throw new Error('المنتج ده من متجر خارجي — الشراء بيتم من صفحة المتجر الأصلي');
     if (svc.dropship) {
         // Re-checked on the server at payment time: supplier active, in stock, price still above wholesale + minimum margin.
         await assertDropshipPurchasable(env, svc);

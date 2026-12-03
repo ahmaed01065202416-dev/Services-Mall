@@ -94,6 +94,7 @@
         try { var os = await window.db.collection('affiliate_orders').where('marketerId', '==', me).limit(100).get(); ords = os.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (x) { return !storeId || (x.storeId || me) === storeId; }).sort(function (x, y) { return ms(y.createdAt) - ms(x.createdAt); }); } catch (e) {}
         if (cfg.AFF_SUB_ENABLED) { try { var pl = await window.db.collection('marketer_plans').get(); plans = pl.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (p) { return p.enabled !== false; }).sort(function (x, y) { return (x.price || 0) - (y.price || 0); }); } catch (e) {} }
         var again = function () { renderMarketerTab(container, storeId); };
+        if (cfg.AFF_ENABLED && prods.some(function (p) { return !p.listingId && !p.blocked; })) api('syncListings', {}).catch(function () {});   // older products: publish them in the products listings once
 
         var owed = Number(acct.owed) || 0, subUntil = ms(acct.subscriptionUntil), subOk = subUntil > Date.now();
         var clicksOut = !!(acct.clicksLimited && (Number(acct.clicksLeft) || 0) <= 0);
@@ -166,10 +167,12 @@
             try {
                 var r = await api('fetchLink', { url: link }), f = r.found || {}, set = function (id, v) { var el = document.getElementById(id); if (el && v) el.value = v; };
                 set('afP', f.platformName);
-                if (r.blocked) { msg.className = 'text-[11px] text-amber-600 block mt-1'; msg.textContent = ar() ? 'المنصة منعت القراءة التلقائية للرابط (أمازون بيعمل كده كتير). اسم المنصة اتحط، كمّل العنوان والوصف وارفع الصور يدوي.' : 'The site blocked automatic reading. Fill in the rest manually.'; return; }
+                if (r.blocked) { msg.className = 'text-[11px] text-amber-600 block mt-1'; msg.textContent = ar() ? 'المنصة منعت القراءة التلقائية للرابط (أمازون بيعمل كده كتير). اسم المنصة اتحط، كمّل العنوان والوصف وارفع الصور يدوي (الرابط نفسه هيشتغل عادي للعملاء).' : 'The site blocked automatic reading. Fill in the rest manually.'; return; }
                 set('afT', f.title); set('afD', f.description); set('afPr', f.price);
                 if (f.images && f.images.length) { photos = f.images.slice(0, 5).map(function (u) { return { url: u }; }); photoGrid(); }
                 var notes = [];
+                if (!f.title) notes.push(ar() ? 'العنوان ناقص — اكتبه' : 'title missing');
+                if (!f.description) notes.push(ar() ? 'الوصف ناقص — اكتبه' : 'description missing');
                 if (!f.images || !f.images.length) notes.push(ar() ? 'ما لقيتش صور — ارفعها يدوي' : 'no photos found — upload them');
                 if (f.foreignPrice) notes.push((ar() ? 'السعر على المنصة بعملة ' : 'Price is in ') + f.foreignPrice.currency + (ar() ? ' — اكتب السعر بالجنيه لو عايز تعرضه' : ' — enter an EGP price if you want to show one'));
                 msg.className = 'text-[11px] ' + (notes.length ? 'text-amber-600' : 'text-green-600') + ' block mt-1';
@@ -214,7 +217,7 @@
         var sel = function (id, v, opts) { return '<select id="' + id + '" class="input-field w-full mt-1">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (v === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'; };
         container.innerHTML = '<div class="grid lg:grid-cols-2 gap-6"><div class="space-y-4">' +
             '<h3 class="font-black">' + (ar() ? 'إعدادات برنامج التسويق بالرابط' : 'External-link program settings') + '</h3>' +
-            sw('afE', c.AFF_ENABLED, ar() ? 'تفعيل منتجات التسويق بالرابط' : 'Enable external-link products', ar() ? 'مقفول افتراضياً. لو اتقفل: ما حدش يضيف منتجات ولا العملاء يطلبوا.' : 'Off by default.', 'bg-amber-50 border border-amber-200') +
+            sw('afE', c.AFF_ENABLED, ar() ? 'تفعيل منتجات التسويق بالرابط' : 'Enable external-link products', ar() ? 'مفعّل افتراضياً. لو اتقفل: ما حدش يضيف منتجات ولا العملاء يضغطوا على «اشتري».' : 'On by default. When off, nobody can add products or buy.', 'bg-amber-50 border border-amber-200') +
             field(ar() ? 'إيه اللي يتحسب «طلب» ويتحاسب عليه المسوّق' : 'What counts as an order', sel('afM', c.AFF_COUNT_MODE, [['confirmed', ar() ? 'الطلب اللي المسوّق يأكّده' : 'Marketer-confirmed sale'], ['click', ar() ? 'أي ضغطة عميل على «اطلب»' : 'Every customer click']])) +
             sw('afFe', c.AFF_FEE_ENABLED, ar() ? 'تفعيل رسم على الطلبات' : 'Charge a per-order fee', ar() ? 'الرسم بيتجمع كمستحقات على المسوّق.' : 'Accumulates as dues.') +
             '<div class="grid grid-cols-2 gap-3">' + field(ar() ? 'شكل الرسم' : 'Fee type', sel('afFm', c.AFF_FEE_MODE, [['fixed', ar() ? 'مبلغ ثابت' : 'Fixed'], ['tiers', ar() ? 'شرائح' : 'Tiers']])) +
@@ -243,24 +246,24 @@
     async function adminMarketers(body) {
         body.innerHTML = loading();
         var cfg = await settings(), field = cfg.AFF_TIER_PERIOD === 'lifetime' ? 'cnt_all' : 'cnt_' + new Date().getUTCFullYear() + '_' + String(new Date().getUTCMonth() + 1).padStart(2, '0');
-        var accts = {}, counts = {}, ids = {};
+        var accts = {}, counts = {}, clk = {}, ids = {};
         try { (await window.db.collection('marketer_accounts').limit(300).get()).docs.forEach(function (d) { accts[d.id] = d.data(); ids[d.id] = 1; }); } catch (e) {}
-        try { (await window.db.collection('affiliate_products').limit(500).get()).docs.forEach(function (d) { var x = d.data(); counts[x.marketerId] = (counts[x.marketerId] || 0) + 1; ids[x.marketerId] = 1; }); } catch (e) {}
+        try { (await window.db.collection('affiliate_products').limit(500).get()).docs.forEach(function (d) { var x = d.data(); counts[x.marketerId] = (counts[x.marketerId] || 0) + 1; clk[x.marketerId] = (clk[x.marketerId] || 0) + (Number(x.clicks) || 0); ids[x.marketerId] = 1; }); } catch (e) {}
         var list = Object.keys(ids), names = {};
         await Promise.all(list.map(function (id) { return window.db.collection('users').doc(id).get().then(function (d) { names[id] = d.exists ? (d.data().name || d.data().displayName || d.data().email || id) : id; }).catch(function () { names[id] = id; }); }));
-        var rows = list.map(function (id) { var a = accts[id] || {}; return { id: id, name: names[id], products: counts[id] || 0, owed: Number(a.owed) || 0, fees: Number(a.totalFees) || 0, paid: Number(a.totalPaid) || 0, sub: ms(a.subscriptionUntil), plan: a.planName || '', cnt: Number(a[field]) || 0 }; }).sort(function (x, y) { return y.owed - x.owed; });
+        var rows = list.map(function (id) { var a = accts[id] || {}; return { id: id, name: names[id], products: counts[id] || 0, clicks: clk[id] || 0, left: (a.clicksLimited ? (Number(a.clicksLeft) || 0) : null), owed: Number(a.owed) || 0, fees: Number(a.totalFees) || 0, paid: Number(a.totalPaid) || 0, sub: ms(a.subscriptionUntil), plan: a.planName || '', cnt: Number(a[field]) || 0 }; }).sort(function (x, y) { return y.owed - x.owed; });
         var T = rows.reduce(function (t, r) { t.owed += r.owed; t.fees += r.fees; t.paid += r.paid; return t; }, { owed: 0, fees: 0, paid: 0 });
         var box = function (l, v, c) { return '<div class="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm"><p class="text-xs text-gray-500">' + l + '</p><p class="text-xl font-black ' + (c || '') + '">' + v + '</p></div>'; };
         body.innerHTML = '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">' + box(ar() ? 'عدد المسوّقين' : 'Marketers', rows.length) + box(ar() ? 'رسوم اتحسبت' : 'Fees booked', money(T.fees)) + box(ar() ? 'اتحصّل' : 'Collected', money(T.paid), 'text-green-700') + box(ar() ? 'مستحق لسه' : 'Outstanding', money(T.owed), T.owed > 0 ? 'text-red-600' : '') + '</div>' +
-            (rows.length ? '<div class="overflow-x-auto"><table class="w-full text-sm bg-white rounded-2xl shadow-sm"><thead class="text-xs text-gray-500 text-start"><tr>' + [ar() ? 'المسوّق' : 'Marketer', ar() ? 'منتجات' : 'Products', ar() ? 'طلبات الفترة' : 'Orders (period)', ar() ? 'مستحق' : 'Owed', ar() ? 'إجمالي الرسوم' : 'Total fees', ar() ? 'اتسدد' : 'Paid', ar() ? 'الاشتراك' : 'Subscription'].map(function (h) { return '<th class="p-3 text-start">' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
-                rows.map(function (r) { var over = cfg.AFF_DEBT_LIMIT > 0 && r.owed >= cfg.AFF_DEBT_LIMIT; return '<tr class="border-t border-gray-50"><td class="p-3 font-bold">' + esc(r.name) + '</td><td class="p-3">' + r.products + '</td><td class="p-3">' + r.cnt + '</td><td class="p-3 font-black ' + (over ? 'text-red-600' : '') + '">' + money(r.owed) + (over ? ' ⛔' : '') + '</td><td class="p-3">' + money(r.fees) + '</td><td class="p-3 text-green-700">' + money(r.paid) + '</td><td class="p-3 text-xs">' + (r.sub > Date.now() ? esc(r.plan) + ' — ' + new Date(r.sub).toLocaleDateString(ar() ? 'ar-EG' : 'en-GB') : '—') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="text-center text-gray-400 py-10">' + (ar() ? 'مفيش مسوّقين لسه' : 'No marketers yet') + '</p>');
+            (rows.length ? '<div class="overflow-x-auto"><table class="w-full text-sm bg-white rounded-2xl shadow-sm"><thead class="text-xs text-gray-500 text-start"><tr>' + [ar() ? 'المسوّق' : 'Marketer', ar() ? 'منتجات' : 'Products', ar() ? 'نقرات (متبقي)' : 'Clicks (left)', ar() ? 'طلبات الفترة' : 'Orders (period)', ar() ? 'مستحق' : 'Owed', ar() ? 'إجمالي الرسوم' : 'Total fees', ar() ? 'اتسدد' : 'Paid', ar() ? 'الاشتراك' : 'Subscription'].map(function (h) { return '<th class="p-3 text-start">' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
+                rows.map(function (r) { var over = cfg.AFF_DEBT_LIMIT > 0 && r.owed >= cfg.AFF_DEBT_LIMIT; return '<tr class="border-t border-gray-50"><td class="p-3 font-bold">' + esc(r.name) + '</td><td class="p-3">' + r.products + '</td><td class="p-3">' + r.clicks + (r.left == null ? '' : ' (' + r.left + ')') + '</td><td class="p-3">' + r.cnt + '</td><td class="p-3 font-black ' + (over ? 'text-red-600' : '') + '">' + money(r.owed) + (over ? ' ⛔' : '') + '</td><td class="p-3">' + money(r.fees) + '</td><td class="p-3 text-green-700">' + money(r.paid) + '</td><td class="p-3 text-xs">' + (r.sub > Date.now() ? esc(r.plan) + ' — ' + new Date(r.sub).toLocaleDateString(ar() ? 'ar-EG' : 'en-GB') : '—') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="text-center text-gray-400 py-10">' + (ar() ? 'مفيش مسوّقين لسه' : 'No marketers yet') + '</p>');
     }
     // ── admin: products & links moderation ──
     async function adminProducts(body, root) {
         body.innerHTML = loading();
         var list = [];
         try { list = (await window.db.collection('affiliate_products').limit(300).get()).docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).sort(function (x, y) { return ms(y.createdAt) - ms(x.createdAt); }); } catch (e) { body.innerHTML = '<p class="text-red-500 text-center py-6">' + esc(e.message) + '</p>'; return; }
-        body.innerHTML = '<input id="afQ" class="input-field w-full mb-4" placeholder="' + (ar() ? 'ابحث بعنوان المنتج أو المنصة أو اسم المسوّق...' : 'Search...') + '"><div id="afList" class="space-y-3"></div>';
+        body.innerHTML = '<div class="flex items-center gap-3 flex-wrap mb-3"><button id="afSync" class="text-xs px-4 py-2 bg-navy-700 text-white rounded-xl font-bold"><i class="fa-solid fa-rotate me-1"></i>' + (ar() ? 'نشر كل المنتجات في صفحة المنتجات' : 'Publish all link products to listings') + '</button><span class="text-[11px] text-gray-400">' + (ar() ? 'للمنتجات القديمة اللي اتضافت قبل ربطها بصفحة المنتجات' : 'For older products not yet mirrored') + '</span></div><input id="afQ" class="input-field w-full mb-4" placeholder="' + (ar() ? 'ابحث بعنوان المنتج أو المنصة أو اسم المسوّق...' : 'Search...') + '"><div id="afList" class="space-y-3"></div>';
         var draw = function () {
             var q = val('afQ').trim().toLowerCase(), rows = list.filter(function (p) { return !q || (p.title + ' ' + p.platformName + ' ' + (p.marketerName || '')).toLowerCase().indexOf(q) > -1; });
             var el = document.getElementById('afList');
@@ -276,6 +279,7 @@
                 try { await api('adminBlockProduct', { id: b.getAttribute('data-blk'), blocked: on, reason: reason }); toast('✅', 'success'); adminProducts(body, root); } catch (e) { toast(e.message, 'error'); }
             }; });
         };
+        document.getElementById('afSync').onclick = async function () { try { var r = await api('adminSyncListings', {}); toast((ar() ? '✅ اتنشر ' : '✅ Published ') + r.synced + ' / ' + r.total, 'success'); } catch (e) { toast(e.message, 'error'); } };
         document.getElementById('afQ').oninput = draw; draw();
     }
     var adminView = 'settings';

@@ -96,3 +96,33 @@ export function accessStatus(cfg, acct, now = Date.now()) {
     if (cfg.AFF_DEBT_LIMIT > 0 && (Number(a.owed) || 0) >= cfg.AFF_DEBT_LIMIT) return { ok: false, reason: 'debt', message: 'عليك مستحقات للمنصة وصلت للحد المسموح — سدّدها علشان تكمّل' };
     return { ok: true };
 }
+
+// ── public listing mirror ────────────────────────────────────────────────────
+// A link product is also published as a normal `services` doc (listingType 'product') so it shows up in the
+// products page, filters, search, home, store page and sitemap exactly like any other product. The doc carries
+// `isAffiliate:true` + `affiliateProductId`; the EXTERNAL URL is never copied into it (it stays in
+// affiliate_products/{id}/private/link and is only returned by trackOrder after the click is counted).
+export const listingIdOf = id => 'aff_' + String(id == null ? '' : id).replace(/[^A-Za-z0-9]/g, '').slice(0, 40);
+// Listing pages download whole `services` docs, so the public copy keeps the cover + at most 2 extra photos within a
+// small budget. The full set (up to 5) stays in affiliate_products for the marketer's edit form.
+export const MIRROR_PHOTO_BUDGET = 450000;
+export function lightExtras(cover, imgs) {
+    let used = String(cover || '').length; const out = [];
+    for (const u of (Array.isArray(imgs) ? imgs : [])) {
+        if (!u || u === cover || out.length >= 2) continue;
+        if (used + String(u).length > MIRROR_PHOTO_BUDGET) continue;
+        out.push(u); used += String(u).length;
+    }
+    return out;
+}
+export function affListingDoc(p, id) {
+    const x = p || {}, live = x.active !== false && !x.blocked, imgs = Array.isArray(x.images) ? x.images : [];
+    return {
+        title: x.title || '', description: x.description || '', category: x.category || 'other', listingType: 'product',
+        price: Number(x.price) || 0, deliveryDays: 0, revisions: 0, recurring: false,
+        image: x.image || imgs[0] || '', images: lightExtras(x.image || imgs[0], imgs),
+        sellerId: x.marketerId || '', sellerName: x.marketerName || '', storeId: x.storeId || x.marketerId || '',
+        active: live, status: live ? 'active' : 'inactive', stockLimit: null, expiryDate: null, orderRules: '', structuredFields: [], digitalDelivery: null,
+        isAffiliate: true, affiliateProductId: String(id), affiliatePlatform: x.platformName || '',
+    };
+}

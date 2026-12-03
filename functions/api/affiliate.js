@@ -3,8 +3,8 @@
  * functions/api/affiliate.js — Route: POST /api/affiliate
  * ============================================================================
  * Marketer program, external-link model (see _shared/affiliate.js for the rules).
- *   marketer:  saveProduct · toggleProduct · confirmOrder · cancelOrder · buyPlan · payDuesWallet · payDuesInvoice
- *   admin:     adminBlockProduct (block / unblock a listing that breaks the rules)
+ *   marketer:  saveProduct · toggleProduct · syncListings · confirmOrder · cancelOrder · buyPlan · payDuesWallet · payDuesInvoice
+ *   admin:     adminBlockProduct (block / unblock a listing that breaks the rules) · adminSyncListings (re-publish every link product)
  *   buyer:     trackOrder   (signed-in; records the order, then returns the external link)
  * The external URL is kept in affiliate_products/{id}/private/link and only returned by trackOrder,
  * so a customer can't skip tracking by reading the link straight from Firestore.
@@ -13,7 +13,7 @@
  * ============================================================================
  */
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeUpdate, writeCreate, writeIncrement } from '../_shared/gcp.js';
-import { getAffSettings, counterField, computeOrderFee, accessStatus, toMs, planGrant, freeClaimWait } from '../_shared/affiliate.js';
+import { getAffSettings, counterField, computeOrderFee, accessStatus, toMs, planGrant, freeClaimWait, listingIdOf, affListingDoc } from '../_shared/affiliate.js';
 import { createInvoice } from '../_shared/gateway.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
@@ -74,9 +74,34 @@ async function chargeOrder(env, cfg, orderId) {
 }
 
 // ── products ─────────────────────────────────────────────────────────────────
+// ── public listing mirror (see affListingDoc in _shared/affiliate.js) ───────────────────────────
+// Upsert services/{aff_<id>} from the affiliate product. Trust fields (rating, featured, ...) are only set when the
+// doc is first created, so a later edit can't reset reviews or a feature the admin granted.
+async function mirrorListing(env, id, p) {
+    const sid = listingIdOf(id), cur = await fsGet(env, `services/${sid}`).catch(() => null), doc = affListingDoc(p, id);
+    if (!cur) await fsCreate(env, 'services', { ...doc, rating: 0, reviewCount: 0, orderCount: 0, featured: false, sellerVerified: false, createdAt: p.createdAt || new Date(), updatedAt: new Date() }, sid);
+    else await fsSet(env, `services/${sid}`, { ...doc, updatedAt: new Date() }, true);
+    if (p.listingId !== sid) await fsSet(env, `affiliate_products/${id}`, { listingId: sid }, true);
+    return sid;
+}
+// Hide / show the mirrored listing together with the product (toggle, admin block). Never creates a half doc.
+async function setListingLive(env, p, live) {
+    if (!p || !p.listingId) return;
+    const cur = await fsGet(env, `services/${p.listingId}`).catch(() => null);
+    if (cur) await fsSet(env, `services/${p.listingId}`, { active: !!live, status: live ? 'active' : 'inactive', updatedAt: new Date() }, true);
+}
+const eqStr = (field, v) => ({ fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: v } } });
+// Re-publish existing link products (older ones were never mirrored). Marketer → own products; admin → all.
+async function syncListings(body, env, auth, all) {
+    const rows = await fsQuery(env, { from: [{ collectionId: 'affiliate_products' }], ...(all ? {} : { where: eqStr('marketerId', auth.uid) }), limit: all ? 500 : 200 });
+    let n = 0;
+    for (const p of rows) { try { await mirrorListing(env, p.id, p); n++; } catch (e) { console.warn('[affiliate] mirror failed', p.id, e.message); } }
+    return { synced: n, total: rows.length };
+}
+
 async function saveProduct(body, env, auth) {
     const cfg = await getAffSettings(env);
-    if (!cfg.AFF_ENABLED) throw err(403, 'منتجات التسويق غير متاحة حالياً');
+    if (!cfg.AFF_ENABLED) throw err(403, 'منتجات التسويق متوقفة من إعدادات المنصة (AFF_ENABLED) — الأدمن يفعّلها من تبويب «التسويق بالعمولة» ← تشغيل النظام');
     const user = await requireMarketer(env, auth.uid);
     const acct = await fsGet(env, `marketer_accounts/${auth.uid}`);
     const st = accessStatus(cfg, acct);
@@ -100,18 +125,21 @@ async function saveProduct(body, env, auth) {
     if (store.storeType && store.storeType !== 'affiliate') throw err(400, 'المتجر ده مش متجر تسويق بالعمولة — اختار متجر تسويق أو أنشئ واحد');
 
     const data = { title, description, category, price, platformName, storeId, image: list[0], images: list, trackParam, updatedAt: new Date() };
-    let id = safeId(body.id);
+    let id = safeId(body.id), full;
     if (id) {
         const cur = await fsGet(env, `affiliate_products/${id}`);
         if (!cur || cur.marketerId !== auth.uid) throw err(403, 'المنتج مش بتاعك');
         if (cur.blocked) throw err(403, 'المنتج ده موقوف من الإدارة');
         await fsSet(env, `affiliate_products/${id}`, data, true);
+        full = { ...cur, ...data };
     } else {
         id = crypto.randomUUID();
-        await fsCreate(env, 'affiliate_products', { ...data, marketerId: auth.uid, marketerName: user.name || user.displayName || '', active: true, blocked: false, clicks: 0, confirmedCount: 0, createdAt: new Date() }, id);
+        full = { ...data, marketerId: auth.uid, marketerName: user.name || user.displayName || '', active: true, blocked: false, clicks: 0, confirmedCount: 0, createdAt: new Date() };
+        await fsCreate(env, 'affiliate_products', full, id);
     }
     await fsSet(env, `affiliate_products/${id}/private/link`, { url, updatedAt: new Date() });
-    return { id };
+    const listingId = await mirrorListing(env, id, full);   // published in products/services listings like a normal product
+    return { id, listingId };
 }
 // ── link import: paste a product link → title / description / photos / price ─────────────────────
 // Server-side (the browser can't read other sites: CORS + CSP). Marketer-only, https-only, manual redirect
@@ -227,6 +255,7 @@ async function toggleProduct(body, env, auth) {
     if (!cur || cur.marketerId !== auth.uid) throw err(403, 'المنتج مش بتاعك');
     if (cur.blocked) throw err(403, 'المنتج ده موقوف من الإدارة');
     await fsSet(env, `affiliate_products/${id}`, { active: !!body.active, updatedAt: new Date() }, true);
+    await setListingLive(env, cur, !!body.active);
     return { id };
 }
 
@@ -290,6 +319,7 @@ async function adminBlockProduct(body, env) {
     const blocked = !!body.blocked, reason = clean(body.reason, 200);
     if (blocked && reason.length < 3) throw err(400, 'اكتب سبب الحظر');
     await fsSet(env, `affiliate_products/${id}`, { blocked, blockReason: blocked ? reason : '', active: !blocked, updatedAt: new Date() }, true);   // block hides it; unblock shows it again right away
+    await setListingLive(env, p, !blocked);
     await notify(env, p.marketerId, blocked ? '⛔ تم إيقاف أحد منتجاتك' : '✅ تم رفع الإيقاف عن منتجك', blocked ? `"${p.title}" — السبب: ${reason}` : `"${p.title}" — رجع ظاهر في متجرك.`);
     return { id, blocked };
 }
@@ -408,11 +438,15 @@ export async function onRequest(context) {
     const tok = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     const auth = tok ? await verifyIdToken(tok, env) : null;
     if (!auth) return json(401, CORS, { error: 'يجب تسجيل الدخول' });
-    const handlers = { saveProduct, fetchLink, toggleProduct, trackOrder, confirmOrder, cancelOrder, buyPlan, payDuesWallet, payDuesInvoice };
+    const handlers = { saveProduct, fetchLink, toggleProduct, syncListings, trackOrder, confirmOrder, cancelOrder, buyPlan, payDuesWallet, payDuesInvoice };
     try {
         if (body.action === 'adminBlockProduct') {
             if (!(await isAdminUid(env, auth.uid))) return json(403, CORS, { error: 'للإدارة فقط' });
             return json(200, CORS, { success: true, ...(await adminBlockProduct(body, env)) });
+        }
+        if (body.action === 'adminSyncListings') {
+            if (!(await isAdminUid(env, auth.uid))) return json(403, CORS, { error: 'للإدارة فقط' });
+            return json(200, CORS, { success: true, ...(await syncListings(body, env, auth, true)) });
         }
         if (!handlers[body.action]) return json(400, CORS, { error: `Unknown action: ${body.action}` });
         return json(200, CORS, { success: true, ...(await handlers[body.action](body, env, auth)) });

@@ -109,7 +109,7 @@
                     window.db.collection(COLLECTIONS.USERS).doc(user.uid).collection('private').doc('contact').get().catch(()=>null),
                 ]);
 
-                const services = servicesSnap.docs.map(d => ({id: d.id, ...d.data()}));
+                const services = servicesSnap.docs.map(d => ({id: d.id, ...d.data()})).filter(s => !s.isAffiliate);   // link products live in the marketer tab
                 const orders   = ordersSnap.docs.map(d => ({id: d.id, ...d.data()}));
                 const reviews  = reviewsSnap.docs.map(d => d.data());
                 const wallet   = (walletDoc && walletDoc.exists) ? walletDoc.data() : { balance: 0 };
@@ -460,7 +460,7 @@
                     .get();
 
                 const all = snap.docs.map(d => ({id: d.id, ...d.data()}));
-                let services = all.filter(s => isProduct ? s.listingType === 'product' : s.listingType !== 'product');
+                let services = all.filter(s => !s.isAffiliate && (isProduct ? s.listingType === 'product' : s.listingType !== 'product'));
                 if (isProduct && productFilter !== 'all') {
                     services = services.filter(s => (productFilter === 'digital') === ((s.category||'').trim() === 'digital'));
                 }
@@ -496,7 +496,7 @@
                 if (err.code === 'failed-precondition') {
                     try {
                         const snap2 = await window.db.collection(COLLECTIONS.SERVICES).where('sellerId','==',user.uid).get();
-                        let services = snap2.docs.map(d => ({id: d.id, ...d.data()})).filter(s => isProduct ? s.listingType === 'product' : s.listingType !== 'product');
+                        let services = snap2.docs.map(d => ({id: d.id, ...d.data()})).filter(s => !s.isAffiliate && (isProduct ? s.listingType === 'product' : s.listingType !== 'product'));
                         if (isProduct && productFilter !== 'all') {
                             services = services.filter(s => (productFilter === 'digital') === ((s.category||'').trim() === 'digital'));
                         }
@@ -931,7 +931,7 @@
                     window.db.collection(COLLECTIONS.REVIEWS).where('sellerId','==',user.uid).get(),
                 ]);
 
-                const services = servicesSnap.docs.map(d => ({id:d.id,...d.data()}));
+                const services = servicesSnap.docs.map(d => ({id:d.id,...d.data()})).filter(s => !s.isAffiliate);
                 const orders   = ordersSnap.docs.map(d => ({id:d.id,...d.data()}));
                 const reviews  = reviewsSnap.docs.map(d => d.data());
 
