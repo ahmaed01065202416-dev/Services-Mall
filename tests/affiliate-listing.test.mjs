@@ -52,3 +52,13 @@ test('public copy keeps the cover + at most 2 light extras', () => {
 test('seller dashboard / my-services lists skip mirrored link products', () => {
     for (const f of ['js/seller-dashboard.js', 'js/dashboard.js']) assert.match(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), /isAffiliate/, f);
 });
+test('site-wide animation: script is loaded, precached and the admin picker is wired', () => {
+    const r = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    assert.match(r('index.html'), /js\/site-anim\.js/); assert.match(r('sw.js'), /js\/site-anim\.js/);
+    assert.match(r('js/design.js'), /MallDesign_anim\(pbox\.querySelector\('#dsgAnim'\)/);
+    assert.match(r('js/site-anim.js'), /settings'\)\.doc\('siteAnim'\)/);
+});
+test('store dashboard has the insights tab', () => {
+    const s = fs.readFileSync(new URL('../js/stores.js', import.meta.url), 'utf8');
+    assert.match(s, /\['insights', 'fa-chart-line'/); assert.match(s, /insights: this\._tabInsights/);
+});

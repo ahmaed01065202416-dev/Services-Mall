@@ -649,7 +649,7 @@
               ${isSeller && order.status === ORDER_STATUS.DELIVERED && window.NonReceipt && NonReceipt.isPhysical(order) ? `
               <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
                 <h3 class="font-black text-gray-900 mb-2 flex items-center gap-2"><i class="fa-solid fa-hourglass-half text-amber-500"></i>${isAr ? 'في انتظار تأكيد العميل' : 'Waiting for buyer confirmation'}</h3>
-                <p class="text-gray-500 text-sm">${isAr ? `الفلوس في الضمان لحد ما العميل يأكد الاستلام. لو العميل مردش خلال ${AUTO_DISPUTE_DAYS} أيام هيتفتح نزاع تلقائي وتراجعه الإدارة. رقم التتبع المسجّل هو إثباتك الأساسي.` : `Funds stay in escrow until the buyer confirms. If the buyer is silent for ${AUTO_DISPUTE_DAYS} days a dispute opens automatically. Your tracking number is your main proof.`}</p>
+                <p class="text-gray-500 text-sm">${isAr ? `${order.paymentMode === 'direct' ? 'مستنيين العميل يأكد الاستلام.' : 'الفلوس في الضمان لحد ما العميل يأكد الاستلام.'} لو العميل مردش خلال ${AUTO_DISPUTE_DAYS} أيام هيتفتح نزاع تلقائي وتراجعه الإدارة. رقم التتبع المسجّل هو إثباتك الأساسي.` : `${order.paymentMode === 'direct' ? 'We are waiting for the buyer to confirm receipt.' : 'Funds stay in escrow until the buyer confirms.'} If the buyer is silent for ${AUTO_DISPUTE_DAYS} days a dispute opens automatically. Your tracking number is your main proof.`}</p>
               </div>
               ` : (isSeller && order.status === ORDER_STATUS.DELIVERED ? `
               <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">

@@ -415,7 +415,7 @@
             }
             // Tabs follow the store type: products → «المنتجات»; services → «الخدمات»; affiliate → its link products only; (older untyped stores keep all).
             const ty = typeOf(st);
-            const tabs = [['overview', 'fa-chart-pie', isAr() ? 'نظرة عامة' : 'Overview']];
+            const tabs = [['overview', 'fa-chart-pie', isAr() ? 'نظرة عامة' : 'Overview'], ['insights', 'fa-chart-line', isAr() ? 'لوحة البيانات' : 'Dashboard']];
             if (ty !== 'affiliate') tabs.push(['products', ty === 'services' ? 'fa-toolbox' : 'fa-box', ty === 'services' ? (isAr() ? 'الخدمات' : 'Services') : (isAr() ? 'المنتجات' : 'Products')]);
             if (ty === '' || ty === 'affiliate') tabs.push(['affiliate', 'fa-link', ty === 'affiliate' ? (isAr() ? 'المنتجات' : 'Products') : (isAr() ? 'منتجات التسويق' : 'Marketing products')]);
             tabs.push(['settings', 'fa-gear', isAr() ? 'الإعدادات' : 'Settings'], ['design', 'fa-palette', isAr() ? 'التصميم' : 'Design'], ['promo', 'fa-star', isAr() ? 'الظهور في الأول' : 'Promote']);
@@ -435,13 +435,91 @@
               <button data-on-click="StoresManager.setTab('${t[0]}')" class="whitespace-nowrap px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${D.tab === t[0] ? 'bg-navy-800 text-white' : 'bg-white border border-gray-100 text-gray-600 hover:bg-gray-50'}"><i class="fa-solid ${t[1]}"></i>${t[2]}</button>`).join('')}</div>
             <div id="storeTabBody"></div>`;
             const body = document.getElementById('storeTabBody');
-            ({ overview: this._tabOverview, products: this._tabProducts, settings: this._tabSettings, design: this._tabDesign, promo: this._tabPromo, affiliate: this._tabAffiliate }[D.tab] || this._tabOverview).call(this, body, st);
+            ({ overview: this._tabOverview, insights: this._tabInsights, products: this._tabProducts, settings: this._tabSettings, design: this._tabDesign, promo: this._tabPromo, affiliate: this._tabAffiliate }[D.tab] || this._tabOverview).call(this, body, st);
         },
 
         // «منتجات التسويق» — external-link products + tracked orders + dues/subscription (js/affiliate.js).
         async _tabAffiliate(body) {
             if (!window.AffiliateUI) { body.innerHTML = '<p class="text-red-500 text-center py-6">affiliate.js not loaded</p>'; return; }
             await window.AffiliateUI.renderMarketerTab(body, this._D.cur);
+        },
+
+        // «لوحة البيانات» — one place with everything about THIS store: listings, orders by status, sales, last-14-days chart,
+        // rating, top listings, marketing clicks and the commission balance. Only real data we already hold is used
+        // (listing/order/dues docs); there is no view counter on listings, so no "views" number is shown.
+        async _tabInsights(body, st) {
+            const D = this._D, ar = isAr(), list = this._storeListings(), ids = new Set(list.map(x => x.id));
+            const orders = D.orders.filter(o => ids.has(o.serviceId));
+            const affs = D.aff.filter(a => (a.storeId || AppState.currentUser.uid) === st.id);
+            const prods = list.filter(x => x.listingType === 'product'), svcs = list.length - prods.length;
+            const hidden = list.filter(x => x.active === false).length;
+            const n = (s) => orders.filter(o => o.status === s).length;
+            const OPEN = ['pending', 'accepted', 'payment_held', 'in_progress', 'revision', 'delivered', 'disputed'];
+            const open = orders.filter(o => OPEN.includes(o.status)).length, done = orders.filter(o => o.status === 'completed');
+            const lost = n('cancelled') + n('refunded'), direct = orders.filter(o => o.paymentMode === 'direct').length;
+            const sales = done.reduce((t, o) => t + (Number(o.price) || 0), 0), avgOrder = done.length ? sales / done.length : 0;
+            const rev = list.reduce((t, x) => t + (Number(x.reviewCount) || 0), 0);
+            const avg = rev ? list.reduce((t, x) => t + (Number(x.rating) || 0) * (Number(x.reviewCount) || 0), 0) / rev : 0;
+            const clicks = affs.reduce((t, a) => t + (Number(a.clicks) || 0), 0), aconf = affs.reduce((t, a) => t + (Number(a.confirmedCount) || 0), 0);
+            // last 14 days
+            const day = 864e5, t0 = new Date(); t0.setHours(0, 0, 0, 0); const start = t0.getTime() - 13 * day;
+            const cnt = Array(14).fill(0), amt = Array(14).fill(0), labels = [];
+            for (let i = 0; i < 14; i++) labels.push(new Date(start + i * day).toLocaleDateString(ar ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'numeric' }));
+            orders.forEach(o => { const k = Math.floor((toMs(o.createdAt) - start) / day); if (k >= 0 && k < 14) { cnt[k]++; if (o.status === 'completed') amt[k] += Number(o.price) || 0; } });
+            // top listings by orders
+            const per = {}; orders.forEach(o => { per[o.serviceId] = (per[o.serviceId] || 0) + 1; });
+            const top = list.map(x => ({ label: x.title || x.id, value: per[x.id] || 0 })).filter(x => x.value > 0).sort((a, b) => b.value - a.value).slice(0, 5);
+            const card = (ic, col, v, l, sub) => `<div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4"><div class="w-10 h-10 rounded-xl ${col} flex items-center justify-center mb-2"><i class="fa-solid ${ic}"></i></div><p class="text-2xl font-black text-gray-900">${v}</p><p class="text-xs text-gray-500">${l}</p>${sub ? `<p class="text-[11px] text-gray-400 mt-0.5">${sub}</p>` : ''}</div>`;
+            const box = (title, inner, extra) => `<div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 ${extra || ''}"><h3 class="font-black text-gray-900 mb-3">${title}</h3>${inner}</div>`;
+            const MC = window.MallCharts, ty = typeOf(st);
+            const palette = { teal: '#1B8A8A', gold: '#C9A24B', navy: '#1F3A6B', rose: '#C0504D' };
+            body.innerHTML = `
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+              ${card('fa-box', 'bg-blue-50 text-blue-600', list.length + affs.length, ar ? 'إجمالي المعروض' : 'Total listings', `${prods.length} ${ar ? 'منتج' : 'products'} · ${svcs} ${ar ? 'خدمة' : 'services'}${affs.length ? ` · ${affs.length} ${ar ? 'تسويق' : 'link'}` : ''}${hidden ? ` · ${hidden} ${ar ? 'مخفي' : 'hidden'}` : ''}`)}
+              ${card('fa-bag-shopping', 'bg-amber-50 text-amber-600', orders.length, ar ? 'إجمالي الطلبات' : 'Total orders', `${open} ${ar ? 'مفتوح' : 'open'} · ${done.length} ${ar ? 'مكتمل' : 'completed'}${lost ? ` · ${lost} ${ar ? 'ملغي/مرتجع' : 'cancelled'}` : ''}`)}
+              ${card('fa-sack-dollar', 'bg-green-50 text-green-600', formatCurrency(sales), ar ? 'مبيعات مكتملة' : 'Completed sales', done.length ? `${ar ? 'متوسط الطلب' : 'Avg order'} ${formatCurrency(avgOrder)}` : '')}
+              ${card('fa-star', 'bg-yellow-50 text-yellow-500', rev ? avg.toFixed(1) : '—', ar ? 'متوسط التقييم' : 'Average rating', rev ? `${rev} ${ar ? 'تقييم' : 'reviews'}` : (ar ? 'لسه مفيش تقييمات' : 'No reviews yet'))}
+            </div>
+            <div class="grid lg:grid-cols-3 gap-6 mb-6">
+              ${box(ar ? 'آخر 14 يوم' : 'Last 14 days', '<div id="stInsLine"></div>', 'lg:col-span-2')}
+              ${box(ar ? 'الطلبات حسب الحالة' : 'Orders by status', '<div id="stInsDonut"></div>')}
+            </div>
+            <div class="grid lg:grid-cols-2 gap-6 mb-6">
+              ${box(ar ? 'أكتر المعروضات طلباً' : 'Top listings by orders', top.length ? '<div id="stInsTop"></div>' : `<p class="text-sm text-gray-400">${ar ? 'لسه مفيش طلبات تتحسب' : 'No orders yet'}</p>`)}
+              ${box(ar ? 'عمولة المنصة والتسويق' : 'Platform commission & marketing', `
+                <div id="stInsDues" class="text-sm text-gray-400">${ar ? 'بنحمّل رصيد المستحقات…' : 'Loading balance…'}</div>
+                ${(ty === 'affiliate' || ty === '' || affs.length) ? `<div class="mt-4 pt-4 border-t border-gray-100 grid grid-cols-2 gap-3 text-center"><div><p class="text-xl font-black text-gray-900">${clicks}</p><p class="text-xs text-gray-500">${ar ? 'ضغطات «اشتري»' : 'Buy clicks'}</p></div><div><p class="text-xl font-black text-gray-900">${aconf}</p><p class="text-xs text-gray-500">${ar ? 'طلبات مؤكدة' : 'Confirmed'}</p></div></div><div id="stInsClicks" class="text-xs text-gray-500 mt-3 text-center"></div>` : ''}`)}
+            </div>
+            ${box(ar ? 'الزوار والعملاء العائدون (كل متاجرك)' : 'Visitors & repeat customers (all your stores)', `<div id="stInsVis" class="text-sm text-gray-400">${ar ? 'بنحمّل بيانات الزوار…' : 'Loading visitors…'}</div>`, 'mb-6')}
+            ${direct ? `<p class="text-xs text-gray-400">${ar ? 'من الطلبات دي ' + direct + ' بيع مباشر (العميل دفع لك مباشرة).' : direct + ' of these orders are direct sales.'}</p>` : ''}`;
+            if (MC) {
+                const lc = MC.line(labels, [{ name: ar ? 'المبيعات' : 'Sales', color: palette.teal, vals: amt, unit: ar ? 'ج.م' : 'EGP' }, { name: ar ? 'الطلبات' : 'Orders', color: palette.gold, vals: cnt }], ar);
+                const lh = body.querySelector('#stInsLine'); lh.innerHTML = lc.html; lc.bind(lh);
+                const cWait = n('pending') + n('accepted'), cProg = orders.length - done.length - lost - cWait;
+                body.querySelector('#stInsDonut').innerHTML = MC.donut([
+                    { label: ar ? 'مكتملة' : 'Completed', value: done.length, color: palette.teal }, { label: ar ? 'جارية' : 'In progress', value: Math.max(0, cProg), color: palette.gold },
+                    { label: ar ? 'بانتظار' : 'Waiting', value: cWait, color: palette.navy }, { label: ar ? 'ملغاة/مرتجعة' : 'Cancelled/refunded', value: lost, color: palette.rose }], ar ? 'طلب' : 'orders', ar);
+                const th = body.querySelector('#stInsTop'); if (th) th.innerHTML = MC.bars(top.map(x => ({ label: x.label, value: x.value, color: palette.teal })));
+            }
+            // commission balance (only when the dues system answers) + remaining marketing clicks
+            const dh = body.querySelector('#stInsDues');
+            try {
+                const d = await window.secureApiCall('/api/dues', 'myDues', {});
+                if (!body.contains(dh)) return;
+                dh.className = '';
+                dh.innerHTML = `<div class="grid grid-cols-3 gap-3 text-center"><div><p class="text-xl font-black ${d.blocked ? 'text-red-600' : 'text-gray-900'}">${formatCurrency(d.owed || 0)}</p><p class="text-xs text-gray-500">${ar ? 'مستحق للمنصة' : 'Owed'}</p></div><div><p class="text-xl font-black text-gray-900">${formatCurrency(d.limit || 0)}</p><p class="text-xs text-gray-500">${ar ? 'حد الإيقاف' : 'Limit'}</p></div><div><p class="text-xl font-black text-gray-900">${formatCurrency(d.totalPaid || 0)}</p><p class="text-xs text-gray-500">${ar ? 'اتسدّد' : 'Paid'}</p></div></div>${d.heldCount ? `<p class="text-xs text-red-600 font-bold mt-3">${ar ? d.heldCount + ' طلب محجوب لحد سداد المستحقات' : d.heldCount + ' held orders'}</p>` : ''}<a href="#dues" class="inline-block mt-3 text-xs font-bold text-navy-700 underline">${ar ? 'صفحة المستحقات' : 'Dues page'}</a>`;
+            } catch (e) { if (dh && body.contains(dh)) dh.textContent = ar ? 'رصيد العمولة غير متاح حالياً.' : 'Commission balance unavailable.'; }
+            const vh = body.querySelector('#stInsVis');
+            try {
+                const r = await window.secureApiCall('/api/analytics', 'sellerReport', {});
+                if (vh && body.contains(vh)) {
+                    const v = r.visitors.split, c = r.customers, k = (val, lab, sub) => `<div class="text-center"><p class="text-xl font-black text-gray-900">${val}</p><p class="text-xs text-gray-500">${lab}</p>${sub ? `<p class="text-[11px] text-gray-400">${sub}</p>` : ''}</div>`;
+                    vh.className = '';
+                    vh.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-4">${k(v.total, ar ? 'زوار آخر 30 يوم' : 'Visitors, 30 days', `${v.new} ${ar ? 'جديد' : 'new'} · ${v.returning} ${ar ? 'عائد' : 'returning'}`)}${k(c.buyers, ar ? 'عملاء اشتروا' : 'Buyers')}${k((c.repeatRate || 0) + '%', ar ? 'نسبة العملاء العائدين' : 'Repeat rate', `${c.repeatBuyers || 0} ${ar ? 'اشتروا مرتين+' : 'bought 2+ times'}`)}${k(c.avgGapDays == null ? '—' : c.avgGapDays, ar ? 'يوم بين الطلبات' : 'Days between orders')}</div>`;
+                }
+            } catch (e) { if (vh && body.contains(vh)) vh.textContent = ar ? 'بيانات الزوار غير متاحة حالياً.' : 'Visitor data unavailable.'; }
+            const ch = body.querySelector('#stInsClicks');
+            if (ch) { try { const a = await window.db.collection('marketer_accounts').doc(AppState.currentUser.uid).get(); const x = a.exists ? a.data() : null; if (x && x.clicksLimited && body.contains(ch)) ch.textContent = (ar ? 'نقرات متبقية في الباقة: ' : 'Clicks left in plan: ') + (Number(x.clicksLeft) || 0); } catch (e) { /* not readable → just skip */ } }
         },
 
         _tabOverview(body, st) {

@@ -95,7 +95,7 @@
   function seller(container, orders, isAr) {
     if (!container) return;
     var S = ST(), done = function (o) { return o.status === S.COMPLETED; };
-    var revOf = function (o) { return o.sellerEarning || (o.price || 0) * 0.9; };
+    var revOf = function (o) { return o.sellerEarning || (o.paymentMode === 'direct' ? Math.max(0, (o.price || 0) - (o.commission || 0)) : (o.price || 0) * 0.9); };
     var old = document.getElementById('mallSellerCharts'); if (old) old.remove();
     var lost = [S.REFUNDED, S.CANCELLED], wait = [S.ACCEPTED, S.PENDING];
     var cDone = orders.filter(done).length, cLost = orders.filter(function (o) { return lost.indexOf(o.status) > -1; }).length,

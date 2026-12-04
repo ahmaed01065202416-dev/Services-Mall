@@ -121,7 +121,7 @@
                 const inProgressCount = orders.filter(o => [ORDER_STATUS.IN_PROGRESS, ORDER_STATUS.PAYMENT_HELD, ORDER_STATUS.DELIVERED, ORDER_STATUS.REVISION].includes(o.status)).length;
                 const awaitingPaymentCount = orders.filter(o => o.status === ORDER_STATUS.ACCEPTED).length;
 
-                const totalEarnings   = completedOrders.reduce((s, o) => s + (o.sellerEarning || o.price * 0.9 || 0), 0);
+                const totalEarnings   = completedOrders.reduce((s, o) => s + ((o) => o.sellerEarning || (o.paymentMode === 'direct' ? Math.max(0, (Number(o.price) || 0) - (Number(o.commission) || 0)) : (o.price || 0) * 0.9) || 0)(o), 0);
                 const inEscrowTotal   = inEscrowOrders.reduce((s, o) => s + (o.price || 0), 0);
                 const availableBalance = wallet.balance || 0;
                 const totalViews      = services.reduce((s, sv) => s + (sv.views || 0), 0);
@@ -133,8 +133,10 @@
 
                 const recentOrders = [...orders].sort((a,b) => (b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)).slice(0,4);
 
+                // the escrow banner / balance only when escrow is shown by the admin or this seller really has funds held
+                const showEsc = !!((window.DuesClient && window.DuesClient.escrow()) || inEscrowTotal > 0);
                 container.innerHTML = `
-                <!-- Escrow Protection Banner -->
+                ${showEsc ? `<!-- Escrow Protection Banner -->
                 <div class="bg-gradient-to-r from-turquoise-50 via-white to-navy-50 border border-turquoise-200 rounded-2xl p-4 mb-6 flex flex-col md:flex-row items-center justify-between gap-4">
                   <div class="flex items-center gap-4">
                     <div class="w-12 h-12 rounded-xl bg-turquoise-500 text-white flex items-center justify-center text-xl shadow-md shrink-0">
@@ -155,12 +157,12 @@
                   <button data-on-click="SellerDash.tab('escrow')" class="px-3.5 py-1.5 bg-white border border-turquoise-300 text-turquoise-700 hover:bg-turquoise-50 rounded-xl text-xs font-bold transition shrink-0">
                     ${isAr?'سجل الضمان بالتفصيل':'View escrow log'}
                   </button>
-                </div>
+                </div>` : ''}
 
                 <!-- 6 Key Metrics -->
                 <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
                   ${this._metricCard('fa-coins','amber', isAr?'إجمالي الأرباح':'Total Earnings', formatCurrency(totalEarnings))}
-                  ${this._metricCard('fa-lock','turquoise', isAr?'أموال في الضمان':'In Escrow', formatCurrency(inEscrowTotal))}
+                  ${showEsc ? this._metricCard('fa-lock','turquoise', isAr?'أموال في الضمان':'In Escrow', formatCurrency(inEscrowTotal)) : ''}
                   ${this._metricCard('fa-wallet','blue', isAr?'رصيد متاح للسحب':'Available Balance', formatCurrency(availableBalance))}
                   ${this._metricCard('fa-bag-shopping','slate', isAr?'إجمالي الطلبات':'Total Orders', orders.length)}
                   ${this._metricCard('fa-boxes-stacked','teal', isAr?'خدماتي والمنتجات':'Listings', services.length)}
@@ -355,7 +357,7 @@
                 if (!o.createdAt) return;
                 const d = o.createdAt.toDate ? o.createdAt.toDate() : new Date((o.createdAt.seconds||0) * 1000);
                 const day = days.find(dd => dd.date.toDateString() === d.toDateString());
-                if (day) day.total += (o.sellerEarning || o.price * 0.9 || 0);
+                if (day) day.total += ((o) => o.sellerEarning || (o.paymentMode === 'direct' ? Math.max(0, (Number(o.price) || 0) - (Number(o.commission) || 0)) : (o.price || 0) * 0.9) || 0)(o);
             });
             const max = Math.max(...days.map(d => d.total), 1);
             const weekTotal = days.reduce((s,d)=>s+d.total,0);
@@ -936,7 +938,7 @@
                 const reviews  = reviewsSnap.docs.map(d => d.data());
 
                 const completed = orders.filter(o => o.status === 'completed');
-                const totalEarnings = completed.reduce((s,o) => s + (o.sellerEarning || o.price * 0.9 || 0), 0);
+                const totalEarnings = completed.reduce((s,o) => s + ((o) => o.sellerEarning || (o.paymentMode === 'direct' ? Math.max(0, (Number(o.price) || 0) - (Number(o.commission) || 0)) : (o.price || 0) * 0.9) || 0)(o), 0);
                 const avgRating = reviews.length ? (reviews.reduce((s,r) => s+(r.rating||0),0)/reviews.length) : 0;
 
                 const monthlyData = this._buildMonthlyData(completed);
@@ -1010,7 +1012,7 @@
                 if (!o.createdAt) return;
                 const d = o.createdAt.toDate ? o.createdAt.toDate() : new Date(o.createdAt.seconds * 1000);
                 const m = months.find(mo => mo.year === d.getFullYear() && mo.month === d.getMonth());
-                if (m) m.total += (o.sellerEarning || o.price * 0.9 || 0);
+                if (m) m.total += ((o) => o.sellerEarning || (o.paymentMode === 'direct' ? Math.max(0, (Number(o.price) || 0) - (Number(o.commission) || 0)) : (o.price || 0) * 0.9) || 0)(o);
             });
             return months;
         },

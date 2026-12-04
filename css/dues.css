@@ -112,3 +112,16 @@ html.dark .ws-sum{background:#131B2E;border-color:#243049}html.dark .ws-sum-prod
 .sd-ord-details i{color:#0F766E;width:14px}
 .sd-ord-details .chip{background:#fff;border-radius:99px;padding:2px 8px}
 html.dark .sd-ord-details{background:#0B1F1E;border-color:#115E59;color:#99F6E4}html.dark .sd-ord-details .chip{background:#0B1220}
+
+/* ── services page search row ────────────────────────────────────────────────
+   On phones the sort <select> (also .form-input → width:100%) squeezed the search box to ~62px: with the icon
+   padding there was 0px left for the typed text. Phones: search on its own full-width row, sort below it. */
+.svc-searchbar{flex-wrap:wrap}
+.svc-searchbar .svc-searchbox{flex:1 1 100%;min-width:0}
+.svc-searchbar #servicesSort{flex:1 1 100%;width:100%}
+@media (min-width:640px){
+  .svc-searchbar{flex-wrap:nowrap}
+  .svc-searchbar .svc-searchbox{flex:1 1 0%;min-width:12rem}
+  .svc-searchbar #servicesSort{flex:0 0 auto;width:auto}
+}
+

@@ -144,8 +144,8 @@
             const ov = modal(`
               <h3 class="text-xl font-black text-gray-900 mb-1 flex items-center gap-2"><i class="fa-solid fa-box-circle-xmark text-red-500"></i>${isAr() ? 'عدم استلام المنتج' : 'Report: product not accepted'}</h3>
               <p class="text-xs text-gray-500 mb-4 leading-relaxed">${isAr()
-                ? `هيتفتح نزاع وفلوسك هتفضل متجمّدة في الضمان. البائع عنده ${hours} ساعة يرد ويثبت الشحن، وبعدها الإدارة تحكم بينكم.`
-                : `A dispute opens and your money stays frozen. The seller has ${hours}h to reply and prove shipping, then the admin rules.`}</p>
+                ? `${order.paymentMode === 'direct' ? 'هيتفتح نزاع.' : 'هيتفتح نزاع وفلوسك هتفضل متجمّدة في الضمان.'} البائع عنده ${hours} ساعة يرد ويثبت الشحن، وبعدها الإدارة تحكم بينكم.`
+                : `${order.paymentMode === 'direct' ? 'A dispute opens.' : 'A dispute opens and your money stays frozen.'} The seller has ${hours}h to reply and prove shipping, then the admin rules.`}</p>
               ${mindOk ? '' : `<p class="text-xs bg-gray-50 border border-gray-200 rounded-xl p-3 mb-3 text-gray-700 leading-relaxed">${isAr() ? 'البائع ده مش بيقبل مرتجع «غيّرت رأيي» (أو المدة انتهت). تقدر تبلّغ لو المنتج لم يصل أو وصل تالف أو غير مطابق للوصف.' : 'This seller does not accept change-of-mind returns (or the window ended). You can still report: not arrived, damaged, or not as described.'}</p>`}
               <p class="text-sm font-bold text-gray-700 mb-2">${isAr() ? 'ليه مش مستلم؟' : 'Why?'}</p>
               <div class="space-y-2 mb-4" id="nrReasons">${list.map((r, i) => `

@@ -89,6 +89,50 @@
     draw2();
   }
 
+  // ── Site-wide reveal animation (settings/siteAnim, applied by js/site-anim.js) ───────────────────
+  function MallDesign_anim(box, isAr) {
+    var SA = window.SiteAnim;
+    if (!SA) { box.innerHTML = ''; return; }
+    var c = SA.get();
+    var ANIMS = (window.StoreExtras && window.StoreExtras.ANIMS) || SA.IDS.map(function (i) { return [i, i, i]; });
+    var SC = { products: [isAr ? 'المنتجات والخدمات' : 'Products & services'], stores: [isAr ? 'المتاجر' : 'Stores'], sections: [isAr ? 'الأقسام (المقالات، الطلبات، خدماتي)' : 'Sections (blog, orders, my listings)'], admin: [isAr ? 'لوحة الأدمن ولوحة التاجر' : 'Admin & seller panels'] };
+    function draw() {
+      box.innerHTML =
+        '<div class="mb-4"><h3 class="font-black text-gray-900 flex items-center gap-2"><i class="fa-solid fa-wand-magic-sparkles text-amber-500"></i>' + (isAr ? 'حركة ظهور المحتوى (الموقع كله)' : 'Content reveal animation (site-wide)') + '</h3>' +
+        '<p class="text-sm text-gray-500 mt-1">' + (isAr ? 'حركة ظهور المنتجات والمتاجر والأقسام ولوحات التحكم. المتجر اللي اختار حركة خاصة بيه حركته ليها الأولوية في صفحته.' : 'Reveal animation for listings, stores, sections and dashboards. A store with its own animation keeps it.') + '</p></div>' +
+        '<label class="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 cursor-pointer mb-4"><span class="font-bold text-sm text-gray-800">' + (isAr ? 'تشغيل الحركة' : 'Enable animation') + '</span><input type="checkbox" id="saOn" class="w-5 h-5 accent-amber-500"' + (c.enabled ? ' checked' : '') + '></label>' +
+        '<div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="saPick">' + ANIMS.map(function (a) { return '<button type="button" data-a="' + a[0] + '" class="sx-pick ' + (c.anim === a[0] ? 'on' : '') + '">' + (isAr ? a[1] : a[2]) + '</button>'; }).join('') + '</div>' +
+        '<div id="saDemo" class="grid grid-cols-4 gap-2 mt-3" data-sx="' + c.anim + '">' + [1, 2, 3, 4].map(function () { return '<div class="sx-demo-card"></div>'; }).join('') + '</div>' +
+        '<p class="text-xs font-bold text-gray-600 mt-5 mb-2">' + (isAr ? 'تتطبق على:' : 'Applies to:') + '</p>' +
+        '<div class="grid sm:grid-cols-2 gap-3">' + SA.SCOPES.map(function (k) {
+          return '<label class="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 cursor-pointer hover:border-gray-300"><span class="font-bold text-sm text-gray-800">' + SC[k][0] + '</span><input type="checkbox" data-sc="' + k + '"' + (c.scopes[k] ? ' checked' : '') + ' class="w-5 h-5 accent-amber-500"></label>';
+        }).join('') + '</div>' +
+        '<div class="flex flex-wrap items-center gap-3 mt-5"><button type="button" id="saSave" class="bg-navy-900 text-white font-bold px-6 py-2.5 rounded-xl hover:opacity-90 transition"><i class="fa-solid fa-check"></i> ' + (isAr ? 'حفظ الحركة' : 'Save animation') + '</button>' +
+        '<span class="text-xs text-gray-400">' + (isAr ? 'للزوّار في زيارتهم التالية. تُحترم إعدادات «تقليل الحركة» في الجهاز.' : 'Visitors get it on their next load. "Reduce motion" is respected.') + '</span></div>';
+      function play() { var g = box.querySelector('#saDemo'); g.setAttribute('data-sx', c.anim); Array.prototype.forEach.call(g.children, function (k, i) { k.classList.remove('sx-in'); k.style.setProperty('--i', i); void k.offsetWidth; setTimeout(function () { k.classList.add('sx-in'); }, 30); }); }
+      box.querySelector('#saOn').onchange = function () { c.enabled = this.checked; };
+      box.querySelector('#saPick').onclick = function (e) {
+        var b = e.target.closest('[data-a]'); if (!b) return; c.anim = b.getAttribute('data-a');
+        box.querySelectorAll('#saPick .sx-pick').forEach(function (x) { x.classList.toggle('on', x === b); }); play();
+      };
+      box.querySelectorAll('input[data-sc]').forEach(function (i) { i.onchange = function () { c.scopes[i.getAttribute('data-sc')] = i.checked; }; });
+      box.querySelector('#saSave').onclick = async function () {
+        var btn = this; btn.disabled = true;
+        try {
+          await window.db.collection('settings').doc('siteAnim').set({ enabled: !!c.enabled, anim: c.anim, scopes: c.scopes, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+          SA.set(c, true);
+          if (window.showToast) showToast(isAr ? '✅ تم حفظ حركة الموقع' : '✅ Animation saved', 'success');
+        } catch (err) {
+          console.error('[MallDesign]', err);
+          if (window.showToast) showToast(isAr ? 'تعذّر الحفظ: ' + (err && err.message || '') : 'Save failed', 'error');
+        }
+        btn.disabled = false;
+      };
+      play();
+    }
+    draw();
+  }
+
   // gentle reveal for the shared home sections
   function reveal() {
     if (!('IntersectionObserver' in window)) return;
@@ -111,7 +155,7 @@
     },
     preview: function (v) { apply(v); },
     renderAdminTab: function (box, isAr) {
-      box.innerHTML = '<div id="dsgDesign"></div><div id="dsgSections" class="mt-10 pt-8 border-t border-gray-200"></div>';
+      box.innerHTML = '<div id="dsgDesign"></div><div id="dsgSections" class="mt-10 pt-8 border-t border-gray-200"></div><div id="dsgAnim" class="mt-10 pt-8 border-t border-gray-200"></div>';
       var pbox = box; box = box.querySelector('#dsgDesign');
       var active = cur();
       var defs = [
@@ -154,6 +198,7 @@
       }
       draw();
       MallDesign_sections(pbox.querySelector('#dsgSections'), isAr);
+      MallDesign_anim(pbox.querySelector('#dsgAnim'), isAr);
     }
   };
 })();
