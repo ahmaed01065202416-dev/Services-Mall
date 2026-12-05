@@ -6,15 +6,59 @@
     'use strict';
     var API = '/api/dues';
     var esc = function (v) { return window.escapeHtml ? window.escapeHtml(v) : String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-    var money = function (n) { return (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' جنيه'; };
-    var dateAr = function (ms) { return ms ? new Date(ms).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; };
+    // ── language: the seller / buyer pages follow AppState.language ('en' → English). The admin console stays Arabic. ──
+    function isEn() { return !!(window.AppState && window.AppState.language === 'en'); }
+    function T(ar, en) { return isEn() ? en : ar; }
+    var money = function (n) { return isEn() ? (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' EGP' : (Number(n) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' جنيه'; };
+    var dateAr = function (ms) { return ms ? new Date(ms).toLocaleString(isEn() ? 'en-GB' : 'ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; };
+    // exact text (trimmed) → English. Used by localize() on the rendered DOM and by toast(); only the seller / buyer side is listed.
+    var EN = {
+        'فوري': 'Fawry', 'فودافون كاش': 'Vodafone Cash', 'إنستا باي': 'InstaPay', 'تحويل بنكي': 'Bank transfer', 'حساب بنكي': 'Bank account',
+        '12 إلى 24 ساعة أو أقل': '12 to 24 hours or less',
+        '✅ تم تسجيل طلبك': '✅ Your order is placed', 'مشترياتي': 'My purchases', 'إغلاق': 'Close',
+        'تعذّر عرض بيانات الدفع': 'Could not load the payment details', 'ارفع صورة': 'Please upload an image', 'تعذّر قراءة الصورة': 'Could not read the image',
+        'الصورة غير صالحة': 'The image is not valid', 'الصورة كبيرة — صوّرها بجودة أقل': 'The image is too large — retake it at a lower quality',
+        '✅ مفيش مستحقات عليك دلوقتي.': '✅ You have no outstanding dues right now.',
+        'المستحق للمنصة الآن': 'Currently owed to the platform', 'حد الإيقاف': 'Hold limit', 'إجمالي مبيعاتك المسجلة': 'Your total recorded sales',
+        'إجمالي ما دفعته للمنصة': 'Total you paid the platform', 'عدد الطلبات': 'Number of orders', 'نسبة عمولة المنصة': 'Platform commission rate',
+        '💳 سداد المستحقات': '💳 Pay your dues', 'طرق السداد لسه ماتفعلتش من الإدارة — جرّب بعد شوية.': 'Payment methods have not been enabled by the admin yet — try again shortly.',
+        'المبلغ اللي حوّلته': 'Amount you transferred', 'طريقة الدفع': 'Payment method', 'رقم العملية / ملاحظة (اختياري)': 'Transaction no. / note (optional)',
+        'رقم العملية (اختياري)': 'Transaction no. (optional)', 'صورة إثبات الدفع': 'Proof of payment (image)', 'إرسال الإثبات': 'Submit proof',
+        '📲 طريقة استلام الدفع من عملائك': '📲 How you receive payment from customers',
+        'بتظهر للمشتري بعد ما يطلب منك. الدفع بيتم مباشرة بينكم، وانت اللي بتحدد الطريقة.': 'Shown to the buyer after they order from you. Payment happens directly between you and the buyer — you choose the method.',
+        'نقدي للمندوب / شركة الشحن عند الاستلام (للمنتجات)': 'Cash to the courier / shipping company on delivery (products)',
+        'نقدي لي مباشرة عند التنفيذ أو التسليم (للخدمات)': 'Cash to me directly at execution or hand-over (services)',
+        'طريقة دفع تانية بصياغتك (اختياري) — مثال: «العربون 50٪ وباقي المبلغ عند التسليم»': 'Another payment method in your own words (optional) — e.g. “50% deposit, the rest on delivery”',
+        'أرقام الدفع الإلكتروني (اختيارية — سيبها فاضية لو بتستلم كاش بس):': 'Electronic payment numbers (optional — leave empty if you only accept cash):',
+        'ملاحظة للمشتري': 'Note for the buyer',
+        'أوافق على نظام الضامن (بيظهر بس لو المنصة مفعّلاه، ومش بيظهر لو بتستلم كاش)': 'I agree to the escrow system (shown only when the platform enables it, and not shown if you take cash only)',
+        'حفظ': 'Save', 'آخر الطلبات والعمولة': 'Latest orders & commission', 'الطلب': 'Order', 'القيمة': 'Value', 'العمولة': 'Commission', 'التاريخ': 'Date',
+        'محجوب': 'Held', 'لسه مفيش طلبات.': 'No orders yet.', 'إثباتات الدفع السابقة': 'Previous payment proofs', 'المبلغ': 'Amount', 'الطريقة': 'Method', 'الحالة': 'Status',
+        'قيد المراجعة': 'Under review', 'تمت الموافقة': 'Approved', 'مرفوض': 'Rejected', 'لسه ماحصلش.': 'None yet.',
+        'تعذّر الإرسال': 'Could not submit', 'تم الحفظ': 'Saved', 'طرق الدفع لسه ماتفعلتش من الإدارة': 'Payment methods have not been enabled by the admin yet',
+        'تعذّر تحميل الباقة': 'Could not load the plan', 'سجّل دخولك الأول.': 'Please sign in first.', 'جاري التحميل…': 'Loading…',
+        '💰 المستحقات والعمولة': '💰 Dues & commission', 'عمولة المنصة على طلباتك وسداد المستحقات.': 'Platform commission on your orders and paying your dues.',
+        'لوحة الإدارة: المستحقات، إثباتات الدفع، والإعدادات.': 'Admin console: dues, payment proofs and settings.'
+    };
+    function trEn(t) { var k = String(t == null ? '' : t).trim(); return EN[k] || null; }
+    // translate the rendered DOM (text nodes + placeholder/title/aria-label/alt) — only exact dictionary matches change
+    function localize(root) {
+        if (!isEn() || !root) return root;
+        var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, nodes = [];
+        while ((n = w.nextNode())) nodes.push(n);
+        nodes.forEach(function (x) { var t = x.nodeValue, k = t.trim(), r = k && EN[k]; if (r) x.nodeValue = t.replace(k, r); });
+        var els = root.querySelectorAll ? root.querySelectorAll('[placeholder],[title],[aria-label],[alt]') : [];
+        Array.prototype.forEach.call(els, function (e) { ['placeholder', 'title', 'aria-label', 'alt'].forEach(function (a) { var v = e.getAttribute(a), r = v && EN[v.trim()]; if (r) e.setAttribute(a, r); }); });
+        return root;
+    }
+    function rv(t) { return isEn() ? (EN[String(t || '').trim()] || t) : t; }   // «review time» text written by the admin
     var METHOD_KEYS = ['fawry', 'vodafone', 'instapay', 'bank'];
     var METHOD_LABELS = { fawry: 'فوري', vodafone: 'فودافون كاش', instapay: 'إنستا باي', bank: 'تحويل بنكي' };
     var DEFAULT_CFG = { DUES_ENABLED: true, ONLINE_PAYMENT_VISIBLE: false, ESCROW_BADGE_VISIBLE: false, LIMIT: 100,
         COMMISSION: { products: { mode: 'percent', value: 5 }, services: { mode: 'percent', value: 5 } }, REVIEW_HOURS_TEXT: '12 إلى 24 ساعة أو أقل' };
 
     function call(action, data) { return window.secureApiCall(API, action, data || {}); }
-    function toast(msg, type) { if (window.showToast) window.showToast(msg, type || 'info'); }
+    function toast(msg, type) { if (isEn()) msg = trEn(msg) || msg; if (window.showToast) window.showToast(msg, type || 'info'); }
     function isAdmin() { var u = window.AppState && window.AppState.currentUser; return !!(u && u.role === 'admin'); }
     function el(html) { var d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
 
@@ -52,6 +96,7 @@
     function overlay(inner) {
         var m = el('<div class="dues-modal"><div>' + inner + '</div></div>');
         m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });
+        localize(m);
         document.body.appendChild(m);
         return m;
     }
@@ -63,31 +108,31 @@
         var info0 = knownInfo && knownInfo.kind ? knownInfo : null;
         return (info0 ? Promise.resolve({ info: info0 }) : (payCache[orderId] && payCache[orderId].kind ? Promise.resolve({ info: payCache[orderId] }) : call('orderPayInfo', { orderId: orderId }))).then(function (r) {
             var info = r.info || {}, isProd = info.kind === 'product';
-            var who = isProd ? 'التاجر' : 'مقدم الخدمة';
+            var who = isProd ? 'التاجر' : 'مقدم الخدمة', whoEn = isProd ? 'the merchant' : 'the service provider';
             var lines = '';
-            [['vodafone', 'فودافون كاش'], ['instapay', 'إنستا باي'], ['fawry', 'فوري'], ['bank', 'حساب بنكي']].forEach(function (p) {
+            [['vodafone', T('فودافون كاش', 'Vodafone Cash')], ['instapay', T('إنستا باي', 'InstaPay')], ['fawry', T('فوري', 'Fawry')], ['bank', T('حساب بنكي', 'Bank account')]].forEach(function (p) {
                 if (info[p[0]]) lines += '<div class="dues-pay-line"><span>' + p[1] + '</span><b>' + esc(info[p[0]]) + '</b></div>';
             });
             var cash = !!(info.cashDelivery || info.cashInPerson);
             var intro, body = '';
             if (cash) {
                 intro = info.cashDelivery
-                    ? 'الدفع <b>نقدي للمندوب أو شركة الشحن</b> عند استلام طلبك — مش مطلوب منك تدفع أي حاجة دلوقتي.'
-                    : 'الدفع <b>نقدي ل' + who + ' مباشرة</b> عند التنفيذ أو الاستلام — مش مطلوب منك تدفع أي حاجة دلوقتي.';
-                if (info.cashDelivery && info.cashInPerson) intro = 'الدفع <b>نقدي</b> للمندوب أو شركة الشحن عند الاستلام، أو ل' + who + ' مباشرة حسب طريقة التسليم.';
-                if (lines) body = '<p class="d-text d-gap">ولو حابب تدفع مقدماً، تقدر تحوّل على:</p>' + lines;
+                    ? T('الدفع <b>نقدي للمندوب أو شركة الشحن</b> عند استلام طلبك — مش مطلوب منك تدفع أي حاجة دلوقتي.', 'Payment is <b>cash to the courier or shipping company</b> when your order arrives — you don\'t need to pay anything now.')
+                    : T('الدفع <b>نقدي ل' + who + ' مباشرة</b> عند التنفيذ أو الاستلام — مش مطلوب منك تدفع أي حاجة دلوقتي.', 'Payment is <b>cash to ' + whoEn + ' directly</b> at delivery or hand-over — you don\'t need to pay anything now.');
+                if (info.cashDelivery && info.cashInPerson) intro = T('الدفع <b>نقدي</b> للمندوب أو شركة الشحن عند الاستلام، أو ل' + who + ' مباشرة حسب طريقة التسليم.', 'Payment is <b>cash</b> to the courier or shipping company on delivery, or to ' + whoEn + ' directly, depending on how it is delivered.');
+                if (lines) body = '<p class="d-text d-gap">' + T('ولو حابب تدفع مقدماً، تقدر تحوّل على:', 'Or, if you prefer to pay in advance, you can transfer to:') + '</p>' + lines;
             } else if (lines) {
-                intro = 'الدفع بيتم مباشرة مع ' + who + ' (مش من خلال الموقع). حوّل على أي رقم من دول وبعدين تابع الطلب من المحادثة:';
+                intro = T('الدفع بيتم مباشرة مع ' + who + ' (مش من خلال الموقع). حوّل على أي رقم من دول وبعدين تابع الطلب من المحادثة:', 'Payment is made directly with ' + whoEn + ' (not through the site). Transfer to any of these numbers, then follow your order from the chat:');
                 body = lines;
             } else {
-                intro = 'طلبك وصل ل' + who + '. هو اللي هيحدد معاك طريقة الدفع — تابعه من المحادثة.';
+                intro = T('طلبك وصل ل' + who + '. هو اللي هيحدد معاك طريقة الدفع — تابعه من المحادثة.', 'Your order has reached ' + whoEn + '. They will tell you how to pay — follow up in the chat.');
             }
-            if (info.cashText) body += '<p class="d-text d-gap"><b>طريقة الدفع عند ' + who + ':</b> ' + esc(info.cashText) + '</p>';
+            if (info.cashText) body += '<p class="d-text d-gap"><b>' + T('طريقة الدفع عند ' + who + ':', 'How to pay ' + whoEn + ':') + '</b> ' + esc(info.cashText) + '</p>';
             if (info.note) body += '<p class="d-text d-gap">' + esc(info.note) + '</p>';
             var trust;
-            if (cash) trust = '<span>💵</span><span>ماتدفعش أي مبلغ مقدماً قبل ما تستلم وتتأكد من الطلب. وادفع فقط للمندوب أو لـ' + who + ' اللي اتعرّفت عليه من الطلب.</span>';
-            else if (info.escrowActive) trust = '<span>🛡️</span><span>الدفع الآمن (الضامن) مفعّل لـ' + who + ' ده. اتأكد من الاسم قبل أي تحويل.</span>';
-            else trust = '<span>🛡️</span><span>المنصة تحققت من هوية ' + who + ' وبياناته. ومع ذلك اتأكد من الاسم قبل أي تحويل' + (lines ? '، وماتدفعش خارج الأرقام المعروضة هنا' : '') + '.</span>';
+            if (cash) trust = '<span>💵</span><span>' + T('ماتدفعش أي مبلغ مقدماً قبل ما تستلم وتتأكد من الطلب. وادفع فقط للمندوب أو لـ' + who + ' اللي اتعرّفت عليه من الطلب.', 'Do not pay anything in advance before you receive and check your order. Pay only the courier or ' + whoEn + ' you met through the order.') + '</span>';
+            else if (info.escrowActive) trust = '<span>🛡️</span><span>' + T('الدفع الآمن (الضامن) مفعّل لـ' + who + ' ده. اتأكد من الاسم قبل أي تحويل.', 'Safe payment (escrow) is enabled for ' + whoEn + '. Check the name before any transfer.') + '</span>';
+            else trust = '<span>🛡️</span><span>' + T('المنصة تحققت من هوية ' + who + ' وبياناته. ومع ذلك اتأكد من الاسم قبل أي تحويل' + (lines ? '، وماتدفعش خارج الأرقام المعروضة هنا' : '') + '.', 'The platform has verified the identity and details of ' + whoEn + '. Still, check the name before any transfer' + (lines ? ', and do not pay outside the numbers shown here' : '') + '.') + '</span>';
             var m = overlay('<h3>✅ تم تسجيل طلبك</h3><p class="d-text">' + intro + '</p>' + body +
                 '<div class="dues-trust">' + trust + '</div>' +
                 '<div class="dues-actions"><button class="dues-btn" data-go="orders">مشترياتي</button><button class="dues-btn gray" data-close="1">إغلاق</button></div>');
@@ -124,10 +169,10 @@
     function sellerView(box, d) {
         var pct = d.limit > 0 ? Math.min(100, Math.round((d.owed / d.limit) * 100)) : 0;
         var barCls = d.blocked ? 'bad' : (pct >= 70 ? 'warn' : '');
-        var comm = function (c) { return c.mode === 'fixed' ? (c.value + ' جنيه ثابتة') : (c.value + '%'); };
+        var comm = function (c) { return c.mode === 'fixed' ? (c.value + T(' جنيه ثابتة', ' EGP fixed')) : (c.value + '%'); };
         var h = '';
-        if (d.blocked) h += '<div class="dues-alert bad">⏸️ وصل رصيد العمولة المستحقة للحد (' + money(d.limit) + '). الطلبات الجديدة بتتسجّل عندنا <b>ومش بتظهرلك</b> لحد ما تسدّد وترفع إثبات الدفع. بعد موافقة الإدارة (' + esc(d.reviewText) + ') بتتفعّل طلباتك كلها.' + (d.heldCount ? ' (طلبات محجوبة: ' + d.heldCount + ')' : '') + '</div>';
-        else if (d.owed > 0) h += '<div class="dues-alert info">عليك عمولة مستحقة ' + money(d.owed) + '. لما توصل ' + money(d.limit) + ' الطلبات الجديدة هتتحجب لحد السداد.</div>';
+        if (d.blocked) h += '<div class="dues-alert bad">' + T('⏸️ وصل رصيد العمولة المستحقة للحد (' + money(d.limit) + '). الطلبات الجديدة بتتسجّل عندنا <b>ومش بتظهرلك</b> لحد ما تسدّد وترفع إثبات الدفع. بعد موافقة الإدارة (' + esc(d.reviewText) + ') بتتفعّل طلباتك كلها.' + (d.heldCount ? ' (طلبات محجوبة: ' + d.heldCount + ')' : ''), '⏸️ Your outstanding commission reached the limit (' + money(d.limit) + '). New orders are recorded but <b>hidden from you</b> until you pay and upload proof of payment. After admin approval (' + esc(rv(d.reviewText)) + ') all your orders are activated.' + (d.heldCount ? ' (held orders: ' + d.heldCount + ')' : '')) + '</div>';
+        else if (d.owed > 0) h += '<div class="dues-alert info">' + T('عليك عمولة مستحقة ' + money(d.owed) + '. لما توصل ' + money(d.limit) + ' الطلبات الجديدة هتتحجب لحد السداد.', 'You owe commission of ' + money(d.owed) + '. When it reaches ' + money(d.limit) + ', new orders will be held until you pay.') + '</div>';
         else h += '<div class="dues-alert ok">✅ مفيش مستحقات عليك دلوقتي.</div>';
         h += '<div class="dues-grid">' +
             '<div class="dues-card ' + (d.blocked ? 'bad' : '') + '"><span>المستحق للمنصة الآن</span><b>' + money(d.owed) + '</b></div>' +
@@ -136,7 +181,7 @@
             '<div class="dues-card ok"><span>إجمالي ما دفعته للمنصة</span><b>' + money(d.totalPaid) + '</b></div>' +
             '<div class="dues-card"><span>عدد الطلبات</span><b>' + d.ordersCount + '</b></div></div>' +
             '<div class="dues-bar"><i class="' + barCls + '" id="duesBarFill"></i></div>' +
-            '<div class="dues-box"><h3>نسبة عمولة المنصة</h3><p class="d-text d-flat">المنتجات: <b>' + comm(d.commission.products) + '</b> — الخدمات: <b>' + comm(d.commission.services) + '</b> من قيمة كل طلب.</p></div>';
+            '<div class="dues-box"><h3>نسبة عمولة المنصة</h3><p class="d-text d-flat">' + T('المنتجات: ', 'Products: ') + '<b>' + comm(d.commission.products) + '</b>' + T(' — الخدمات: ', ' — Services: ') + '<b>' + comm(d.commission.services) + '</b>' + T(' من قيمة كل طلب.', ' of each order\'s value.') + '</p></div>';
 
         var mkeys = Object.keys(d.methods || {});
         h += '<div class="dues-box"><h3>💳 سداد المستحقات</h3>';
@@ -147,7 +192,7 @@
                 '<div><label>طريقة الدفع</label><select id="duesMethod">' + mkeys.map(function (k) { return '<option value="' + k + '">' + esc(d.methods[k].label) + '</option>'; }).join('') + '</select></div>' +
                 '<div><label>رقم العملية / ملاحظة (اختياري)</label><input type="text" id="duesRef" maxlength="80"></div>' +
                 '<div><label>صورة إثبات الدفع</label><input type="file" id="duesImage" accept="image/*"></div></div>' +
-                '<button class="dues-btn green" id="duesSubmit">إرسال الإثبات</button> <span class="d-small">الرد خلال ' + esc(d.reviewText) + '</span>';
+                '<button class="dues-btn green" id="duesSubmit">إرسال الإثبات</button> <span class="d-small">' + T('الرد خلال ', 'Response within ') + esc(rv(d.reviewText)) + '</span>';
         }
         h += '</div>';
 
@@ -169,8 +214,8 @@
             (d.ledger.length ? d.ledger.map(function (l) { return '<tr><td>' + (l.held ? '<span class="dues-pill held">محجوب</span> ' : '') + (l.held ? '—' : esc(l.title)) + '</td><td>' + money(l.base) + '</td><td>' + money(l.commission) + '</td><td>' + dateAr(l.createdAt) + '</td></tr>'; }).join('') : '<tr><td colspan="4" class="d-gray">لسه مفيش طلبات.</td></tr>') + '</table></div></div>';
 
         h += '<div class="dues-box"><h3>إثباتات الدفع السابقة</h3><div class="dues-scroll"><table class="dues-table"><tr><th>المبلغ</th><th>الطريقة</th><th>الحالة</th><th>التاريخ</th></tr>' +
-            (d.proofs.length ? d.proofs.map(function (p) { var st = { pending: 'قيد المراجعة', approved: 'تمت الموافقة', rejected: 'مرفوض' }[p.status] || p.status; return '<tr><td>' + money(p.status === 'approved' ? p.approvedAmount : p.amount) + (p.purpose === 'plan' ? '<br><small>باقة: ' + esc(p.planName) + '</small>' : '') + '</td><td>' + esc(METHOD_LABELS[p.method] || p.method) + '</td><td><span class="dues-pill ' + esc(p.status) + '">' + st + '</span>' + (p.note ? ' <small>' + esc(p.note) + '</small>' : '') + '</td><td>' + dateAr(p.createdAt) + '</td></tr>'; }).join('') : '<tr><td colspan="4" class="d-gray">لسه ماحصلش.</td></tr>') + '</table></div></div>';
-        box.innerHTML = h;
+            (d.proofs.length ? d.proofs.map(function (p) { var st = { pending: 'قيد المراجعة', approved: 'تمت الموافقة', rejected: 'مرفوض' }[p.status] || p.status; return '<tr><td>' + money(p.status === 'approved' ? p.approvedAmount : p.amount) + (p.purpose === 'plan' ? '<br><small>' + T('باقة: ', 'Plan: ') + esc(p.planName) + '</small>' : '') + '</td><td>' + esc(METHOD_LABELS[p.method] || p.method) + '</td><td><span class="dues-pill ' + esc(p.status) + '">' + st + '</span>' + (p.note ? ' <small>' + esc(p.note) + '</small>' : '') + '</td><td>' + dateAr(p.createdAt) + '</td></tr>'; }).join('') : '<tr><td colspan="4" class="d-gray">لسه ماحصلش.</td></tr>') + '</table></div></div>';
+        box.innerHTML = h; localize(box);
         var fill = document.getElementById('duesBarFill'); if (fill) fill.style.width = pct + '%';
 
         var sub = document.getElementById('duesSubmit');
@@ -179,7 +224,7 @@
             sub.disabled = true;
             compress(f).then(function (img) {
                 return call('submitProof', { amount: document.getElementById('duesAmount').value, method: document.getElementById('duesMethod').value, ref: document.getElementById('duesRef').value, image: img });
-            }).then(function (r) { toast('تم إرسال الإثبات — الرد خلال ' + r.reviewText, 'success'); initDuesPage(); })
+            }).then(function (r) { toast(T('تم إرسال الإثبات — الرد خلال ', 'Proof submitted — response within ') + rv(r.reviewText), 'success'); initDuesPage(); })
               .catch(function (e) { toast(e.message || 'تعذّر الإرسال', 'error'); sub.disabled = false; });
         });
         var save = document.getElementById('piSave');
@@ -272,21 +317,21 @@
             var pl = r.plan, mk = Object.keys(r.methods || {});
             if (!mk.length) { toast('طرق الدفع لسه ماتفعلتش من الإدارة', 'warning'); return; }
             var lines = mk.map(function (k) { return '<div class="dues-pay-line"><span>' + esc(r.methods[k].label) + '</span><b>' + esc(r.methods[k].details) + '</b></div>'; }).join('');
-            var m = overlay('<h3>💳 دفع باقة «' + esc(pl.name) + '»</h3>' +
-                '<p class="d-text">المدة: ' + pl.days + ' يوم — ' + (pl.clicks > 0 ? pl.clicks + ' نقرة' : 'نقرات غير محدودة') + ' — السعر: <b>' + money(pl.price) + '</b></p>' + lines +
+            var m = overlay('<h3>' + T('💳 دفع باقة «' + esc(pl.name) + '»', '💳 Pay plan “' + esc(pl.name) + '”') + '</h3>' +
+                '<p class="d-text">' + T('المدة: ' + pl.days + ' يوم — ' + (pl.clicks > 0 ? pl.clicks + ' نقرة' : 'نقرات غير محدودة') + ' — السعر: <b>' + money(pl.price) + '</b>', 'Duration: ' + pl.days + ' days — ' + (pl.clicks > 0 ? pl.clicks + ' clicks' : 'unlimited clicks') + ' — Price: <b>' + money(pl.price) + '</b>') + '</p>' + lines +
                 '<div class="dues-row d-top"><div><label>المبلغ اللي حوّلته</label><input type="number" id="ppAmount" min="1" step="0.01" value="' + pl.price + '"></div>' +
                 '<div><label>طريقة الدفع</label><select id="ppMethod">' + mk.map(function (k) { return '<option value="' + k + '">' + esc(r.methods[k].label) + '</option>'; }).join('') + '</select></div>' +
                 '<div><label>رقم العملية (اختياري)</label><input type="text" id="ppRef" maxlength="80"></div>' +
                 '<div><label>صورة إثبات الدفع</label><input type="file" id="ppImage" accept="image/*"></div></div>' +
                 '<div class="dues-actions"><button class="dues-btn green" id="ppSend">إرسال الإثبات</button><button class="dues-btn gray" id="ppClose">إغلاق</button></div>' +
-                '<p class="d-small">بيتفعّل الاشتراك بعد موافقة الإدارة خلال ' + esc(r.reviewText) + '.</p>');
+                '<p class="d-small">' + T('بيتفعّل الاشتراك بعد موافقة الإدارة خلال ' + esc(r.reviewText) + '.', 'The subscription is activated after admin approval, within ' + esc(rv(r.reviewText)) + '.') + '</p>');
             m.querySelector('#ppClose').addEventListener('click', function () { m.remove(); });
             var send = m.querySelector('#ppSend');
             send.addEventListener('click', function () {
                 send.disabled = true;
                 compress(m.querySelector('#ppImage').files[0]).then(function (img) {
                     return call('submitProof', { purpose: 'plan', planId: planId, amount: m.querySelector('#ppAmount').value, method: m.querySelector('#ppMethod').value, ref: m.querySelector('#ppRef').value, image: img });
-                }).then(function (x) { toast('تم إرسال الإثبات — الرد خلال ' + x.reviewText, 'success'); m.remove(); if (typeof onDone === 'function') onDone(); })
+                }).then(function (x) { toast(T('تم إرسال الإثبات — الرد خلال ', 'Proof submitted — response within ') + rv(x.reviewText), 'success'); m.remove(); if (typeof onDone === 'function') onDone(); })
                   .catch(function (e) { toast(e.message || 'تعذّر الإرسال', 'error'); send.disabled = false; });
             });
         }).catch(function (e) { toast(e.message || 'تعذّر تحميل الباقة', 'error'); });
@@ -346,8 +391,8 @@
     function initDuesPage() {
         var box = document.getElementById('duesContent'); if (!box) return;
         var u = window.AppState && window.AppState.currentUser;
-        if (!u) { box.innerHTML = '<div class="dues-alert info">سجّل دخولك الأول.</div>'; return; }
-        box.innerHTML = '<div class="dues-title">💰 المستحقات والعمولة</div><p class="dues-sub">' + (isAdmin() ? 'لوحة الإدارة: المستحقات، إثباتات الدفع، والإعدادات.' : 'عمولة المنصة على طلباتك وسداد المستحقات.') + '</p><div id="duesInner">جاري التحميل…</div>';
+        if (!u) { box.innerHTML = '<div class="dues-alert info">' + T('سجّل دخولك الأول.', 'Please sign in first.') + '</div>'; return; }
+        box.innerHTML = '<div class="dues-title">' + T('💰 المستحقات والعمولة', '💰 Dues & commission') + '</div><p class="dues-sub">' + (isAdmin() ? T('لوحة الإدارة: المستحقات، إثباتات الدفع، والإعدادات.', 'Admin console: dues, payment proofs and settings.') : T('عمولة المنصة على طلباتك وسداد المستحقات.', 'Platform commission on your orders and paying your dues.')) + '</p><div id="duesInner">' + T('جاري التحميل…', 'Loading…') + '</div>'; localize(box);
         var inner = document.getElementById('duesInner');
         if (isAdmin()) return adminView(inner);
         call('myDues').then(function (d) { sellerView(inner, d); }).catch(function (e) { inner.innerHTML = '<div class="dues-alert bad">' + esc(e.message) + '</div>'; });

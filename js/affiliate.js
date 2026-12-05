@@ -10,7 +10,7 @@
 (function () {
     'use strict';
     var CATS = [['clothing', 'ملابس', 'Clothing'], ['electronics', 'إلكترونيات', 'Electronics'], ['home', 'مستلزمات منزلية', 'Home'], ['beauty', 'مستحضرات تجميل', 'Beauty'], ['food', 'أطعمة ومشروبات', 'Food'], ['accessories', 'إكسسوارات', 'Accessories'], ['digital', 'منتجات رقمية', 'Digital'], ['other', 'أخرى', 'Other']];
-    var DEF = { AFF_ENABLED: true, AFF_COUNT_MODE: 'confirmed', AFF_FEE_ENABLED: false, AFF_FEE_MODE: 'fixed', AFF_FEE_FIXED: 2, AFF_FEE_TIERS: '[{"upTo":50,"fee":0},{"upTo":null,"fee":2}]', AFF_TIER_PERIOD: 'month', AFF_SUB_ENABLED: false, AFF_SUB_REQUIRED: false, AFF_DEBT_LIMIT: 100 };
+    var DEF = { AFF_ENABLED: true, AFF_COUNT_MODE: 'confirmed', AFF_FEE_ENABLED: false, AFF_FEE_MODE: 'fixed', AFF_FEE_FIXED: 2, AFF_FEE_TIERS: '[{"upTo":50,"fee":0},{"upTo":null,"fee":2}]', AFF_TIER_PERIOD: 'month', AFF_SUB_ENABLED: false, AFF_SUB_REQUIRED: false, AFF_CLICKS_ENFORCED: false, AFF_DEBT_LIMIT: 100 };
     var ST = { clicked: ['بانتظار تأكيدك', 'Awaiting confirmation', 'bg-amber-100 text-amber-700'], confirmed: ['مؤكد', 'Confirmed', 'bg-green-100 text-green-700'], cancelled: ['ملغي', 'Cancelled', 'bg-gray-100 text-gray-500'] };
     var photos = [];
 
@@ -98,7 +98,7 @@
 
         var owed = Number(acct.owed) || 0, subUntil = ms(acct.subscriptionUntil), subOk = subUntil > Date.now();
         var clicksOut = !!(acct.clicksLimited && (Number(acct.clicksLeft) || 0) <= 0);
-        var blocked = (cfg.AFF_SUB_ENABLED && cfg.AFF_SUB_REQUIRED && (!subOk || clicksOut)) || (cfg.AFF_DEBT_LIMIT > 0 && owed >= cfg.AFF_DEBT_LIMIT);
+        var blocked = (cfg.AFF_SUB_ENABLED && ((cfg.AFF_SUB_REQUIRED && !subOk) || ((cfg.AFF_SUB_REQUIRED || cfg.AFF_CLICKS_ENFORCED) && clicksOut))) || (cfg.AFF_DEBT_LIMIT > 0 && owed >= cfg.AFF_DEBT_LIMIT);
         var head = '<div class="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm mb-5">' +
             '<div class="grid grid-cols-2 gap-3 text-sm"><div><p class="text-xs text-gray-500">' + (ar() ? 'مستحقات للمنصة' : 'Owed to platform') + '</p><p class="text-xl font-black ' + (blocked ? 'text-red-600' : 'text-gray-900') + '">' + money(owed) + '</p>' +
             (cfg.AFF_DEBT_LIMIT > 0 ? '<p class="text-[11px] text-gray-400">' + (ar() ? 'الحد المسموح ' : 'Limit ') + money(cfg.AFF_DEBT_LIMIT) + '</p>' : '') + '</div>' +
@@ -226,6 +226,7 @@
             field(ar() ? 'العدّاد بيتحسب على' : 'Order counter period', sel('afPe', c.AFF_TIER_PERIOD, [['month', ar() ? 'الشهر (يبدأ من الأول كل شهر)' : 'Calendar month'], ['lifetime', ar() ? 'العمر كله' : 'Lifetime']])) +
             sw('afSe', c.AFF_SUB_ENABLED, ar() ? 'تفعيل الاشتراكات' : 'Enable subscriptions', ar() ? 'بيظهر للمسوّق الباقات اللي تعملها تحت.' : 'Marketers see the plans you create.') +
             sw('afSr', c.AFF_SUB_REQUIRED, ar() ? 'الاشتراك إجباري' : 'Subscription required', ar() ? 'مقفول افتراضياً. مفيد بس لو الاشتراكات مفعّلة. لو انتهى: ما يضيفش منتجات جديدة وطلبات منتجاته توقف.' : 'Only effective when subscriptions are enabled.') +
+            sw('afCe', c.AFF_CLICKS_ENFORCED, ar() ? 'إيقاف المسوّق لما نقرات باقته تخلص' : 'Stop a marketer when plan clicks run out', ar() ? 'مقفول افتراضياً. لو شغّلته: المسوّق اللي نقراته خلصت يتوقف حتى لو الاشتراك مش إجباري (لازم الاشتراكات تكون مفعّلة).' : 'Off by default. When on, a marketer with 0 clicks left is paused even if the subscription is optional (subscriptions must be enabled).') +
             field(ar() ? 'سقف المستحقات قبل الإيقاف المؤقت (ج.م، 0 = بدون سقف)' : 'Dues limit before pausing (EGP, 0 = none)', '<input id="afDl" type="number" min="0" step="1" class="input-field w-full mt-1" value="' + c.AFF_DEBT_LIMIT + '">') +
             '<button id="afSv" class="btn-primary px-6 py-2.5 text-sm">' + (ar() ? 'حفظ الإعدادات' : 'Save settings') + '</button></div>' +
             '<div><div class="flex justify-between items-center mb-3"><h3 class="font-black">' + (ar() ? 'باقات اشتراك المسوّقين' : 'Marketer plans') + '</h3><button id="afPlNew" class="text-xs px-3 py-1.5 bg-navy-700 text-white rounded-lg font-bold">+ ' + (ar() ? 'باقة' : 'Plan') + '</button></div><div id="afPlans" class="space-y-3"></div></div></div>';
@@ -238,7 +239,7 @@
         document.getElementById('afSv').onclick = async function () {
             var data = { AFF_ENABLED: document.getElementById('afE').checked, AFF_COUNT_MODE: val('afM') === 'click' ? 'click' : 'confirmed', AFF_FEE_ENABLED: document.getElementById('afFe').checked, AFF_FEE_MODE: val('afFm') === 'tiers' ? 'tiers' : 'fixed',
                 AFF_FEE_FIXED: Math.max(0, parseFloat(val('afFx')) || 0), AFF_FEE_TIERS: textToTiers(val('afTi')), AFF_TIER_PERIOD: val('afPe') === 'lifetime' ? 'lifetime' : 'month',
-                AFF_SUB_ENABLED: document.getElementById('afSe').checked, AFF_SUB_REQUIRED: document.getElementById('afSr').checked, AFF_DEBT_LIMIT: Math.max(0, parseFloat(val('afDl')) || 0) };
+                AFF_SUB_ENABLED: document.getElementById('afSe').checked, AFF_SUB_REQUIRED: document.getElementById('afSr').checked, AFF_CLICKS_ENFORCED: document.getElementById('afCe').checked, AFF_DEBT_LIMIT: Math.max(0, parseFloat(val('afDl')) || 0) };
             try { await window.db.collection('settings').doc('platform').set(data, { merge: true }); toast(ar() ? '✅ تم الحفظ' : '✅ Saved', 'success'); renderAdminTab(root); } catch (e) { toast(e.message, 'error'); }
         };
     }

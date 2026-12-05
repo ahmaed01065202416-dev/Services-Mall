@@ -22,6 +22,7 @@ export const DEFAULT_AFF = {
     AFF_TIER_PERIOD: 'month',      // 'month' | 'lifetime' — what the order counter is measured over
     AFF_SUB_ENABLED: false,        // subscriptions on/off
     AFF_SUB_REQUIRED: false,       // mandatory? (only effective while AFF_SUB_ENABLED)
+    AFF_CLICKS_ENFORCED: false,    // stop a marketer whose plan clicks ran out EVEN WHEN the subscription is optional (only effective while AFF_SUB_ENABLED)
     AFF_DEBT_LIMIT: 100,           // EGP owed after which new orders/products are blocked (0 = no limit)
 };
 const r2 = n => Number(Number(n).toFixed(2));
@@ -47,6 +48,7 @@ export function normalizeAff(d) {
     o.AFF_TIER_PERIOD = o.AFF_TIER_PERIOD === 'lifetime' ? 'lifetime' : 'month';
     o.AFF_SUB_ENABLED = o.AFF_SUB_ENABLED === true;
     o.AFF_SUB_REQUIRED = o.AFF_SUB_REQUIRED === true;
+    o.AFF_CLICKS_ENFORCED = o.AFF_CLICKS_ENFORCED === true;
     o.AFF_DEBT_LIMIT = Math.max(0, r2(o.AFF_DEBT_LIMIT) || 0);
     return o;
 }
@@ -92,7 +94,7 @@ export function toMs(v) { if (!v) return 0; if (typeof v === 'string') return Da
 export function accessStatus(cfg, acct, now = Date.now()) {
     const a = acct || {};
     if (cfg.AFF_SUB_ENABLED && cfg.AFF_SUB_REQUIRED && toMs(a.subscriptionUntil) <= now) return { ok: false, reason: 'subscription', message: 'اشتراك المسوّق منتهي — جدّده علشان تكمّل' };
-    if (cfg.AFF_SUB_ENABLED && cfg.AFF_SUB_REQUIRED && a.clicksLimited && (Number(a.clicksLeft) || 0) <= 0) return { ok: false, reason: 'clicks', message: 'خلصت نقرات باقتك — جدّد الباقة علشان تكمّل' };
+    if (cfg.AFF_SUB_ENABLED && (cfg.AFF_SUB_REQUIRED || cfg.AFF_CLICKS_ENFORCED) && a.clicksLimited && (Number(a.clicksLeft) || 0) <= 0) return { ok: false, reason: 'clicks', message: 'خلصت نقرات باقتك — جدّد الباقة علشان تكمّل' };
     if (cfg.AFF_DEBT_LIMIT > 0 && (Number(a.owed) || 0) >= cfg.AFF_DEBT_LIMIT) return { ok: false, reason: 'debt', message: 'عليك مستحقات للمنصة وصلت للحد المسموح — سدّدها علشان تكمّل' };
     return { ok: true };
 }

@@ -306,7 +306,31 @@
                   </div>`;
                 try { if (window.MallCharts) MallCharts.admin(row, orders, users); } catch (ce) { console.warn('[MallCharts]', ce); }
 
-                if (bar) {
+                // Which payment mode is really live? (js/dues.js: online = the platform holds the money = Escrow; otherwise buyers pay the merchant directly)
+                try { await (window.DuesClient && window.DuesClient.loadCfg ? window.DuesClient.loadCfg() : null); } catch (_) {}
+                const escrowMode = window.DuesClient ? !!window.DuesClient.online() : true;
+                const pill = document.getElementById('adminModePill');
+                if (pill) pill.textContent = escrowMode ? (isAr ? 'نظام الضمان Escrow نشط' : 'Escrow system active') : (isAr ? 'الدفع المباشر نشط — المنصة بتحصّل العمولة' : 'Direct payments active — platform collects commission');
+                if (bar && !escrowMode) {
+                    const directOpen = orders.filter(o => o.paymentMode === 'direct' && o.status === 'disputed').length;
+                    bar.innerHTML = `
+                      <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-xl shadow-md shrink-0"><i class="fa-solid fa-handshake"></i></div>
+                        <div>
+                          <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="font-bold text-gray-900 text-sm">${isAr?'نظام الدفع المباشر':'Direct payment system'}</h3>
+                            <span class="bg-amber-100 text-amber-800 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border border-amber-200">${isAr?'نشط':'Active'}</span>
+                          </div>
+                          <p class="text-xs text-gray-600 mt-1">${isAr
+                            ? `العميل بيدفع للتاجر مباشرة والمنصة مش ماسكة الفلوس. المنصة بتحصّل العمولة من التاجر وبتحفظ الأدلة (أرشيف الأدلة) علشان تحكم في أي نزاع.${directOpen ? ` <strong class="text-red-600">${directOpen} طلب دفع مباشر عليه نزاع.</strong>` : ''}`
+                            : `Buyers pay the merchant directly; the platform does not hold the money. It collects commission from the merchant and keeps evidence (Evidence archive) to rule on disputes.${directOpen ? ` <strong class="text-red-600">${directOpen} direct order(s) in dispute.</strong>` : ''}`}</p>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-3 shrink-0">
+                        <button data-on-click="adminTab('archive')" class="px-4 py-2 bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5"><i class="fa-solid fa-box-archive"></i><span>${isAr?'أرشيف الأدلة':'Evidence archive'}</span></button>
+                        <button data-on-click="adminTab('disputes')" class="px-4 py-2 bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5"><i class="fa-solid fa-scale-balanced"></i><span>${isAr?'مراجعة النزاعات':'Review disputes'}</span></button>
+                      </div>`;
+                } else if (bar) {
                     bar.innerHTML = `
                       <div class="flex items-center gap-4">
                         <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-xl shadow-md shrink-0">
@@ -329,6 +353,26 @@
                       </div>`;
                 }
             } catch(e) { console.warn('[Admin Stats]',e.message); }
+            this._loadDuesCards(row, isAr);
+        },
+        // Commission cards on the admin home (needs the dues system ON; one cheap call to /api/dues adminOverview).
+        async _loadDuesCards(row, isAr) {
+            try {
+                await (window.DuesClient && window.DuesClient.loadCfg ? window.DuesClient.loadCfg() : null);
+                if (!window.DUES_CFG || !window.DUES_CFG.DUES_ENABLED) return;
+                const r = await secureApiCall('/api/dues', 'adminOverview', {});
+                const t = (r && r.totals) || {};
+                let box = document.getElementById('adminDuesRow');
+                if (!box) { box = document.createElement('div'); box.id = 'adminDuesRow'; box.className = 'grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6'; row.insertAdjacentElement('afterend', box); }
+                const card = (bar, label, val, sub, tab) => `<button data-on-click="adminTab('${tab}')" class="text-start stat-card-glow bg-white rounded-2xl p-5 border border-gray-100 shadow-sm relative overflow-hidden">
+                    <div class="absolute top-0 right-0 left-0 h-1 ${bar}"></div>
+                    <p class="text-xs font-bold text-gray-500 mb-2">${label}</p>
+                    <p class="text-2xl font-black text-gray-900">${val}</p><p class="text-[11px] text-gray-400 mt-2">${sub}</p></button>`;
+                box.innerHTML =
+                    card('bg-emerald-500', isAr ? 'عمولات مستحقة على التجار' : 'Commission owed by merchants', formatCurrency(t.owed || 0), isAr ? `${(r.sellers || []).length} تاجر عليه رصيد` : `${(r.sellers || []).length} merchant(s) with a balance`, 'dues') +
+                    card((t.blocked || 0) > 0 ? 'bg-red-500' : 'bg-emerald-500', isAr ? 'تجار طلباتهم مخفية (تجاوزوا الحد)' : 'Merchants over the limit', t.blocked || 0, isAr ? 'طلباتهم الجديدة محجوزة لحد السداد' : 'new orders held until they pay', 'dues') +
+                    card((t.pendingProofs || 0) > 0 ? 'bg-amber-500' : 'bg-emerald-500', isAr ? 'إثباتات دفع بتستنى مراجعتك' : 'Payment proofs awaiting review', t.pendingProofs || 0, isAr ? 'اضغط للمراجعة' : 'click to review', 'dues');
+            } catch (e) { console.warn('[Admin dues cards]', e.message); }
         },
     };
 
@@ -348,8 +392,8 @@
     async function adminDeleteOrderOrChat(orderId, type) {
         const isAr = AppState.language !== 'en';
         const label = type === 'chat'
-            ? (isAr ? 'حذف كل رسائل هذا الطلب نهائيًا؟ لا يمكن التراجع.' : 'Permanently delete all messages for this order? This cannot be undone.')
-            : (isAr ? 'حذف الطلب بالكامل نهائيًا (والشات معه)؟ لا يمكن التراجع.' : 'Permanently delete this order (and its chat)? This cannot be undone.');
+            ? (isAr ? 'حذف كل رسائل هذا الطلب؟ هتتحفظ نسخة منها في «أرشيف الأدلة» وتقدر تسترجعها.' : 'Delete all messages for this order? A copy is kept in the Evidence archive and can be restored.')
+            : (isAr ? 'حذف الطلب بالكامل (والشات معه)؟ هيتحفظ منه نسخة كاملة في «أرشيف الأدلة» وتقدر تسترجعه.' : 'Delete this order (and its chat)? A full copy is kept in the Evidence archive and can be restored.');
         if (!confirm(label)) return false;
         showLoading();
         try {
@@ -362,7 +406,7 @@
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
             hideLoading();
-            showToast(isAr ? '✅ تم الحذف' : '✅ Deleted', 'success');
+            showToast(isAr ? '✅ تم الحذف — النسخة محفوظة في «أرشيف الأدلة»' : '✅ Deleted — copy saved in Evidence archive', 'success');
             return true;
         } catch (e) {
             hideLoading();
@@ -371,6 +415,128 @@
         }
     }
     window.AdminActions = { deleteOrderOrChat: adminDeleteOrderOrChat };
+
+    // ── Evidence archive (order_archive) ─────────────────────────────────────
+    // Every dispute and every admin delete leaves a frozen copy of the order + chat
+    // (functions/_shared/evidence.js). This tab lets the admin find it by order id /
+    // name, read the full chat (including messages the participants hid), and restore
+    // an order that was deleted. Read-only from the client (firestore.rules: order_archive).
+    const AdminArchive = (() => {
+        let _rows = [];
+        const KIND = {
+            dispute:           { ar: 'نزاع / بلاغ',  en: 'Dispute',        cls: 'bg-red-100 text-red-700' },
+            admin_delete:      { ar: 'حذف طلب',      en: 'Order deleted',  cls: 'bg-rose-100 text-rose-700' },
+            admin_delete_chat: { ar: 'حذف شات',      en: 'Chat deleted',   cls: 'bg-amber-100 text-amber-800' },
+        };
+        const _msTime = (ms) => { const n = Number(ms); return n ? new Date(n).toLocaleString(AppState.language === 'en' ? 'en-GB' : 'ar-EG') : '—'; };
+
+        function _row(a, isAr) {
+            const k = KIND[a.kind] || { ar: a.kind || '—', en: a.kind || '—', cls: 'bg-gray-100 text-gray-600' };
+            const canRestore = a.kind === 'admin_delete' || a.kind === 'admin_delete_chat';
+            return `
+            <div class="p-4 hover:bg-gray-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${k.cls}">${isAr ? k.ar : k.en}</span>
+                  <span class="font-bold text-gray-900 text-sm truncate">${escapeHtml(a.serviceTitle || '—')}</span>
+                  <span class="text-[11px] font-mono font-bold text-gray-400">#${escapeHtml((a.orderId || '').substr(-8).toUpperCase())}</span>
+                </div>
+                <p class="text-xs text-gray-400 mt-0.5">${escapeHtml(a.buyerName || '—')} ← ${escapeHtml(a.sellerName || '—')} · ${formatCurrency(a.price || 0)} · ${formatDateAr(a.createdAt)}</p>
+                <p class="text-xs text-gray-500 mt-0.5">${a.messageCount || 0} ${isAr ? 'رسالة' : 'messages'}${a.deletedMessageCount ? ` · <span class="text-red-600 font-bold">${a.deletedMessageCount} ${isAr ? 'مخفية من الأطراف' : 'hidden by users'}</span>` : ''}${a.chatTruncated ? ` · <span class="text-amber-700">${isAr ? 'الشات طويل: محفوظ آخره' : 'long chat: latest kept'}</span>` : ''}</p>
+              </div>
+              <div class="flex gap-2 shrink-0">
+                <button data-on-click="AdminArchive.view('${a.id}')" class="px-3 py-1.5 bg-navy-50 text-navy-700 border border-navy-200 rounded-lg text-xs font-bold hover:bg-navy-600 hover:text-white transition"><i class="fa-solid fa-eye"></i> ${isAr ? 'عرض الأدلة' : 'View'}</button>
+                ${canRestore ? `<button data-on-click="AdminArchive.restore('${a.id}')" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold hover:bg-emerald-600 hover:text-white transition"><i class="fa-solid fa-rotate-left"></i> ${isAr ? 'استرجاع' : 'Restore'}</button>` : ''}
+              </div>
+            </div>`;
+        }
+
+        function _paint(list, isAr) {
+            const box = document.getElementById('archList');
+            if (!box) return;
+            box.innerHTML = list.length
+                ? list.map(a => _row(a, isAr)).join('')
+                : `<p class="text-gray-400 text-center py-8">${isAr ? 'مفيش نتائج' : 'No results'}</p>`;
+        }
+
+        async function renderTab(container, isAr) {
+            const snap = await window.db.collection('order_archive').orderBy('createdAt', 'desc').limit(150).get();
+            _rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            container.innerHTML = `
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+                <h3 class="font-black text-gray-900 flex items-center gap-2"><i class="fa-solid fa-box-archive text-navy-600"></i>${isAr ? 'أرشيف الأدلة' : 'Evidence archive'}
+                  <span class="bg-gray-100 text-gray-700 text-xs font-bold px-2.5 py-0.5 rounded-full">${_rows.length}</span></h3>
+                <input id="archSearch" type="search" class="form-input w-full sm:w-72" placeholder="${isAr ? 'ابحث: رقم الطلب / اسم العميل / التاجر / العنوان' : 'Search: order id / names / title'}">
+              </div>
+              <p class="text-xs text-gray-500 mb-4">${isAr ? 'نسخة محفوظة من الطلب والشات بتتاخد تلقائياً عند فتح أي نزاع، وقبل أي حذف إداري. الرسائل اللي الأطراف «حذفوها» بتفضل ظاهرة هنا.' : 'A frozen copy of the order and chat is taken automatically when a dispute opens and before any admin delete. Messages users "deleted" stay visible here.'}</p>
+              <div id="archList" class="divide-y divide-gray-100 border border-gray-100 rounded-2xl overflow-hidden"></div>`;
+            _paint(_rows, isAr);
+            document.getElementById('archSearch')?.addEventListener('input', e => {
+                const q = e.target.value.trim().toLowerCase();
+                _paint(q ? _rows.filter(a => [a.orderId, a.buyerName, a.sellerName, a.serviceTitle, a.buyerId, a.sellerId].some(v => String(v || '').toLowerCase().includes(q))) : _rows, isAr);
+            });
+        }
+
+        function view(id) {
+            const a = _rows.find(r => r.id === id); if (!a) return;
+            const isAr = AppState.language !== 'en';
+            let order = {}, chat = { messages: [] };
+            try { order = JSON.parse(a.orderJson || '{}'); } catch (_) {}
+            try { chat = JSON.parse(a.chatJson || '{}') || { messages: [] }; } catch (_) {}
+            const buyerId = chat.buyerId || a.buyerId;
+            const msgs = (chat.messages || []).map(m => {
+                const who = m.senderId === buyerId ? (isAr ? 'العميل' : 'Customer') : (isAr ? 'التاجر / مقدم الخدمة' : 'Seller / provider');
+                const hidden = m.deleted === true;
+                let body = '';
+                if (m.text) body += `<p class="text-sm whitespace-pre-wrap break-words">${escapeHtml(m.text)}</p>`;
+                const files = [].concat(m.file ? [m.file] : [], Array.isArray(m.files) ? m.files : []);
+                files.forEach(f => {
+                    const u = f && f.url && !String(f.url).startsWith('data:') ? window.safeUrl(f.url) : '';
+                    body += u ? `<a href="${u}" target="_blank" rel="noopener" class="text-xs text-navy-600 underline">📎 ${escapeHtml(f.name || 'file')}</a>`
+                              : `<p class="text-xs text-gray-500">📎 ${escapeHtml(f.name || 'file')}${f && f.urlStripped ? (isAr ? ' (المرفق كبير ومش محفوظ، الاسم والحجم فقط)' : ' (large attachment not stored)') : ''}</p>`;
+                });
+                if (!body) body = `<p class="text-xs text-gray-400">[${escapeHtml(m.type || '—')}]</p>`;
+                return `<div class="p-3 rounded-xl border ${hidden ? 'bg-red-50 border-red-200' : 'bg-white border-gray-100'}">
+                  <p class="text-[11px] text-gray-500 mb-1"><b class="text-gray-800">${escapeHtml(m.senderName || '—')}</b> (${who}) · ${_msTime(m.createdAt)}${hidden ? ` · <b class="text-red-600">🚫 ${isAr ? 'حُذفت من صاحبها — دي النسخة الأصلية' : 'deleted by sender — original copy'}</b>` : ''}</p>${body}</div>`;
+            }).join('') || `<p class="text-gray-400 text-sm text-center py-4">${isAr ? 'مفيش رسائل' : 'No messages'}</p>`;
+            document.getElementById('archModal')?.remove();
+            const modal = document.createElement('div');
+            modal.id = 'archModal';
+            modal.className = 'fixed inset-0 bg-black/70 z-[99999] flex items-center justify-center p-4';
+            modal.innerHTML = `
+              <div class="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 sm:p-8">
+                <div class="flex items-start justify-between gap-3 mb-4">
+                  <div><h3 class="font-black text-gray-900">${escapeHtml(a.serviceTitle || '—')} <span class="text-xs font-mono text-gray-400">#${escapeHtml((a.orderId || '').substr(-8).toUpperCase())}</span></h3>
+                  <p class="text-xs text-gray-500 mt-1">${escapeHtml(a.buyerName || '—')} ← ${escapeHtml(a.sellerName || '—')} · ${isAr ? 'الحالة' : 'status'}: ${escapeHtml(order.status || a.status || '—')} · ${formatCurrency(order.price || a.price || 0)} · ${escapeHtml(order.paymentMode || a.paymentMode || '')}</p>
+                  <p class="text-[11px] text-gray-400 mt-1 font-mono break-all">${isAr ? 'عميل' : 'buyer'}: ${escapeHtml(a.buyerId || '—')}<br>${isAr ? 'تاجر' : 'seller'}: ${escapeHtml(a.sellerId || '—')}</p></div>
+                  <button data-on-click="document.getElementById('archModal').remove()" class="w-8 h-8 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 shrink-0"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <h4 class="font-bold text-sm text-gray-800 mb-2">${isAr ? 'المحادثة كاملة' : 'Full conversation'} (${(chat.messages || []).length})</h4>
+                <div class="space-y-2">${msgs}</div>
+              </div>`;
+            document.body.appendChild(modal);
+        }
+
+        async function restore(id) {
+            const a = _rows.find(r => r.id === id); if (!a) return;
+            const isAr = AppState.language !== 'en';
+            if (!confirm(isAr ? 'استرجاع الطلب والشات من النسخة المحفوظة؟ (الضمان والعمولة مش بيتسترجعوا تلقائياً)' : 'Restore the order and chat from this copy? (escrow and commission records are not restored automatically)')) return;
+            showLoading();
+            try {
+                const idToken = await firebase.auth().currentUser.getIdToken();
+                const resp = await fetch('/api/admin-delete', { method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
+                    body: JSON.stringify({ type: 'restore', archiveId: id }) });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+                hideLoading();
+                showToast((isAr ? '✅ تم الاسترجاع: ' : '✅ Restored: ') + (data.restored || []).join(' + '), 'success');
+            } catch (e) { hideLoading(); showToast(e.message || 'Restore failed', 'error'); }
+        }
+
+        return { renderTab, view, restore };
+    })();
+    window.AdminArchive = AdminArchive;
 
     async function adminTab(tab) {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -396,6 +562,9 @@
 
             // ── CUSTOMERS & VISITORS (js/insights.js → /api/analytics) ─────────
             if (tab === 'insights') { window.MallInsights.renderAdminTab(container); return; }
+
+            // ── EVIDENCE ARCHIVE (order_archive) ────────────────────────────────
+            if (tab === 'archive') { await AdminArchive.renderTab(container, isAr); return; }
 
             // ── ORDERS ────────────────────────────────────────────────────────
             if (tab === 'orders') {
@@ -436,7 +605,7 @@
                         <button title="${isAr?'إتمام قسري':'Force Complete'}" data-on-click="window._adminForceStatus('${o.id}','completed')" class="w-8 h-8 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs flex items-center justify-center hover:bg-emerald-600 hover:text-white transition"><i class="fa-solid fa-check"></i></button>
                         <button title="${isAr?'إلغاء قسري':'Force Cancel'}" data-on-click="window._adminForceStatus('${o.id}','cancelled')" class="w-8 h-8 bg-red-50 text-red-600 border border-red-200 rounded-lg text-xs flex items-center justify-center hover:bg-red-600 hover:text-white transition"><i class="fa-solid fa-xmark"></i></button>
                         <button title="${isAr?'حذف الشات فقط':'Delete chat only'}" data-on-click="window.AdminActions.deleteOrderOrChat('${o.id}','chat').then(ok=>ok&&adminTab('orders'))" class="w-8 h-8 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-xs flex items-center justify-center hover:bg-amber-600 hover:text-white transition"><i class="fa-solid fa-comment-slash"></i></button>
-                        <button title="${isAr?'حذف الطلب نهائيًا':'Delete order permanently'}" data-on-click="window.AdminActions.deleteOrderOrChat('${o.id}','order').then(ok=>ok&&adminTab('orders'))" class="w-8 h-8 bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-xs flex items-center justify-center hover:bg-rose-600 hover:text-white transition"><i class="fa-solid fa-trash-can"></i></button>
+                        <button title="${isAr?'حذف الطلب (نسخة محفوظة في الأرشيف)':'Delete order (copy kept in archive)'}" data-on-click="window.AdminActions.deleteOrderOrChat('${o.id}','order').then(ok=>ok&&adminTab('orders'))" class="w-8 h-8 bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-xs flex items-center justify-center hover:bg-rose-600 hover:text-white transition"><i class="fa-solid fa-trash-can"></i></button>
                       </div>
                     </div>
                   </div>`;}).join('')}
@@ -461,7 +630,7 @@
                 const open = openSnap.docs.map(d=>({id:d.id,...d.data()}));
                 const all  = allSnap.docs.map(d=>({id:d.id,...d.data()}));
                 container.innerHTML = `
-                <h3 class="font-black text-gray-900 flex items-center gap-2 mb-4"><i class="fa-solid fa-shield-halved text-emerald-600"></i>${isAr?'النزاعات وضمان الأموال':'Disputes & escrow safety'}</h3>
+                <h3 class="font-black text-gray-900 flex items-center gap-2 mb-4"><i class="fa-solid fa-shield-halved text-emerald-600"></i>${isAr?'النزاعات والأدلة':'Disputes & evidence'}</h3>
                 ${open.length===0
                   ? `<div class="text-center py-6 mb-6 bg-green-50 rounded-2xl border border-green-200"><p class="text-green-700 font-bold">✅ ${isAr?'لا توجد نزاعات مفتوحة':'No open disputes'}</p></div>`
                   : `<div class="space-y-4 mb-8">${open.map(d=>`
@@ -601,7 +770,7 @@
 
                           <div class="bg-gray-50 rounded-2xl p-4 mb-4 text-sm space-y-1">
                             <p class="font-bold text-gray-900">${escapeHtml(o?.serviceTitle||'—')}</p>
-                            <p class="text-gray-500 text-xs">${isAr?'السعر':'Price'}: ${formatCurrency(o?.price||0)} · ${isAr?'حالة الطلب':'Order status'}: ${getStatusText(o?.status)} · ${isAr?'حالة الضمان':'Escrow'}: ${escapeHtml(es?.status||'—')}</p>
+                            <p class="text-gray-500 text-xs">${isAr?'السعر':'Price'}: ${formatCurrency(o?.price||0)} · ${isAr?'حالة الطلب':'Order status'}: ${getStatusText(o?.status)} ${es ? ` · ${isAr?'حالة الضمان':'Escrow'}: ${escapeHtml(es.status||'—')}` : (o?.paymentMode==='direct' ? ` · ${isAr?'دفع مباشر (الفلوس مع التاجر)':'Direct payment (money is with the merchant)'}` : '')}</p>
                             <p class="text-gray-400 text-xs">${isAr?'تاريخ الطلب':'Order date'}: ${formatDateAr(o?.createdAt)}</p>
                           </div>
 
@@ -1869,7 +2038,7 @@
                 <div class="flex flex-wrap items-center gap-3 mb-1.5">
                   <h1 class="text-2xl font-black flex items-center gap-2">👑 ${isAr?'لوحة الإدارة والتحكم الشاملة':'Super Admin Dashboard'}</h1>
                   <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>${isAr?'نظام الضمان Escrow نشط':'Escrow system active'}
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span id="adminModePill">${isAr?'نظام الدفع نشط':'Payment system active'}</span>
                   </span>
                 </div>
                 <p class="text-slate-400 text-sm">${isAr?'تحكم كامل في الطلبات، النزاعات، المستخدمين والمحتوى':'Full control over orders, disputes, users and content'}</p>
@@ -1897,6 +2066,7 @@
                 <button data-on-click="adminTab('dues')"       class="tab-btn admin-pill-tab" id="adminTab_dues"><i class="fa-solid fa-sack-dollar text-emerald-600"></i>${isAr?'المستحقات والعمولة':'Dues & commission'}</button>
                 <button data-on-click="adminTab('withdraw')"   class="tab-btn admin-pill-tab" id="adminTab_withdraw"><i class="fa-solid fa-money-bill-transfer text-amber-500"></i>${isAr?'السحوبات':'Withdrawals'}</button>
                 <button data-on-click="adminTab('disputes')"   class="tab-btn admin-pill-tab" id="adminTab_disputes"><i class="fa-solid fa-flag text-red-500"></i>${isAr?'النزاعات':'Disputes'}</button>
+                <button data-on-click="adminTab('archive')"    class="tab-btn admin-pill-tab" id="adminTab_archive"><i class="fa-solid fa-box-archive text-navy-600"></i>${isAr?'أرشيف الأدلة':'Evidence archive'}</button>
                 <button data-on-click="adminTab('coupons')"    class="tab-btn admin-pill-tab" id="adminTab_coupons"><i class="fa-solid fa-ticket"></i>${isAr?'الكوبونات':'Coupons'}</button>
               </div></div>
               <div class="adm-group"><span class="adm-glabel">${isAr?'🏪 التجار والمتاجر':'🏪 Merchants & stores'}</span><div class="adm-gtabs">

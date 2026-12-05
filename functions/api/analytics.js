@@ -11,6 +11,9 @@
  * Stored: a random browser id (localStorage), the days it visited, the account uid once the person logs in. NOT stored:
  * IP address, user-agent, page contents. The privacy policy states this (privacy.html).
  *
+ * Listing views: track {kind:'listing', serviceId} adds 1 to `listing_daily/<id>_<day>` and to `services/<id>.views`. The browser sends
+ * it at most once per listing per day (localStorage), the owner's own visits are ignored, and it is flood-guarded per IP / browser.
+ *
  * Actions (POST JSON):  track (public, token optional) · sellerReport · adminReport · lookup (admin)
  */
 import { verifyIdToken, fsGet, fsSet, fsQuery, fsCount, fsCommit } from '../_shared/gcp.js';
@@ -89,6 +92,21 @@ async function handleTrack(body, env, CORS, auth, ip) {
                 [incr('visitors'), incr(r2.isNewVisitor ? 'newVisitors' : 'returningVisitors')])]).catch((e) => console.warn('[analytics] store daily', e.message));
         }
     }
+
+    // a view of ONE listing (product / service page) — once per browser per listing per day (the browser enforces that)
+    const listingId = body.kind === 'listing' ? safeId(body.serviceId) : null;
+    if (listingId) {
+        if (!floodOk('lv_' + vid, 30)) return json(429, CORS, { error: 'slow down' });
+        const svc = await fsGet(env, `services/${listingId}`).catch(() => null);
+        if (svc && svc.sellerId && !(auth && auth.uid === svc.sellerId)) {
+            await fsCommit(env, [
+                counterWrite(env, `listing_daily/${listingId}_${today}`, { day: today, serviceId: listingId, sellerId: svc.sellerId }, [incr('views')]),
+                // total on the listing itself (shown by the store overview); transform-only write, the doc must already exist
+                { update: { name: `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/services/${listingId}`, fields: {} },
+                  updateMask: { fieldPaths: [] }, updateTransforms: [incr('views')], currentDocument: { exists: true } },
+            ]).catch((e) => console.warn('[analytics] listing view', e.message));
+        }
+    }
     return json(200, CORS, { success: true });
 }
 
@@ -112,11 +130,22 @@ async function attachUids(env, rows, max = 200) {
 
 async function sellerReport(env, CORS, sellerId) {
     const today = dayKey();
-    const [orders, svRows, daily] = await Promise.all([
+    const [orders, svRows, daily, lvRows] = await Promise.all([
         q(env, 'orders', eqS('sellerId', sellerId), 3000),
         q(env, 'store_visitors', eqS('sellerId', sellerId), 5000),
         q(env, 'store_daily', eqS('sellerId', sellerId), 120),
+        q(env, 'listing_daily', eqS('sellerId', sellerId), 3000),
     ]);
+    // listing views: last 30 days total, last 14 days per day, and the most viewed listings (ids only — the browser knows the titles)
+    const since30 = dayMinus(today, 29), byDay = new Map(), byListing = new Map();
+    let views30 = 0;
+    for (const r of lvRows) {
+        const n = Number(r.views) || 0, d = String(r.day || '');
+        if (d >= since30) { views30 += n; byListing.set(r.serviceId, (byListing.get(r.serviceId) || 0) + n); }
+        byDay.set(d, (byDay.get(d) || 0) + n);
+    }
+    const viewSeries = Array.from({ length: 14 }, (_, i) => { const k = dayMinus(today, 13 - i); return { day: k, views: byDay.get(k) || 0 }; });
+    const topViewed = [...byListing.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([id, views]) => ({ id, views }));
     const c = customerStats(orders);
     await attachUids(env, svRows);
     const nm = await names(env, c.top.map((t) => t.buyerId));
@@ -125,6 +154,7 @@ async function sellerReport(env, CORS, sellerId) {
         customers: { buyers: c.buyers, repeatBuyers: c.repeatBuyers, repeatRate: c.repeatRate, orders: c.orders, revenue: c.revenue, avgGapDays: c.avgGapDays,
             top: c.top.map((t) => ({ ...t, name: (nm[t.buyerId] || {}).name || '' })), truncated: orders.length >= 3000 },
         visitors: { split: visitorSplit(svRows, today, 30), retention: retention(svRows, today), funnel: funnel(svRows, c.buyerIds), series: series(daily, today), truncated: svRows.length >= 5000 },
+        views: { last30: views30, series: viewSeries, top: topViewed, truncated: lvRows.length >= 3000 },
     });
 }
 

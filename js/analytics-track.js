@@ -22,11 +22,11 @@
     function seen(key) {
         try { if (sessionStorage.getItem(key)) return true; sessionStorage.setItem(key, '1'); return false; } catch (_) { return false; }
     }
-    async function send(kind, sellerId) {
+    async function send(kind, sellerId, serviceId) {
         var id = vid(); if (!id) return;
         var headers = { 'Content-Type': 'application/json' };
         try { if (window.auth && window.auth.currentUser) headers.Authorization = 'Bearer ' + await window.auth.currentUser.getIdToken(); } catch (_) {}
-        try { await fetch(ENDPOINT, { method: 'POST', headers: headers, body: JSON.stringify({ action: 'track', vid: id, kind: kind, sellerId: sellerId || undefined }), keepalive: true }); } catch (_) {}
+        try { await fetch(ENDPOINT, { method: 'POST', headers: headers, body: JSON.stringify({ action: 'track', vid: id, kind: kind, sellerId: sellerId || undefined, serviceId: serviceId || undefined }), keepalive: true }); } catch (_) {}
     }
 
     function visit() { if (!seen('ms_s_visit')) send('visit'); }
@@ -34,6 +34,15 @@
         if (!sellerId || !/^[A-Za-z0-9_-]{1,128}$/.test(sellerId)) return;
         var me = window.auth && window.auth.currentUser; if (me && me.uid === sellerId) return;     // owners looking at their own store don't count
         if (!seen('ms_s_store_' + sellerId)) send('store', sellerId);
+    }
+
+    // one view of ONE listing per browser per day (the server adds it to the listing's counter; owners looking at their own listing don't count)
+    function listing(serviceId, sellerId) {
+        if (!serviceId || !/^[A-Za-z0-9_-]{1,128}$/.test(serviceId)) return;
+        var me = window.auth && window.auth.currentUser; if (me && sellerId && me.uid === sellerId) return;
+        var today = new Date().toISOString().slice(0, 10), key = 'ms_lv_' + serviceId;
+        try { if (localStorage.getItem(key) === today) return; localStorage.setItem(key, today); } catch (_) { if (seen('ms_s_lv_' + serviceId)) return; }
+        send('listing', undefined, serviceId);
     }
 
     // link the browser to the account as soon as the person is signed in (once per session & account)
@@ -62,7 +71,7 @@
         // a product / service page → its seller
         wrap(window.ServicesManager, 'openServiceDetail', function (serviceId) {
             var s = window.AppState && AppState.currentService;
-            if (s && s.id === serviceId && s.sellerId) store(s.sellerId);
+            if (s && s.id === serviceId && s.sellerId) { store(s.sellerId); listing(serviceId, s.sellerId); }
         });
     }
 
@@ -72,5 +81,5 @@
         var tries2 = 0, t2 = setInterval(function () { tries2++; hook(); if ((window.StoresManager && window.StoresManager.openStore.__tracked && window.ServicesManager && window.ServicesManager.openServiceDetail.__tracked) || tries2 > 40) clearInterval(t2); }, 500);
     }
     if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
-    window.MallTrack = { visit: visit, store: store };
+    window.MallTrack = { visit: visit, store: store, listing: listing };
 })();

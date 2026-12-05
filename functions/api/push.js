@@ -6,6 +6,9 @@
  *   subscribe    (login)   → store this device's subscription
  *   unsubscribe  (login)   → forget it
  *   test         (login)   → send a test push to MY devices
+ *   chatPing     (login)   → "you have a new chat message" for the OTHER side of one of my orders: creates a `notifications` doc
+ *                                  (so it shows in the bell AND is pushed by the next sweep). At most one per conversation per 5 minutes;
+ *                                  the message text itself is never sent.
  *   sweep        (cron / admin) → push every notification created in the last 20 minutes that was not pushed yet,
  *                                  then mark it `pushed`. Called every minute by cron-worker (see its wrangler.toml).
  *
@@ -16,7 +19,7 @@
  *      FIREBASE_PROJECT_ID, FIREBASE_SERVICE_ACCOUNT, ADMIN_UIDS (as the other APIs).
  * ============================================================================
  */
-import { verifyIdToken, fsGet, fsSet, fsDelete, fsQuery } from '../_shared/gcp.js';
+import { verifyIdToken, fsGet, fsSet, fsDelete, fsQuery, fsCreate } from '../_shared/gcp.js';
 import { sendWebPush } from '../_shared/webpush.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
@@ -56,6 +59,26 @@ async function unsubscribe(env, auth, body) {
 }
 
 const asSub = s => ({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } });
+const CHAT_PING_GAP = 5 * 60 * 1000;
+async function chatPing(env, auth, body) {
+    const orderId = String(body.orderId || '');
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(orderId)) throw err(400, 'orderId غير صالح');
+    const order = await fsGet(env, `orders/${orderId}`);
+    if (!order) throw err(404, 'الطلب غير موجود');
+    const fromBuyer = auth.uid === order.buyerId, fromSeller = auth.uid === (order.sellerId || order.heldSellerId);
+    if (!fromBuyer && !fromSeller) throw err(403, 'مش طرف في الطلب ده');
+    const to = fromBuyer ? (order.sellerId || order.heldSellerId) : order.buyerId;
+    if (!to || to === auth.uid || order.heldForDues) return { ok: true, skipped: true };      // nothing to tell (own order / held until dues are paid)
+    const key = `chat_ping/${orderId}_${to}`;
+    const prev = await fsGet(env, key).catch(() => null);
+    const last = prev ? (Date.parse(prev.lastAt) || 0) : 0;
+    if (last && Date.now() - last < CHAT_PING_GAP) return { ok: true, skipped: true };
+    await fsSet(env, key, { orderId, to, lastAt: new Date() }, true);
+    const who = clean(fromBuyer ? (order.buyerName || 'العميل') : (order.sellerName || 'التاجر'), 40);
+    await fsCreate(env, 'notifications', { userId: to, type: 'chat', title: '💬 رسالة جديدة', message: `${who} بعتلك رسالة في طلب «${clean(order.serviceTitle, 50)}»`, orderId, read: false, createdAt: new Date() });
+    return { ok: true };
+}
+
 function urlFor(n) { return n.orderId ? '/#orders' : (n.type === 'dues' ? '/#dues' : '/'); }
 
 // Deliver to a list of stored subscriptions; dead ones (404/410) are removed.
@@ -117,6 +140,7 @@ export async function onRequest(context) {
         switch (body.action) {
             case 'subscribe': return json(200, CORS, await subscribe(env, auth, body));
             case 'unsubscribe': return json(200, CORS, await unsubscribe(env, auth, body));
+            case 'chatPing': return json(200, CORS, await chatPing(env, auth, body));
             case 'test': {
                 if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) throw err(503, 'الإشعارات لسه مش مفعّلة من الإدارة');
                 const sent = await deliver(env, await subsOf(env, auth.uid), { title: 'مول الخدمات', body: '✅ الإشعارات شغالة على جهازك', url: '/', tag: 'test' });

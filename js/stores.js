@@ -511,7 +511,7 @@
 
         // «لوحة البيانات» — one place with everything about THIS store: listings, orders by status, sales, last-14-days chart,
         // rating, top listings, marketing clicks and the commission balance. Only real data we already hold is used
-        // (listing/order/dues docs); there is no view counter on listings, so no "views" number is shown.
+        // (listing/order/dues docs) + the per-listing view counter (js/analytics-track.js → /api/analytics).
         async _tabInsights(body, st) {
             const D = this._D, ar = isAr(), list = this._storeListings(), ids = new Set(list.map(x => x.id));
             const orders = D.orders.filter(o => ids.has(o.serviceId));
@@ -581,6 +581,10 @@
                     const v = r.visitors.split, c = r.customers, k = (val, lab, sub) => `<div class="text-center"><p class="text-xl font-black text-gray-900">${val}</p><p class="text-xs text-gray-500">${lab}</p>${sub ? `<p class="text-[11px] text-gray-400">${sub}</p>` : ''}</div>`;
                     vh.className = '';
                     vh.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-4">${k(v.total, ar ? 'زوار آخر 30 يوم' : 'Visitors, 30 days', `${v.new} ${ar ? 'جديد' : 'new'} · ${v.returning} ${ar ? 'عائد' : 'returning'}`)}${k(c.buyers, ar ? 'عملاء اشتروا' : 'Buyers')}${k((c.repeatRate || 0) + '%', ar ? 'نسبة العملاء العائدين' : 'Repeat rate', `${c.repeatBuyers || 0} ${ar ? 'اشتروا مرتين+' : 'bought 2+ times'}`)}${k(c.avgGapDays == null ? '—' : c.avgGapDays, ar ? 'يوم بين الطلبات' : 'Days between orders')}</div>`;
+                    // listing views (counted once per browser per listing per day; owners' own visits are ignored)
+                    const vw = r.views || { last30: 0, top: [] }, titleOf = Object.fromEntries(list.map(x => [x.id, x.title || x.id]));
+                    const topV = (vw.top || []).filter(t => titleOf[t.id]).slice(0, 5);
+                    vh.insertAdjacentHTML('beforeend', `<div class="mt-4 pt-4 border-t border-gray-100"><div class="grid grid-cols-2 gap-4 mb-3">${k(Number(vw.last30 || 0).toLocaleString('en-US'), ar ? 'مشاهدات المعروضات (30 يوم)' : 'Listing views (30 days)')}${k(orders.length && vw.last30 ? (Math.round(orders.length / vw.last30 * 1000) / 10) + '%' : '—', ar ? 'طلبات ÷ مشاهدات' : 'Orders ÷ views')}</div>${topV.length ? `<p class="text-xs font-bold text-gray-600 mb-1">${ar ? 'الأكثر مشاهدة' : 'Most viewed'}</p>${topV.map(t => `<div class="flex justify-between text-xs text-gray-600 py-0.5"><span class="truncate me-2">${escapeHtml(titleOf[t.id])}</span><b>${t.views}</b></div>`).join('')}` : `<p class="text-[11px] text-gray-400">${ar ? 'المشاهدات بتتسجّل من دلوقتي — هتظهر هنا مع أول زوار.' : 'Views are counted from now on — they appear here with the first visitors.'}</p>`}</div>`);
                 }
             } catch (e) { if (vh && body.contains(vh)) vh.textContent = ar ? 'بيانات الزوار غير متاحة حالياً.' : 'Visitor data unavailable.'; }
             const ch = body.querySelector('#stInsClicks');

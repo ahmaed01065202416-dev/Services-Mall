@@ -826,7 +826,18 @@
                   </div>`;
             }
         };
+        // A participant "deleted" a message: it is only HIDDEN (flag `deleted`) — the original stays on the server as evidence.
+        const onChanged = snap => {
+            if (!container) return;
+            const msg = { id: snap.key, ...snap.val() };
+            const i = _lastLoadedMessages.findIndex(m => m.id === msg.id);
+            if (i >= 0) _lastLoadedMessages[i] = msg;
+            _notifyMessagesChanged();
+            const el = container.querySelector(`[data-msg-id="${snap.key}"]`);
+            if (el) el.innerHTML = renderSafely(msg);
+        };
         ref.on('child_added', onAdded, onErr);
+        ref.on('child_changed', onChanged, () => {});
         // Only 'child_added' fires when data streams in; if the chat is
         // genuinely empty (a brand-new order with zero messages), nothing
         // ever fires at all, so show the placeholder after a short grace
@@ -842,7 +853,7 @@
             }
         }, 4000);
 
-        _chatListener = () => window.rtdb.ref(`chats/${orderId}/messages`).off('child_added', onAdded);
+        _chatListener = () => { const r = window.rtdb.ref(`chats/${orderId}/messages`); r.off('child_added', onAdded); r.off('child_changed', onChanged); };
     }
 
     // ── Render a single message ───────────────────────────────────────────────
@@ -856,6 +867,16 @@
         const isProductBrief = msg.type === 'product_order_brief';
         const isShippingUpdate = msg.type === 'shipping_update';
         const isAr       = AppState.language !== 'en';
+
+        // ── Hidden ("deleted") message — only a marker is shown; the original is kept server-side as evidence ──
+        if (msg.deleted === true) {
+            return `
+            <div class="flex ${isMine ? 'justify-end' : 'justify-start'} mb-1">
+              <div class="text-xs text-gray-400 italic bg-gray-50 border border-gray-100 rounded-2xl px-3 py-1.5">
+                <i class="fa-solid fa-ban text-[10px]"></i> ${isAr ? 'تم حذف هذه الرسالة' : 'This message was deleted'}
+              </div>
+            </div>`;
+        }
 
         // ── Shipping status update card ─────────────────────────────────────────
         if (isShippingUpdate) {
@@ -1008,18 +1029,13 @@
         </div>`;
     }
 
-    // ── Delete a message (sender only — enforced server-side too) ────────────
+    // ── Hide a message (sender only — enforced server-side too; the original is kept as evidence) ────────────
     function deleteMessage(msgId) {
         if (!_currentOrderId || !window.rtdb) return;
         const isAr = AppState.language !== 'en';
-        if (!confirm(isAr ? 'حذف هذه الرسالة نهائيًا؟' : 'Delete this message permanently?')) return;
-        window.rtdb.ref(`chats/${_currentOrderId}/messages/${msgId}`).remove()
-            .then(() => {
-                const el = document.querySelector(`[data-msg-id="${msgId}"]`);
-                if (el) el.remove();
-                _lastLoadedMessages = _lastLoadedMessages.filter(m => m.id !== msgId);
-                _notifyMessagesChanged();
-            })
+        if (!confirm(isAr ? 'حذف هذه الرسالة؟ هتختفي من المحادثة، لكن نسخة منها بتفضل محفوظة عند الإدارة كدليل في حالة أي نزاع.' : 'Delete this message? It will disappear from the chat, but a copy is kept by the platform as evidence in case of a dispute.')) return;
+        // never a real delete: set the `deleted` flag (database.rules.json blocks removing a message)
+        window.rtdb.ref(`chats/${_currentOrderId}/messages/${msgId}/deleted`).set(true)
             .catch(err => {
                 console.error('[Chat] deleteMessage error:', err);
                 showToast(isAr ? 'تعذّر حذف الرسالة' : 'Could not delete the message', 'error');
@@ -1066,6 +1082,17 @@
         window.flagSuspiciousContent({ orderId, userId: AppState.currentUser.uid, source: 'chat' }, text, kind);
     }
 
+    // «you have a new message» push for the other side — fire-and-forget; the server allows one per conversation per 5 minutes
+    // (and the text never leaves the chat). Also throttled here so a fast typist doesn't spam the endpoint.
+    function _pingChat(orderId) {
+        try {
+            const k = 'ms_cp_' + orderId, now = Date.now();
+            if (now - (Number(sessionStorage.getItem(k)) || 0) < 4 * 60 * 1000) return;
+            sessionStorage.setItem(k, String(now));
+        } catch (_) {}
+        try { Promise.resolve(window.secureApiCall('/api/push', 'chatPing', { orderId })).catch(() => {}); } catch (_) {}
+    }
+
     async function sendMessage() {
         const input = document.getElementById('chatInput');
         const text  = input?.value?.trim();
@@ -1090,6 +1117,7 @@
                 type:       'text',
                 createdAt:  firebase.database.ServerValue.TIMESTAMP,
             });
+            _pingChat(_currentOrderId);
             // Update order's lastMessageAt for sorting (non-critical, Firestore)
             window.db.collection(COLLECTIONS.ORDERS).doc(_currentOrderId)
                 .update({ lastMessageAt: _ts(), updatedAt: _ts() })
@@ -1135,6 +1163,7 @@
                     file:       { name: file.name, url, size: file.size, type: file.type },
                     createdAt:  firebase.database.ServerValue.TIMESTAMP,
                 });
+                _pingChat(_currentOrderId);
             } catch (err) {
                 hideLoading();
                 console.error('[Chat] sendFile error:', err);
@@ -1527,6 +1556,7 @@
         const filesFromMsgs = (msgs) => {
             const files = [];
             msgs.forEach(d => {
+                if (d.deleted === true) return;   // hidden messages don't show in the Files tab either
                 if ((d.type === 'file' || d.type === 'image') && d.file) {
                     files.push({ ...d.file, sentBy: d.senderName, sentAt: d.createdAt });
                 }
