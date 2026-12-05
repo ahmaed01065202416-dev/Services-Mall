@@ -27,7 +27,13 @@ const clean = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u00
 const err = (status, message) => { const e = new Error(message); e.status = status; return e; };
 const toMs = v => (v && v.toMillis ? v.toMillis() : (v instanceof Date ? v.getTime() : (Date.parse(v) || 0)));
 const docName = (env, path) => `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${path}`;
-const publicPayInfo = i => ({ vodafone: (i && i.vodafone) || '', instapay: (i && i.instapay) || '', bank: (i && i.bank) || '', fawry: (i && i.fawry) || '', note: (i && i.note) || '' });
+const publicPayInfo = i => ({ vodafone: (i && i.vodafone) || '', instapay: (i && i.instapay) || '', bank: (i && i.bank) || '', fawry: (i && i.fawry) || '', note: (i && i.note) || '',
+    // how the owner collects the money: cash to the courier / shipping company, cash to the provider in person, or his own wording
+    cashDelivery: !!(i && i.cashDelivery), cashInPerson: !!(i && i.cashInPerson), cashText: (i && i.cashText) || '', escrowOptIn: !!(i && i.escrowOptIn) });
+// Adds what the buyer's screen needs to word the message correctly (product vs service) and to decide whether the
+// guarantor (escrow) may be mentioned: only when the platform shows it AND the owner opted in AND he is not collecting cash.
+const decoratePay = (info, kind, cfg) => ({ ...info, kind: kind === 'product' || kind === 'products' ? 'product' : 'service',
+    escrowActive: !!(cfg && cfg.ESCROW_BADGE_VISIBLE && info.escrowOptIn && !info.cashDelivery && !info.cashInPerson) });
 const notify = (env, userId, title, message, extra = {}) =>
     fsCreate(env, 'notifications', { userId, type: 'dues', title, message, read: false, createdAt: new Date(), ...extra }).catch(e => console.warn('[dues] notify failed', e.message));
 
@@ -52,7 +58,7 @@ async function registerOrder(env, auth, body) {
     if (!orderId) throw err(400, 'رقم الطلب غير صالح');
     const [order, cfg] = await Promise.all([fsGet(env, `orders/${orderId}`), getCfg(env)]);
     if (!order || order.buyerId !== auth.uid) throw err(403, 'الطلب غير موجود');
-    const payOf = async sid => { const i = sid && await fsGet(env, `seller_pay_info/${sid}`).catch(() => null); return publicPayInfo(i); };
+    const payOf = async (sid, kind) => { const i = sid && await fsGet(env, `seller_pay_info/${sid}`).catch(() => null); return decoratePay(publicPayInfo(i), kind || order.listingType, cfg); };
     if (order.dueRecorded) return { ok: true, mode: order.paymentMode || 'direct', held: !!order.heldForDues, already: true, payInfo: await payOf(order.sellerId || order.heldSellerId) };
     if (!cfg.DUES_ENABLED || cfg.ONLINE_PAYMENT_VISIBLE) return { ok: true, mode: 'online', held: false };
 
@@ -70,7 +76,7 @@ async function registerOrder(env, auth, body) {
     const kind = kindOf(svc);
     const base = Math.max(0, Number(svc.price) || 0);        // the price comes from the listing, never from the browser
     const commission = commissionFor(cfg, kind, base);
-    const [dues, payInfo] = await Promise.all([getDues(env, sellerId), payOf(sellerId)]);
+    const [dues, payInfo] = await Promise.all([getDues(env, sellerId), payOf(sellerId, svc.listingType)]);
     const limit = limitFor(cfg, dues);
     const owedBefore = Number(dues.owed) || 0;
     const held = isBlocked(owedBefore, limit);               // already over the limit BEFORE this order → hide it
@@ -129,8 +135,12 @@ async function releaseHeld(env, sellerId) {
 // ── buyer / seller: how to pay the merchant directly ──────────────────────────────────────────────────
 async function savePayInfo(env, auth, body) {
     const f = k => clean(body[k], 120);
-    const info = { vodafone: f('vodafone'), instapay: f('instapay'), bank: f('bank'), fawry: f('fawry'), note: clean(body.note, 200), updatedAt: new Date() };
+    const info = { vodafone: f('vodafone'), instapay: f('instapay'), bank: f('bank'), fawry: f('fawry'), note: clean(body.note, 200),
+        cashDelivery: body.cashDelivery === true || body.cashDelivery === 'true', cashInPerson: body.cashInPerson === true || body.cashInPerson === 'true',
+        cashText: clean(body.cashText, 200), escrowOptIn: body.escrowOptIn === true || body.escrowOptIn === 'true', updatedAt: new Date() };
     await fsSet(env, `seller_pay_info/${auth.uid}`, info, true);
+    // Public mirror (no account numbers): lets product/service pages hide the guarantor badge for cash sellers. Server-only writes.
+    await fsSet(env, `seller_pay_public/${auth.uid}`, { cash: info.cashDelivery || info.cashInPerson, escrow: info.escrowOptIn, updatedAt: new Date() }, true).catch(e => console.warn('[dues] pay mirror failed', e.message));
     return { ok: true };
 }
 async function orderPayInfo(env, auth, body) {
@@ -140,7 +150,8 @@ async function orderPayInfo(env, auth, body) {
     const sellerId = order.sellerId || order.heldSellerId;
     if (order.buyerId !== auth.uid && sellerId !== auth.uid && !(await isAdminUid(env, auth.uid))) throw err(403, 'غير مصرح');
     const info = (await fsGet(env, `seller_pay_info/${sellerId}`).catch(() => null)) || {};
-    return { ok: true, info: { vodafone: info.vodafone || '', instapay: info.instapay || '', bank: info.bank || '', fawry: info.fawry || '', note: info.note || '' }, mode: order.paymentMode || 'online' };
+    const cfg = await getCfg(env);
+    return { ok: true, info: decoratePay(publicPayInfo(info), order.listingType, cfg), mode: order.paymentMode || 'online' };
 }
 
 // ── seller: balance, ledger, proofs ───────────────────────────────────────────────────────────────────
@@ -161,7 +172,7 @@ async function myDues(env, auth) {
         methods: Object.fromEntries(METHOD_KEYS.filter(k => methods[k].enabled).map(k => [k, methods[k]])),
         ledger: ledger.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 30).map(l => ({ orderId: l.orderId, title: l.title, base: l.base, commission: l.commission, held: !!l.held, createdAt: toMs(l.createdAt) })),
         proofs: proofs.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 15).map(p => ({ id: p.id, purpose: p.purpose || 'dues', planName: p.planName || '', amount: p.amount, approvedAmount: p.approvedAmount || 0, method: p.method, status: p.status, note: p.note || '', createdAt: toMs(p.createdAt) })),
-        payInfo: info ? { vodafone: info.vodafone || '', instapay: info.instapay || '', bank: info.bank || '', fawry: info.fawry || '', note: info.note || '' } : {},
+        payInfo: info ? publicPayInfo(info) : {},
     };
 }
 

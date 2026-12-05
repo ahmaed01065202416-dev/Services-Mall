@@ -286,7 +286,7 @@ function saveToStorage() {
     } catch(e) { console.warn('Storage save failed:', e); }
 }
 
-async function uploadFile(file, folder, filename, opts = {}) {
+async function _uploadFileRaw(file, folder, filename, opts = {}) {
     // ── Non-image files (PDF, ZIP, DOCX, video...) ────────────────────────
     // ⚠️ FIXED: this function used to force EVERY file — images and non-images
     // alike — through `new Image()` to compress it as a JPEG. For any file
@@ -379,6 +379,42 @@ async function uploadFile(file, folder, filename, opts = {}) {
         };
         reader.readAsDataURL(file);
     });
+}
+
+// ── Content-policy gate (see /content-policy) ───────────────────────────────────────────────────────
+// Every IMAGE goes through /api/moderate-image (a small copy of it) before it is accepted. Nudity / sexual content, sexualised
+// minors, gore, hate symbols and illegal goods are refused with a clear message. Fail-open: if the check cannot run (offline,
+// provider outage, not logged in) the upload proceeds — honest sellers are never blocked by an outage.
+async function _moderateDataUrl(dataUrl, source) {
+    try {
+        if (!window.auth || !window.auth.currentUser) return;
+        const small = await new Promise((resolve) => {
+            const img = new Image();
+            img.onerror = () => resolve(null);
+            img.onload = () => {
+                const MAX = 448, k = Math.min(1, MAX / Math.max(img.width, img.height));
+                const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                resolve(c.toDataURL('image/jpeg', 0.6));
+            };
+            img.src = dataUrl;
+        });
+        if (!small) return;
+        const token = await window.auth.currentUser.getIdToken();
+        const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 14000);
+        const resp = await fetch('/api/moderate-image', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ image: small, source: source || 'upload' }), signal: ctl.signal }).finally(() => clearTimeout(timer));
+        const data = await resp.json().catch(() => ({}));
+        if (data && data.success && data.allowed === false) {
+            throw Object.assign(new Error(data.message || (AppState.language === 'en' ? 'This image violates the content policy' : 'الصورة مخالفة لسياسة المحتوى')), { policyBlock: true });
+        }
+    } catch (e) { if (e && e.policyBlock) throw e; /* any other failure: fail-open */ }
+}
+
+async function uploadFile(file, folder, filename, opts = {}) {
+    const out = await _uploadFileRaw(file, folder, filename, opts);
+    const isImage = !!(file && file.type && file.type.startsWith('image/'));
+    if (isImage && !opts.skipModeration && typeof out === 'string' && out.startsWith('data:image/')) await _moderateDataUrl(out, folder);
+    return out;
 }
 
 // ── Formatting Helpers ────────────────────────────────────────────────────────
@@ -696,6 +732,35 @@ function contactLeakWarning(isAr) {
         : "🚫 Phone numbers, emails, or arranging off-platform contact/payment aren't allowed — this voids your protection and we can't publish it";
 }
 
+// ── Content policy: prohibited text (see /content-policy) ───────────────────────────────────────────
+// Same idea as the contact-leak scan: a client-side first line of defence on listings / store profiles / requests.
+// Sexual or nudity wording, illegal drugs and weapons for sale, and hate speech are refused before publishing.
+// (Arabic words are matched only when NOT glued to other Arabic letters, so ordinary words that merely contain them pass.)
+const _AR_B = '(?<![\\u0600-\\u06FF])', _AR_E = '(?![\\u0600-\\u06FF])';
+const PROHIBITED_TEXT_PATTERNS = [
+    { re: new RegExp(_AR_B + '(سكس|اباحي|اباحيه|إباحي|إباحية|اباحية|دعارة|دعاره|عاهرة|عاهره|شرموطة|شرموطه|نيك|عاري|عارية|عاريه|عراة|افلام\\s*جنس\\w*|صور\\s*عارية|مقاطع\\s*جنس\\w*)' + _AR_E, 'i'), kind: 'sexual' },
+    { re: /\b(porn\w*|xxx|nude|nudes|naked|erotic|hentai|sex\s*(video|chat|cam|tape)s?|escort\s*service)\b/i, kind: 'sexual' },
+    { re: new RegExp(_AR_B + '(حشيش|هيروين|كوكايين|ترامادول|استروكس|بانجو|مخدرات\\s*للبيع|بيع\\s*مخدرات)' + _AR_E, 'i'), kind: 'drugs' },
+    { re: /\b(cocaine|heroin|marijuana\s*for\s*sale|buy\s*weed)\b/i, kind: 'drugs' },
+    { re: new RegExp(_AR_B + '(بندقية|بندقيه|رشاش|مسدس\\s*خرطوش|سلاح\\s*ناري|بيع\\s*اسلحة|بيع\\s*أسلحة)' + _AR_E, 'i'), kind: 'weapons' },
+    { re: new RegExp(_AR_B + '(الموت\\s*ل\\w+|اقتل\\w*\\s+ال\\w+)' + _AR_E, 'i'), kind: 'hate' },
+];
+function scanForProhibitedText(text) {
+    if (!text) return null;
+    const t = String(text);
+    for (const p of PROHIBITED_TEXT_PATTERNS) if (p.re.test(t)) return p.kind;
+    return null;
+}
+function scanFieldsForProhibited(fields) {
+    for (const text of fields) { const kind = scanForProhibitedText(text); if (kind) return kind; }
+    return null;
+}
+function prohibitedTextWarning(isAr) {
+    return isAr
+        ? '🚫 المحتوى ده مخالف لسياسة المحتوى والآداب العامة (عري / محتوى جنسي / مخدرات / أسلحة / كراهية). عدّل النص وجرّب تاني. التفاصيل في صفحة «سياسة المحتوى».'
+        : '🚫 This text violates the content policy (nudity / sexual content / drugs / weapons / hate). Please edit it and try again.';
+}
+
 // ── Image Preview ─────────────────────────────────────────────────────────────
 function previewImage(input, previewId = 'serviceImagePreview') {
     const file = input.files[0];
@@ -836,6 +901,7 @@ Object.assign(window, {
     openModal, closeModal, showToast, showLoading, hideLoading,
     secureApiCall, sanitizeInput, escapeHtml, previewImage,
     scanForContactLeak, scanFieldsForContactLeak, flagSuspiciousContent, contactLeakWarning,
+    scanForProhibitedText, scanFieldsForProhibited, prohibitedTextWarning,
     calcPlatformFee, calcBuyerFee, calcSellerFee, addToCart, removeFromCart, clearCart, getCartTotals,
     navigateTo,
 });

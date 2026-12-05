@@ -13,7 +13,7 @@
             'nav.home':           'الرئيسية',
             'nav.services':       'الخدمات',
             'nav.browse':         'التصفّح',
-            'nav.orders':         'طلباتي',
+            'nav.orders':         'مشترياتي',
             'nav.cart':           'السلة',
             'nav.dashboard':      'لوحة التحكم',
             'nav.notifications':  'الإشعارات',
@@ -99,7 +99,7 @@
             'escrow.dispute_sent':'تم إرسال النزاع للمراجعة',
 
             // Orders
-            'orders.title':       'طلباتي',
+            'orders.title':       'مشترياتي',
             'orders.empty':       'لا توجد طلبات حتى الآن',
             'orders.workspace':   'مساحة العمل',
             'orders.status':      'الحالة',
@@ -170,7 +170,7 @@
             'nav.home':           'Home',
             'nav.services':       'Services',
             'nav.browse':         'Browse',
-            'nav.orders':         'My Orders',
+            'nav.orders':         'My Purchases',
             'nav.cart':           'Cart',
             'nav.dashboard':      'Dashboard',
             'nav.notifications':  'Notifications',
@@ -256,7 +256,7 @@
             'escrow.dispute_sent':'Dispute submitted for review',
 
             // Orders
-            'orders.title':       'My Orders',
+            'orders.title':       'My Purchases',
             'orders.empty':       'No orders yet',
             'orders.workspace':   'Workspace',
             'orders.status':      'Status',

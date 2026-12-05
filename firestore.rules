@@ -129,7 +129,12 @@ service cloud.firestore {
                                   'revisions','image','images','tags','active','status','recurring','updatedAt',
                                   'listingType','digitalDelivery','stockLimit','expiryDate',
                                   'orderMode','orderRules','structuredFields','shippingFee','shippingMode','returnDays','storeId',
-                                  'sellerName','sellerAvatar'])
+                                  'sellerName','sellerAvatar','priceUnit','priceNote','sortOrder','storePin','subCategory','isDigitalService','digitalInfo'])
+                      && request.resource.data.get('subCategory', '') is string && request.resource.data.get('subCategory', '').size() <= 40
+                      && request.resource.data.get('digitalInfo', {}) is map
+                      && request.resource.data.get('priceUnit', '') is string && request.resource.data.get('priceUnit', '').size() <= 20
+                      && request.resource.data.get('priceNote', '') is string && request.resource.data.get('priceNote', '').size() <= 80
+                      && request.resource.data.get('sortOrder', 0) is number && request.resource.data.get('storePin', false) is bool
                       && request.resource.data.price is number && request.resource.data.price > 0
                       && request.resource.data.get('returnDays', 0) is number
                       && request.resource.data.get('returnDays', 0) >= 0
@@ -669,6 +674,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ── order_archive (frozen order + chat evidence) — server-write only, admin-read only ──
+    // written by functions/_shared/evidence.js (dispute opened / before an admin delete);
+    // restored with /api/admin-delete {type:'restore'}. Nobody — not even the buyer/seller — can read or change it from the client.
+    match /order_archive/{id} {
+      allow read:  if isAdmin();
+      allow write: if false;
+    }
+
     // ── admin_actions (audit log — server-write only via admin-delete.js) ───
     match /admin_actions/{id} {
       allow read:  if isAdmin();
@@ -692,7 +705,7 @@ service cloud.firestore {
                     && (storeId == request.auth.uid || storeId.matches(request.auth.uid + '_[2-5]'))
                     && request.resource.data.ownerId == request.auth.uid
                     && request.resource.data.keys().hasOnly(['ownerId','name','description','logo','banner','tagline','themeColor','theme','layout','announcement','shippingPolicy','returnPolicy','country','city','categories','storeType','status','createdAt','updatedAt'])
-                    && request.resource.data.get('storeType', 'products') in ['products','services','affiliate']
+                    && request.resource.data.get('storeType', 'products') in ['products','services','affiliate','digital']
                     && request.resource.data.keys().hasAll(['ownerId','name','createdAt'])
                     && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
                     && request.resource.data.get('status', 'active') in ['active','paused']
@@ -705,8 +718,9 @@ service cloud.firestore {
       allow update: if isAdmin() || (
                       isSellerOwner(resource.data.ownerId) && isSeller() && !sellerBlocked()
                       && request.resource.data.diff(resource.data).affectedKeys()
-                           .hasOnly(['name','description','logo','banner','tagline','themeColor','theme','layout','announcement','shippingPolicy','returnPolicy','country','city','categories','storeType','status','updatedAt','productAnim','customTheme'])
-                      && request.resource.data.get('storeType', 'products') in ['products','services','affiliate']
+                           .hasOnly(['name','description','logo','banner','tagline','themeColor','theme','layout','announcement','shippingPolicy','returnPolicy','country','city','categories','storeType','status','updatedAt','productAnim','customTheme','sortMode'])
+                      && request.resource.data.get('sortMode', 'newest') in ['newest','bestselling','toprated','priceAsc','priceDesc','manual']
+                      && request.resource.data.get('storeType', 'products') in ['products','services','affiliate','digital']
                       && (!('storeType' in resource.data) || request.resource.data.storeType == resource.data.storeType)
                       && request.resource.data.get('productAnim', 'fade') in ['none','fade','zoom','flip','slide','wave','blur','spin','bounce','tilt','shine']
                       && (request.resource.data.get('customTheme', null) == null || request.resource.data.customTheme is map)
@@ -768,6 +782,11 @@ service cloud.firestore {
     }
     match /seller_pay_info/{uid} {
       allow read, write: if false;   // returned to the buyer of an order only, by /api/dues orderPayInfo
+    }
+    // Public, number-free mirror of how a seller collects money (cash vs. guarantor). Written by /api/dues only.
+    match /seller_pay_public/{uid} {
+      allow read:  if true;
+      allow write: if false;
     }
     match /affiliate_orders/{oid} {
       allow read:  if isSignedIn() && (request.auth.uid == resource.data.marketerId || request.auth.uid == resource.data.buyerId || isAdmin());

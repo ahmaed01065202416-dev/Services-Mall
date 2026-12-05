@@ -42,13 +42,37 @@
     const STORE_TYPES = [
         ['products', 'متجر منتجات', 'Products store', 'fa-box', 'بتبيع منتجات وتوصّلها للعميل — والدفع مباشرة مع عميلك', 'You sell products and ship them — customers pay you directly'],
         ['services', 'متجر خدمات', 'Services store', 'fa-toolbox', 'بتقدّم خدمات (تصميم، برمجة، صيانة...) والعميل بيطلبها منك', 'You offer services and customers order them from you'],
+        ['digital', 'متجر خدمات رقمية', 'Digital services store', 'fa-laptop-code', 'بتقدّم خدمات رقمية أونلاين (تصميم، برمجة، تسويق، كتابة، ذكاء اصطناعي...) وبتسلّمها ملفات أو روابط', 'You sell online-delivered services (design, dev, marketing, writing, AI...) delivered as files or links'],
         ['affiliate', 'متجر تسويق بالعمولة', 'Affiliate store', 'fa-link', 'بتعرض منتجات من منصات تانية (أمازون وغيرها) بلينك والعميل بيشتري من هناك', 'You showcase other platforms\' products by link; customers buy there'],
     ];
+    const isSvc = (t) => t === 'services' || t === 'digital';   // both behave as «services» stores everywhere
     const isType = (id) => STORE_TYPES.some(t => t[0] === id);
     const typeOf = (s) => (s && isType(s.storeType)) ? s.storeType : '';
     const typeInfo = (id) => STORE_TYPES.find(t => t[0] === id) || null;
     const typeLabel = (id) => { const t = typeInfo(id); return t ? (AppState.language !== 'en' ? t[1] : t[2]) : ''; };
     const isAr = () => AppState.language !== 'en';
+    // WHO the store is, in the words customers use: merchant (products) · service provider (services) · affiliate marketer.
+    const ROLES = { products: ['تاجر', 'Merchant', 'fa-store', 'bg-blue-50 text-blue-700 border-blue-200'], services: ['مقدم خدمة', 'Service provider', 'fa-user-gear', 'bg-purple-50 text-purple-700 border-purple-200'],
+                    digital: ['مقدم خدمة رقمية', 'Digital service provider', 'fa-laptop-code', 'bg-teal-50 text-teal-700 border-teal-200'],
+                    affiliate: ['تسويق بالعمولة', 'Affiliate marketing', 'fa-link', 'bg-orange-50 text-orange-700 border-orange-200'] };
+    const roleLabel = (id) => ROLES[id] ? (AppState.language !== 'en' ? ROLES[id][0] : ROLES[id][1]) : '';
+    const roleBadge = (id, big) => ROLES[id] ? `<span class="inline-flex items-center gap-1.5 border rounded-full font-black ${big ? 'text-sm px-4 py-1.5' : 'text-[11px] px-2.5 py-1'} ${ROLES[id][3]}"><i class="fa-solid ${ROLES[id][2]}"></i>${esc(roleLabel(id))}</span>` : '';
+    // Display order inside a store: pinned first, then the store's chosen mode (stores/<id>.sortMode, listings' sortOrder / storePin).
+    const SORT_MODES = [['newest', 'الأحدث أولاً', 'Newest first'], ['bestselling', 'الأكثر طلباً', 'Most ordered'], ['toprated', 'الأعلى تقييماً', 'Top rated'],
+                        ['priceAsc', 'السعر: الأقل أولاً', 'Price: low to high'], ['priceDesc', 'السعر: الأعلى أولاً', 'Price: high to low'], ['manual', 'ترتيب يدوي (أنا أحدده)', 'Manual (my order)']];
+    const sortItems = (items, mode) => {
+        const n = (x, k) => Number(x[k]) || 0, orders = (x) => n(x, 'orderCount') + n(x, 'ordersCount');
+        const newest = (a, b) => toMs(b.createdAt) - toMs(a.createdAt);
+        const by = {
+            newest,
+            bestselling: (a, b) => (orders(b) - orders(a)) || newest(a, b),
+            toprated: (a, b) => ((n(b, 'rating') * Math.log(2 + n(b, 'reviewCount'))) - (n(a, 'rating') * Math.log(2 + n(a, 'reviewCount')))) || newest(a, b),
+            priceAsc: (a, b) => (n(a, 'price') - n(b, 'price')) || newest(a, b),
+            priceDesc: (a, b) => (n(b, 'price') - n(a, 'price')) || newest(a, b),
+            manual: (a, b) => ((a.sortOrder == null ? 1e9 : n(a, 'sortOrder')) - (b.sortOrder == null ? 1e9 : n(b, 'sortOrder'))) || newest(a, b),
+        };
+        return items.slice().sort((a, b) => ((b.storePin ? 1 : 0) - (a.storePin ? 1 : 0)) || (by[mode] || by.newest)(a, b));
+    };
     const isCat = (id) => CATEGORIES.some(c => c[0] === id);
     const catOf = (id) => CATEGORIES.find(c => c[0] === id);
     const catLabel = (id) => { const c = catOf(id); return c ? (isAr() ? c[1] : c[2]) : ''; };
@@ -81,12 +105,12 @@
               <p class="text-xs text-gray-400 truncate"><i class="fa-solid fa-location-dot"></i> ${esc([countryName(s.country), s.city].filter(Boolean).join(' — ') || '—')}</p></div>
           </div>
           <p class="text-xs text-gray-500 line-clamp-2 min-h-[2rem]">${esc(s.description || '')}</p>
-          ${(typeOf(s) || catIds(s).length) ? `<div class="st-tags">${typeOf(s) ? `<span class="st-tag"><i class="fa-solid ${typeInfo(typeOf(s))[3]}"></i> ${esc(typeLabel(typeOf(s)))}</span>` : ''}${catIds(s).slice(0, typeOf(s) ? 1 : 2).map(id => `<span class="st-tag">${esc(catLabel(id))}</span>`).join('')}</div>` : ''}
+          ${(typeOf(s) || catIds(s).length) ? `<div class="st-tags">${typeOf(s) ? `<span class="st-tag"><i class="fa-solid ${typeInfo(typeOf(s))[3]}"></i> ${esc(roleLabel(typeOf(s)))}</span>` : ''}${catIds(s).slice(0, typeOf(s) ? 1 : 2).map(id => `<span class="st-tag">${esc(catLabel(id))}</span>`).join('')}</div>` : ''}
         </button>`;
     }
 
     const StoresManager = {
-        COUNTRIES, countryName, isFeatured, CATEGORIES,
+        COUNTRIES, countryName, isFeatured, CATEGORIES, sortItems, roleBadge, roleLabel,
         _all: [],
         _cat: '',
         _TTL: 60000,
@@ -206,7 +230,7 @@
             // The store's kind decides what its page shows: products → only products, services → only services, affiliate → only link products.
             const ty = typeOf(store);
             if (ty === 'products') items = items.filter(x => x.listingType === 'product');
-            else if (ty === 'services') items = items.filter(x => x.listingType !== 'product');
+            else if (isSvc(ty)) items = items.filter(x => x.listingType !== 'product');
             else if (ty === 'affiliate') items = [];
             let affCount = 0;
             if (ty === 'affiliate') { try { const sn = await window.db.collection('affiliate_products').where('storeId', '==', storeId).where('active', '==', true).limit(100).get(); affCount = sn.docs.filter(d => !d.data().blocked).length; } catch (_) {} }
@@ -216,6 +240,7 @@
             const rev = items.reduce((n, x) => n + (Number(x.reviewCount) || 0), 0);
             const avg = rev ? items.reduce((n, x) => n + (Number(x.rating) || 0) * (Number(x.reviewCount) || 0), 0) / rev : 0;
             const banner = store && store.banner ? `url('${esc(store.banner)}') center/cover` : `linear-gradient(135deg, ${color}, ${color}cc)`;
+            items = sortItems(items, (store && store.sortMode) || 'newest');   // pinned first, then the owner's chosen order
             this._items = items;
             // "Hero product" for themes that spotlight one item: best reviewed, else first with a picture.
             const heroItem = items.slice().sort((a, b) => ((Number(b.reviewCount) || 0) * (Number(b.rating) || 0)) - ((Number(a.reviewCount) || 0) * (Number(a.rating) || 0)))[0];
@@ -228,6 +253,8 @@
                 desc: store && store.description, announcement: store && store.announcement,
                 shippingPolicy: store && store.shippingPolicy, returnPolicy: store && store.returnPolicy, hero,
             }) : '';
+            // Who this store is, written at the very top: merchant / service provider / affiliate marketing.
+            if (head) { const roleTy = ty || (items.some(x => x.listingType === 'product') ? 'products' : 'services'); head.insertAdjacentHTML('afterbegin', `<div data-store-role class="max-w-5xl mx-auto px-4 pt-3 flex justify-center">${roleBadge(roleTy, true)}</div>`); }
             if (head && store && !head.querySelector('[data-store-share]')) { head.insertAdjacentHTML('beforeend', `<div data-store-share class="max-w-5xl mx-auto px-4">${this.shareBarHtml(storeId, name, true)}</div>`); }
             const grid = document.getElementById('storeProductsGrid');
             if (grid) {
@@ -235,12 +262,12 @@
                 grid.className = layout === 'list' ? 'grid grid-cols-1 gap-5 max-w-3xl mx-auto' : layout === 'grid4' ? 'grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5' : 'grid sm:grid-cols-2 lg:grid-cols-3 gap-5';
             }
             const emptyEl = document.getElementById('storeProductsEmpty');
-            if (emptyEl) emptyEl.textContent = ty === 'services' ? (isAr() ? 'مفيش خدمات في المتجر ده لسه' : 'No services in this store yet') : (isAr() ? 'مفيش منتجات في المتجر ده لسه' : 'No products in this store yet');
+            if (emptyEl) emptyEl.textContent = isSvc(ty) ? (isAr() ? 'مفيش خدمات في المتجر ده لسه' : 'No services in this store yet') : (isAr() ? 'مفيش منتجات في المتجر ده لسه' : 'No products in this store yet');
             if (ty === 'affiliate') { if (grid) grid.innerHTML = ''; if (emptyEl) emptyEl.classList.add('hidden'); }
             else if (window.ServicesManager) ServicesManager._renderServiceCards(items, 'storeProductsGrid', 'storeProductsEmpty');
             if (window.StoreExtras) StoreExtras.setup('storeProductsGrid', store && store.productAnim, store && store.customTheme);
             const affBox = document.getElementById('storeAffGrid');
-            if (ty === 'products' || ty === 'services') { if (affBox) affBox.innerHTML = ''; }   // other kinds never show link products
+            if (ty === 'products' || isSvc(ty)) { if (affBox) affBox.innerHTML = ''; }   // other kinds never show link products
             else if (window.AffiliateUI) AffiliateUI.renderStoreProducts(storeId, affBox, { main: ty === 'affiliate' });
         },
 
@@ -325,7 +352,7 @@
             const uid = AppState.currentUser.uid, id = this._D.cur;
             const ty = typeOf(this._store());
             return this._D.listings.filter(x => (x.storeId || uid) === id)      // listings without a storeId belong to the first store
-                .filter(x => ty === 'products' ? x.listingType === 'product' : ty === 'services' ? x.listingType !== 'product' : ty === 'affiliate' ? false : true);
+                .filter(x => ty === 'products' ? x.listingType === 'product' : isSvc(ty) ? x.listingType !== 'product' : ty === 'affiliate' ? false : true);
         },
         setStore(id) { this._D.cur = id; this._renderDash(); },
         setTab(t) { this._D.tab = t; this._renderDash(); },
@@ -364,13 +391,13 @@
                 document.body.appendChild(ov);
                 const done = (v) => { ov.remove(); resolve(v); };
                 const pickedType = () => (ov.querySelector('input[name=miType]:checked') || {}).value || '';
-                ov.querySelectorAll('input[name=miType]').forEach(r => { r.onchange = () => { ov.querySelector('#miCatsBox').classList.toggle('hidden', pickedType() === 'services'); }; });
+                ov.querySelectorAll('input[name=miType]').forEach(r => { r.onchange = () => { ov.querySelector('#miCatsBox').classList.toggle('hidden', isSvc(pickedType())); }; });
                 ov.querySelector('#mic').onclick = () => done(null);
                 ov.querySelector('#mio').onclick = () => {
                     const name = ov.querySelector('#miv').value.trim(), storeType = pickedType();
                     if (name.length < 2) { showToast(isAr() ? 'اكتب اسم المتجر' : 'Enter a store name', 'warning'); return; }
                     if (!isType(storeType)) { showToast(isAr() ? 'اختار نوع المتجر الأول' : 'Pick the store type first', 'warning'); return; }
-                    const cats = storeType === 'services' ? ['services'] : pickedCats('miCats');
+                    const cats = isSvc(storeType) ? ['services'] : pickedCats('miCats');
                     if (!cats.length) { showToast(isAr() ? 'اختار نوع واحد على الأقل لمتجرك' : 'Pick at least one category', 'warning'); return; }
                     done({ name, categories: cats, storeType });
                 };
@@ -391,6 +418,7 @@
             if (!storeType) { showToast(isAr() ? 'اختار نوع المتجر الأول' : 'Pick the store type first', 'warning'); return; }
             if (!categories.length) { showToast(isAr() ? 'اختار نوع واحد على الأقل لمتجرك' : 'Pick at least one store type', 'warning'); return; }
             if (clean.length < 2) { showToast(isAr() ? 'اكتب اسم المتجر' : 'Enter a store name', 'warning'); return; }
+            if (window.scanFieldsForProhibited && window.scanFieldsForProhibited([clean])) { showToast(window.prohibitedTextWarning(isAr()), 'error'); return; }
             const leak = window.scanFieldsForContactLeak && window.scanFieldsForContactLeak([clean]);
             if (leak) { showToast(window.contactLeakWarning(isAr()), 'error'); return; }
             showLoading();
@@ -415,8 +443,13 @@
             }
             // Tabs follow the store type: products → «المنتجات»; services → «الخدمات»; affiliate → its link products only; (older untyped stores keep all).
             const ty = typeOf(st);
-            const tabs = [['overview', 'fa-chart-pie', isAr() ? 'نظرة عامة' : 'Overview'], ['insights', 'fa-chart-line', isAr() ? 'لوحة البيانات' : 'Dashboard']];
-            if (ty !== 'affiliate') tabs.push(['products', ty === 'services' ? 'fa-toolbox' : 'fa-box', ty === 'services' ? (isAr() ? 'الخدمات' : 'Services') : (isAr() ? 'المنتجات' : 'Products')]);
+            const tabs = [['overview', 'fa-chart-pie', isAr() ? 'نظرة عامة' : 'Overview'], ['insights', 'fa-chart-line', isAr() ? 'لوحة البيانات' : 'Insights']];
+            if (ty !== 'affiliate') {
+                const _ids = new Set(this._storeListings().map(x => x.id)), _P = (window.ORDER_STATUS || {}).PENDING;
+                const _newN = D.orders.filter(o => _ids.has(o.serviceId) && o.status === _P).length;
+                tabs.push(['orders', 'fa-inbox', (isAr() ? 'طلبات المتجر' : 'Store orders') + (_newN ? ` (${_newN})` : '')]);
+            }
+            if (ty !== 'affiliate') tabs.push(['products', isSvc(ty) ? 'fa-toolbox' : 'fa-box', isSvc(ty) ? (isAr() ? 'الخدمات' : 'Services') : (isAr() ? 'المنتجات' : 'Products')]);
             if (ty === '' || ty === 'affiliate') tabs.push(['affiliate', 'fa-link', ty === 'affiliate' ? (isAr() ? 'المنتجات' : 'Products') : (isAr() ? 'منتجات التسويق' : 'Marketing products')]);
             tabs.push(['settings', 'fa-gear', isAr() ? 'الإعدادات' : 'Settings'], ['design', 'fa-palette', isAr() ? 'التصميم' : 'Design'], ['promo', 'fa-star', isAr() ? 'الظهور في الأول' : 'Promote']);
             if (!tabs.some(t => t[0] === D.tab)) D.tab = 'overview';
@@ -435,8 +468,40 @@
               <button data-on-click="StoresManager.setTab('${t[0]}')" class="whitespace-nowrap px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${D.tab === t[0] ? 'bg-navy-800 text-white' : 'bg-white border border-gray-100 text-gray-600 hover:bg-gray-50'}"><i class="fa-solid ${t[1]}"></i>${t[2]}</button>`).join('')}</div>
             <div id="storeTabBody"></div>`;
             const body = document.getElementById('storeTabBody');
-            ({ overview: this._tabOverview, insights: this._tabInsights, products: this._tabProducts, settings: this._tabSettings, design: this._tabDesign, promo: this._tabPromo, affiliate: this._tabAffiliate }[D.tab] || this._tabOverview).call(this, body, st);
+            ({ overview: this._tabOverview, insights: this._tabInsights, products: this._tabProducts, settings: this._tabSettings, design: this._tabDesign, promo: this._tabPromo, affiliate: this._tabAffiliate, orders: this._tabOrders }[D.tab] || this._tabOverview).call(this, body, st);
         },
+
+        // «طلبات المتجر» — every order that arrived at THIS store (customers' orders), with filters and the details a seller needs.
+        // (The buyer-side list lives in «مشترياتي» on the main menu.)
+        _tabOrders(body, st) {
+            const S = window.ORDER_STATUS || {}, ids = new Map(this._storeListings().map(x => [x.id, x]));
+            const all = this._D.orders.filter(o => ids.has(o.serviceId)).sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt));
+            const f = this._ordersFilter || 'all';
+            const isDone = o => o.status === S.COMPLETED, isLost = o => [S.CANCELLED, S.REFUNDED].includes(o.status);
+            const groups = { all: () => true, new: o => o.status === S.PENDING, open: o => !isDone(o) && !isLost(o) && o.status !== S.PENDING, done: isDone, lost: isLost };
+            const label = { all: isAr() ? 'الكل' : 'All', new: isAr() ? 'جديدة' : 'New', open: isAr() ? 'جارية' : 'In progress', done: isAr() ? 'مكتملة' : 'Completed', lost: isAr() ? 'ملغاة / مرتجعة' : 'Cancelled' };
+            const list = all.filter(groups[f] || groups.all);
+            const dateOf = (t) => toMs(t) ? new Date(toMs(t)).toLocaleDateString(isAr() ? 'ar-EG' : 'en-GB') : '—';
+            const chips = Object.keys(label).map(k => `<button type="button" data-on-click="StoresManager.setOrdersFilter('${k}')" class="px-4 py-2 rounded-xl text-sm font-bold ${f === k ? 'bg-navy-800 text-white' : 'bg-white border border-gray-100 text-gray-600'}">${label[k]} <span class="opacity-70">${all.filter(groups[k]).length}</span></button>`).join('');
+            const pay = o => o.paymentMode === 'direct' ? (isAr() ? 'دفع مباشر مع العميل' : 'Direct payment') : (o.paymentStatus === 'paid' || o.escrowHeld ? (isAr() ? 'مدفوع (محجوز بالمنصة)' : 'Paid (held)') : (isAr() ? 'لم يُدفع بعد' : 'Not paid yet'));
+            const ship = o => { const i = o.shippingInfo || {}; return (i.fullName || i.phone || i.address) ? `<div class="text-xs text-gray-600 mt-2 bg-gray-50 rounded-lg p-2"><i class="fa-solid fa-truck me-1"></i>${esc([i.fullName, i.phone, i.address].filter(Boolean).join(' — '))}</div>` : ''; };
+            body.innerHTML = `
+            <div class="flex flex-wrap gap-2 mb-4">${chips}</div>
+            ${list.length ? `<div class="space-y-3">${list.map(o => {
+                const x = ids.get(o.serviceId) || {}, unit = window.ServicesManager && window.ServicesManager._priceUnitLabel ? window.ServicesManager._priceUnitLabel(x, isAr()) : '';
+                return `<div class="bg-white rounded-2xl border ${o.status === S.PENDING ? 'border-amber-300' : 'border-gray-100'} shadow-sm p-4">
+                  <div class="flex flex-wrap items-start gap-3 justify-between">
+                    <div class="min-w-0"><p class="font-black text-gray-900 truncate">${esc(o.serviceTitle || '—')}</p>
+                      <p class="text-sm text-gray-500 mt-0.5"><i class="fa-solid fa-user me-1"></i>${esc(o.buyerName || '—')} · ${dateOf(o.createdAt)} · #${esc(String(o.id).slice(-6))}</p></div>
+                    <div class="text-end"><p class="font-black text-gray-900">${formatCurrency(o.price || 0)}${unit ? ` <span class="text-[11px] text-gray-500">/ ${esc(unit)}</span>` : ''}</p><span class="status-badge ${getStatusClass(o.status)} text-[11px]">${getStatusText(o.status)}</span></div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2 mt-2 text-xs text-gray-500"><span class="bg-gray-100 rounded-full px-2.5 py-1">${esc(pay(o))}</span>${o.listingType === 'product' ? `<span class="bg-blue-50 text-blue-700 rounded-full px-2.5 py-1">${isAr() ? 'منتج' : 'Product'}</span>` : `<span class="bg-purple-50 text-purple-700 rounded-full px-2.5 py-1">${isAr() ? 'خدمة' : 'Service'}</span>`}</div>
+                  ${o.requestDetails ? `<p class="text-sm text-gray-600 mt-2 line-clamp-2">${esc(o.requestDetails)}</p>` : ''}${ship(o)}
+                  <div class="mt-3"><button data-on-click="openWorkspace('${esc(o.id)}')" class="btn-primary px-5 py-2 text-sm"><i class="fa-solid fa-comments me-1"></i>${isAr() ? 'فتح الطلب والمحادثة' : 'Open order & chat'}</button></div>
+                </div>`;
+            }).join('')}</div>` : `<div class="text-center bg-white rounded-2xl border border-dashed border-gray-200 py-14 text-gray-400"><i class="fa-solid fa-inbox text-4xl mb-3"></i><p class="font-bold">${isAr() ? 'لسه مفيش طلبات على المتجر ده' : 'No orders for this store yet'}</p></div>`}`;
+        },
+        setOrdersFilter(k) { this._ordersFilter = k; this._renderDash(); },
 
         // «منتجات التسويق» — external-link products + tracked orders + dues/subscription (js/affiliate.js).
         async _tabAffiliate(body) {
@@ -525,17 +590,22 @@
         _tabOverview(body, st) {
             const list = this._storeListings(), ids = new Set(list.map(x => x.id));
             const orders = this._D.orders.filter(o => ids.has(o.serviceId));
-            const done = orders.filter(o => o.status === 'completed');
-            const sales = done.reduce((n, o) => n + (Number(o.price) || 0), 0);
-            const open = orders.filter(o => ['payment_held', 'in_progress', 'revision', 'delivered', 'disputed'].includes(o.status)).length;
+            const S = window.ORDER_STATUS || {};
+            const isLost = o => [S.CANCELLED, S.REFUNDED].includes(o.status), isDone = o => o.status === S.COMPLETED;
+            const isOpen = o => !isDone(o) && !isLost(o) && o.status !== S.PENDING;
+            const done = orders.filter(isDone), lost = orders.filter(isLost), open = orders.filter(isOpen), pending = orders.filter(o => o.status === S.PENDING);
+            const sales = done.reduce((n, o) => n + (Number(o.price) || 0), 0), pipeline = open.reduce((n, o) => n + (Number(o.price) || 0), 0);
+            const buyers = new Set(orders.map(o => o.buyerId)), repeat = Array.from(buyers).filter(b => orders.filter(o => o.buyerId === b).length > 1).length;
             const rev = list.reduce((n, x) => n + (Number(x.reviewCount) || 0), 0);
             const avg = rev ? list.reduce((n, x) => n + (Number(x.rating) || 0) * (Number(x.reviewCount) || 0), 0) / rev : 0;
+            const views = list.reduce((n, x) => n + (Number(x.views) || 0), 0);
             const f = isFeatured(st);
             const ty = typeOf(st), affs = this._D.aff.filter(a => (a.storeId || AppState.currentUser.uid) === st.id);
+            const activeCount = list.filter(x => x.active !== false && x.status !== 'paused').length;
             const itemCount = list.length + (ty === 'affiliate' || ty === '' ? affs.length : 0);
-            const itemLabel = ty === 'services' ? (isAr() ? 'خدمات' : 'Services') : ty === 'products' ? (isAr() ? 'منتجات' : 'Products') : ty === 'affiliate' ? (isAr() ? 'منتجات التسويق' : 'Marketing products') : (isAr() ? 'منتجات وخدمات' : 'Listings');
-            const firstLabel = ty === 'services' ? (isAr() ? 'أضف أول خدمة' : 'Add your first service') : (isAr() ? 'أضف أول منتج' : 'Add your first product');
-            const policyTodo = ty === 'affiliate' ? [] : ty === 'services'
+            const itemLabel = isSvc(ty) ? (isAr() ? 'خدمات' : 'Services') : ty === 'products' ? (isAr() ? 'منتجات' : 'Products') : ty === 'affiliate' ? (isAr() ? 'منتجات التسويق' : 'Marketing products') : (isAr() ? 'منتجات وخدمات' : 'Listings');
+            const firstLabel = isSvc(ty) ? (isAr() ? 'أضف أول خدمة' : 'Add your first service') : (isAr() ? 'أضف أول منتج' : 'Add your first product');
+            const policyTodo = ty === 'affiliate' ? [] : isSvc(ty)
                 ? [[!!st.returnPolicy, isAr() ? 'حدد سياسة الإلغاء والتعديل' : 'Add a cancellation policy', 'settings']]
                 : [[!!(st.shippingPolicy && st.returnPolicy), isAr() ? 'حدد سياسة الشحن والاسترجاع' : 'Add shipping & return policy', 'settings']];
             const todo = [
@@ -544,15 +614,79 @@
                 ...policyTodo, [itemCount > 0, firstLabel, ty === 'affiliate' ? 'affiliate' : 'products'],
             ];
             const card = (ic, col, v, l) => `<div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4"><div class="w-10 h-10 rounded-xl ${col} flex items-center justify-center mb-2"><i class="fa-solid ${ic}"></i></div><p class="text-2xl font-black text-gray-900">${v}</p><p class="text-xs text-gray-500">${l}</p></div>`;
-            body.innerHTML = `
-            ${this.shareBarHtml(st.id, st.name)}
-            <div class="grid grid-cols-2 ${ty === 'affiliate' ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-4 mb-6">
-              ${card('fa-box', 'bg-blue-50 text-blue-600', itemCount, itemLabel)}
-              ${ty === 'affiliate' ? `${card('fa-arrow-pointer', 'bg-amber-50 text-amber-600', affs.reduce((n, a) => n + (Number(a.clicks) || 0), 0), isAr() ? 'ضغطات على «اشتري»' : 'Buy clicks')}
-              ${card('fa-circle-check', 'bg-green-50 text-green-600', affs.reduce((n, a) => n + (Number(a.confirmedCount) || 0), 0), isAr() ? 'طلبات مؤكدة' : 'Confirmed orders')}` : `${card('fa-bag-shopping', 'bg-amber-50 text-amber-600', open, isAr() ? 'طلبات جارية' : 'Open orders')}
-              ${card('fa-sack-dollar', 'bg-green-50 text-green-600', formatCurrency(sales), isAr() ? 'مبيعات مكتملة' : 'Completed sales')}
-              ${card('fa-star', 'bg-yellow-50 text-yellow-500', rev ? avg.toFixed(1) + ' <span class="text-sm text-gray-400">(' + rev + ')</span>' : '—', isAr() ? 'التقييم' : 'Rating')}`}
+            const row = (k, v) => `<div class="flex justify-between gap-3 py-2 border-b border-gray-50 text-sm"><span class="text-gray-500">${k}</span><span class="font-bold text-gray-900 text-end">${v}</span></div>`;
+            const dateOf = (t) => toMs(t) ? new Date(toMs(t)).toLocaleDateString(isAr() ? 'ar-EG' : 'en-GB') : '—';
+            const roleTy = ty || (list.some(x => x.listingType === 'product') ? 'products' : 'services');
+
+            // per-listing performance
+            const perItem = list.map(x => { const os = orders.filter(o => o.serviceId === x.id); return { x, count: os.length, sales: os.filter(isDone).reduce((n, o) => n + (Number(o.price) || 0), 0) }; })
+                .sort((a, b) => (b.count - a.count) || (b.sales - a.sales)).slice(0, 6);
+            const maxCount = Math.max(1, ...perItem.map(r => r.count));
+            const recent = orders.slice().sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 8);
+
+            const info = `
+            <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-5">
+              <div class="flex flex-wrap items-center gap-4 mb-3">
+                <img loading="lazy" decoding="async" src="${esc(st.logo || fallbackLogo(st.name))}" class="w-16 h-16 rounded-2xl object-cover border border-gray-100" data-on-error="this.src='${fallbackLogo(st.name)}'">
+                <div class="min-w-0 flex-1"><h2 class="text-xl font-black text-gray-900 truncate">${esc(st.name || '—')}</h2>
+                  <div class="flex flex-wrap items-center gap-2 mt-1">${roleBadge(roleTy, true)}
+                    <span class="text-xs font-bold px-2.5 py-1 rounded-full ${st.status === 'paused' ? 'bg-gray-100 text-gray-600' : 'bg-green-50 text-green-700'}">${st.status === 'paused' ? (isAr() ? 'موقوف' : 'Paused') : (isAr() ? 'نشط' : 'Active')}</span>
+                    ${f ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700"><i class="fa-solid fa-star"></i> ${isAr() ? 'متجر مميز' : 'Featured'}</span>` : ''}</div></div>
+              </div>
+              <div class="grid sm:grid-cols-2 gap-x-4" data-style="column-gap:2rem">
+                ${row(isAr() ? 'تاريخ الإنشاء' : 'Created', dateOf(st.createdAt))}
+                ${row(isAr() ? 'الموقع' : 'Location', esc([countryName(st.country), st.city].filter(Boolean).join(' — ') || '—'))}
+                ${row(isAr() ? 'التصنيفات' : 'Categories', esc(catIds(st).map(catLabel).join('، ') || (isSvc(ty) ? (isAr() ? 'خدمات' : 'Services') : '—')))}
+                ${row(isAr() ? 'ترتيب العرض' : 'Display order', esc((SORT_MODES.find(m => m[0] === (st.sortMode || 'newest')) || SORT_MODES[0])[isAr() ? 1 : 2]))}
+                ${row(isAr() ? 'الإعلانات النشطة' : 'Active listings', activeCount + ' / ' + list.length)}
+                ${row(isAr() ? 'الزيارات (مشاهدات الإعلانات)' : 'Listing views', views ? views.toLocaleString('en-US') : '—')}
+              </div>
+            </div>`;
+
+            const kpis = ty === 'affiliate'
+                ? `<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                    ${card('fa-link', 'bg-blue-50 text-blue-600', itemCount, itemLabel)}
+                    ${card('fa-arrow-pointer', 'bg-amber-50 text-amber-600', affs.reduce((n, a) => n + (Number(a.clicks) || 0), 0), isAr() ? 'ضغطات على «اشتري»' : 'Buy clicks')}
+                    ${card('fa-circle-check', 'bg-green-50 text-green-600', affs.reduce((n, a) => n + (Number(a.confirmedCount) || 0), 0), isAr() ? 'طلبات مؤكدة' : 'Confirmed orders')}
+                    ${card('fa-percent', 'bg-purple-50 text-purple-600', (() => { const c = affs.reduce((n, a) => n + (Number(a.clicks) || 0), 0), k = affs.reduce((n, a) => n + (Number(a.confirmedCount) || 0), 0); return c ? (k / c * 100).toFixed(1) + '%' : '—'; })(), isAr() ? 'نسبة التحويل' : 'Conversion')}
+                  </div>`
+                : `<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+                    ${card('fa-box', 'bg-blue-50 text-blue-600', itemCount, itemLabel)}
+                    ${card('fa-inbox', 'bg-indigo-50 text-indigo-600', orders.length, isAr() ? 'إجمالي الطلبات' : 'Total orders')}
+                    ${card('fa-bell', 'bg-rose-50 text-rose-600', pending.length, isAr() ? 'طلبات جديدة تنتظر ردك' : 'Awaiting your reply')}
+                    ${card('fa-bag-shopping', 'bg-amber-50 text-amber-600', open.length, isAr() ? 'طلبات جارية' : 'Open orders')}
+                    ${card('fa-circle-check', 'bg-green-50 text-green-600', done.length, isAr() ? 'طلبات مكتملة' : 'Completed')}
+                    ${card('fa-ban', 'bg-gray-100 text-gray-600', lost.length, isAr() ? 'ملغاة / مرتجعة' : 'Cancelled / refunded')}
+                    ${card('fa-sack-dollar', 'bg-green-50 text-green-600', formatCurrency(sales), isAr() ? 'مبيعات مكتملة' : 'Completed sales')}
+                    ${card('fa-hourglass-half', 'bg-yellow-50 text-yellow-600', formatCurrency(pipeline), isAr() ? 'قيمة الطلبات الجارية' : 'Open orders value')}
+                    ${card('fa-receipt', 'bg-teal-50 text-teal-600', done.length ? formatCurrency(sales / done.length) : '—', isAr() ? 'متوسط قيمة الطلب' : 'Average order')}
+                    ${card('fa-users', 'bg-sky-50 text-sky-600', buyers.size + (buyers.size ? ` <span class="text-sm text-gray-400">(${repeat} ${isAr() ? 'متكرر' : 'repeat'})</span>` : ''), isAr() ? 'عملاء' : 'Customers')}
+                    ${card('fa-star', 'bg-yellow-50 text-yellow-500', rev ? avg.toFixed(1) + ' <span class="text-sm text-gray-400">(' + rev + ')</span>' : '—', isAr() ? 'التقييم' : 'Rating')}
+                    ${card('fa-eye', 'bg-slate-50 text-slate-600', views ? views.toLocaleString('en-US') : '—', isAr() ? 'مشاهدات' : 'Views')}
+                  </div>`;
+
+            const charts = ty === 'affiliate' ? '' : `
+            <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-6">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h3 class="font-black text-gray-900">${isAr() ? 'أداء المتجر' : 'Store performance'}</h3>
+                <div class="flex gap-1" id="stChartTabs">${[7, 30, 90].map((n, i) => `<button type="button" data-n="${n}" class="px-3 py-1 rounded-lg text-xs font-bold ${i === 1 ? 'bg-navy-800 text-white' : 'bg-gray-100 text-gray-600'}">${n} ${isAr() ? 'يوم' : 'd'}</button>`).join('')}</div></div>
+              <div class="grid lg:grid-cols-3 gap-6"><div class="lg:col-span-2" id="stChartMain"></div><div id="stChartSide"></div></div>
             </div>
+            <div class="grid lg:grid-cols-2 gap-6 mb-6">
+              <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5"><h3 class="font-black text-gray-900 mb-3">${isSvc(ty) ? (isAr() ? 'أكثر الخدمات طلباً' : 'Top services') : (isAr() ? 'أكثر المنتجات طلباً' : 'Top products')}</h3>
+                ${perItem.length ? perItem.map(r => `<div class="mb-3"><div class="flex justify-between text-sm mb-1"><span class="font-bold text-gray-800 truncate w-2/3">${esc(r.x.title || '—')}</span><span class="text-gray-500">${r.count} ${isAr() ? 'طلب' : 'orders'} · ${formatCurrency(r.sales)}</span></div><div class="h-2 bg-gray-100 rounded-full overflow-hidden"><div class="h-full bg-turquoise-500 rounded-full" data-w="${Math.round(r.count / maxCount * 100)}"></div></div></div>`).join('') : `<p class="text-sm text-gray-400">${isAr() ? 'لسه مفيش طلبات.' : 'No orders yet.'}</p>`}
+              </div>
+              <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5"><h3 class="font-black text-gray-900 mb-3">${isAr() ? 'آخر الطلبات' : 'Recent orders'}</h3>
+                ${recent.length ? `<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-gray-400 text-xs text-start"><th class="text-start pb-2">${isAr() ? 'الطلب' : 'Order'}</th><th class="text-start pb-2">${isAr() ? 'العميل' : 'Customer'}</th><th class="text-start pb-2">${isAr() ? 'السعر' : 'Price'}</th><th class="text-start pb-2">${isAr() ? 'الحالة' : 'Status'}</th><th class="text-start pb-2">${isAr() ? 'التاريخ' : 'Date'}</th><th></th></tr></thead><tbody>
+                  ${recent.map(o => `<tr class="border-t border-gray-50"><td class="py-2 pe-4 max-w-xs truncate font-bold">${esc(o.serviceTitle || '—')}</td><td class="pe-4 text-gray-600">${esc(o.buyerName || '—')}</td><td class="pe-4 font-bold">${formatCurrency(o.price || 0)}</td><td class="pe-2"><span class="status-badge ${getStatusClass(o.status)} text-[11px]">${getStatusText(o.status)}</span></td><td class="pe-4 text-gray-500 whitespace-nowrap">${dateOf(o.createdAt)}</td><td><button data-on-click="openWorkspace('${esc(o.id)}')" class="text-xs font-bold text-navy-700 underline">${isAr() ? 'فتح' : 'Open'}</button></td></tr>`).join('')}
+                </tbody></table></div>` : `<p class="text-sm text-gray-400">${isAr() ? 'لسه مفيش طلبات.' : 'No orders yet.'}</p>`}
+              </div>
+            </div>`;
+
+            body.innerHTML = `
+            ${info}
+            ${this.shareBarHtml(st.id, st.name)}
+            ${kpis}
+            ${charts}
             <div class="grid lg:grid-cols-2 gap-6">
               <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
                 <h3 class="font-black text-gray-900 mb-3">${isAr() ? 'خطوات لتحسين متجرك' : 'Improve your store'}</h3>
@@ -565,21 +699,45 @@
                 <button data-on-click="StoresManager.setTab('promo')" class="mt-3 btn-primary px-5 py-2.5 text-sm">${isAr() ? 'عرض الباقات' : 'See packages'}</button>
               </div>
             </div>`;
+            body.querySelectorAll('[data-w]').forEach(e => { e.style.width = e.getAttribute('data-w') + '%'; });
+            if (ty !== 'affiliate') this._drawStoreChart(body, orders, 30, { done: done.length, open: open.length + pending.length, lost: lost.length });
+        },
+
+        // Orders/sales line chart for the last n days + a status donut (MallCharts, js/mall-charts.js — pure SVG).
+        _drawStoreChart(body, orders, n, counts) {
+            const MC = window.MallCharts, main = body.querySelector('#stChartMain'), side = body.querySelector('#stChartSide');
+            if (!MC || !main) { if (main) main.innerHTML = ''; return; }
+            const S = window.ORDER_STATUS || {}, day = 864e5, end = new Date(); end.setHours(23, 59, 59, 999);
+            const start = end.getTime() - n * day + 1, labels = [], sales = [], cnt = [];
+            for (let i = 0; i < n; i++) { const d = new Date(start + i * day); labels.push(d.getDate() + '/' + (d.getMonth() + 1)); sales.push(0); cnt.push(0); }
+            orders.forEach(o => { const t = toMs(o.createdAt); if (t < start || t > end.getTime()) return; const k = Math.floor((t - start) / day); if (k < 0 || k >= n) return; cnt[k] += 1; if (o.status === S.COMPLETED) sales[k] += Number(o.price) || 0; });
+            const lc = MC.line(labels, [{ name: isAr() ? 'المبيعات المكتملة' : 'Completed sales', color: '#14B8A6', vals: sales, unit: isAr() ? 'ج.م' : 'EGP' }, { name: isAr() ? 'عدد الطلبات' : 'Orders', color: '#E0B872', vals: cnt }], isAr());
+            main.innerHTML = `<p class="text-sm text-gray-500 mb-2">${n} ${isAr() ? 'يوم: ' : 'days: '}<b>${cnt.reduce((a, v) => a + v, 0)}</b> ${isAr() ? 'طلب — مبيعات مكتملة ' : 'orders — completed sales '}<b>${formatCurrency(sales.reduce((a, v) => a + v, 0))}</b></p>` + lc.html;
+            lc.bind(main);
+            if (side && counts) side.innerHTML = MC.donut([{ label: isAr() ? 'مكتملة' : 'Completed', value: counts.done, color: '#14B8A6' }, { label: isAr() ? 'جارية / جديدة' : 'Open / new', value: counts.open, color: '#E0B872' }, { label: isAr() ? 'ملغاة/مرتجعة' : 'Cancelled', value: counts.lost, color: '#e11d48' }], isAr() ? 'طلب' : 'orders', isAr());
+            const tabs = body.querySelector('#stChartTabs');
+            if (tabs && !tabs.dataset.bound) { tabs.dataset.bound = '1'; tabs.addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (!b) return; tabs.querySelectorAll('button').forEach(x => { x.className = 'px-3 py-1 rounded-lg text-xs font-bold ' + (x === b ? 'bg-navy-800 text-white' : 'bg-gray-100 text-gray-600'); }); this._drawStoreChart(body, orders, +b.dataset.n, null); }); }
         },
 
         _tabProducts(body, st) {
-            const D = this._D, ty = typeOf(st), list = this._storeListings().sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt));
-            const title = ty === 'services' ? (isAr() ? `خدمات المتجر (${list.length})` : `Store services (${list.length})`) : ty === 'products' ? (isAr() ? `منتجات المتجر (${list.length})` : `Store products (${list.length})`) : (isAr() ? `منتجات المتجر (${list.length})` : `Store listings (${list.length})`);
+            const D = this._D, ty = typeOf(st), mode = st.sortMode || 'newest', list = sortItems(this._storeListings(), mode);   // same order the customers see
+            const title = isSvc(ty) ? (isAr() ? `خدمات المتجر (${list.length})` : `Store services (${list.length})`) : ty === 'products' ? (isAr() ? `منتجات المتجر (${list.length})` : `Store products (${list.length})`) : (isAr() ? `منتجات المتجر (${list.length})` : `Store listings (${list.length})`);
             const addProductBtn = `<button data-on-click="StoresManager.addProduct('product')" class="btn-primary px-4 py-2 text-sm"><i class="fa-solid fa-plus me-1"></i>${isAr() ? 'منتج' : 'Product'}</button>`;
-            const addServiceBtn = ty === 'services'
+            const addServiceBtn = isSvc(ty)
                 ? `<button data-on-click="StoresManager.addProduct('service')" class="btn-primary px-4 py-2 text-sm"><i class="fa-solid fa-plus me-1"></i>${isAr() ? 'خدمة' : 'Service'}</button>`
                 : `<button data-on-click="StoresManager.addProduct('service')" class="px-4 py-2 text-sm font-bold border-2 border-navy-200 text-navy-700 rounded-xl hover:bg-navy-50">${isAr() ? 'خدمة' : 'Service'}</button>`;
             body.innerHTML = `
             <div class="flex items-center justify-between mb-4"><h3 class="font-black text-gray-900">${title}</h3>
-              <div class="flex gap-2">${ty === 'services' ? '' : addProductBtn}${ty === 'products' ? '' : addServiceBtn}</div></div>
-            ${list.length ? `<div class="space-y-3">${list.map(x => {
+              <div class="flex gap-2">${isSvc(ty) ? '' : addProductBtn}${ty === 'products' ? '' : addServiceBtn}</div></div>
+            ${list.length > 1 ? `<div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-3 flex flex-wrap items-center gap-3">
+              <label class="text-sm font-black text-gray-800"><i class="fa-solid fa-arrow-down-wide-short me-1 text-navy-600"></i>${isAr() ? 'ترتيب ظهور ' + (isSvc(ty) ? 'الخدمات' : 'المنتجات') + ' للعميل:' : 'Display order for customers:'}</label>
+              <select data-on-change="StoresManager.setSortMode(this.value)" class="form-input text-sm max-w-xs">${SORT_MODES.map(m => `<option value="${m[0]}" ${m[0] === mode ? 'selected' : ''}>${esc(isAr() ? m[1] : m[2])}</option>`).join('')}</select>
+              <p class="text-[11px] text-gray-400 w-full">${isAr() ? '📌 المثبّت بيظهر في الأول دايماً. وفي «الترتيب اليدوي» استخدم الأسهم ↑ ↓ لتحديد مين الأول ومين الأخير.' : 'Pinned items always come first. In manual mode use the arrows to set the order.'}</p></div>` : ''}
+            ${list.length ? `<div class="space-y-3">${list.map((x, idx) => {
                 const on = x.active !== false && x.status !== 'paused';
-                return `<div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 flex items-center gap-3 flex-wrap">
+                return `<div class="bg-white rounded-2xl border ${x.storePin ? 'border-amber-300' : 'border-gray-100'} shadow-sm p-3 flex items-center gap-3 flex-wrap">
+                  <div class="flex flex-col items-center gap-0.5 w-8"><button data-on-click="StoresManager.moveSort('${x.id}',-1)" class="text-gray-400 hover:text-navy-700 text-xs leading-none" title="${isAr() ? 'أعلى' : 'Up'}"><i class="fa-solid fa-chevron-up"></i></button><span class="text-xs font-black text-gray-500">${idx + 1}</span><button data-on-click="StoresManager.moveSort('${x.id}',1)" class="text-gray-400 hover:text-navy-700 text-xs leading-none" title="${isAr() ? 'أسفل' : 'Down'}"><i class="fa-solid fa-chevron-down"></i></button></div>
+                  <button data-on-click="StoresManager.togglePin('${x.id}',${!!x.storePin})" class="w-9 h-9 rounded-lg ${x.storePin ? 'bg-amber-100 text-amber-600' : 'bg-gray-50 text-gray-400 hover:bg-amber-50'}" title="${isAr() ? (x.storePin ? 'إلغاء التثبيت' : 'تثبيت في الأول') : 'Pin to top'}"><i class="fa-solid fa-thumbtack text-xs"></i></button>
                   <img loading="lazy" decoding="async" src="${esc((window.getServiceImage && getServiceImage(x)) || '')}" class="w-16 h-16 rounded-xl object-contain bg-gray-50" data-on-error="this.style.visibility='hidden'">
                   <div class="flex-1 min-w-[10rem]"><p class="font-bold text-gray-900 truncate">${esc(x.title || '—')}</p>
                     <p class="text-xs text-gray-500">${formatCurrency(x.price || 0)} ${x.listingType === 'product' ? `· ${Number(x.shippingFee) > 0 ? (isAr() ? 'شحن ' + x.shippingFee + (x.shippingMode === 'cod' ? ' عند الاستلام' : ' أونلاين') : '') : (isAr() ? 'شحن مجاني' : 'free ship')}` : ''} · <span class="${on ? 'text-green-600' : 'text-gray-400'} font-bold">${on ? (isAr() ? 'نشط' : 'active') : (isAr() ? 'موقوف' : 'paused')}</span></p></div>
@@ -587,12 +745,36 @@
                   <button data-on-click="StoresManager.toggleListing('${x.id}',${on})" class="text-xs px-3 py-1.5 rounded-lg font-bold ${on ? 'bg-gray-100 text-gray-700' : 'bg-green-100 text-green-700'}">${on ? (isAr() ? 'إيقاف' : 'Pause') : (isAr() ? 'تفعيل' : 'Activate')}</button>
                   <button data-on-click="navigateTo('add-service',{id:'${x.id}'})" class="w-9 h-9 bg-navy-50 text-navy-700 rounded-lg hover:bg-navy-100"><i class="fa-solid fa-pen text-xs"></i></button>
                 </div>`; }).join('')}</div>`
-              : `<div class="text-center bg-white rounded-2xl border border-dashed border-gray-200 py-14 text-gray-400">${ty === 'services' ? (isAr() ? 'مفيش خدمات لسه — أضف أول خدمة' : 'No services yet — add your first one') : (isAr() ? 'المتجر فاضي — أضف أول منتج' : 'Empty store — add your first listing')}</div>`}`;
+              : `<div class="text-center bg-white rounded-2xl border border-dashed border-gray-200 py-14 text-gray-400">${isSvc(ty) ? (isAr() ? 'مفيش خدمات لسه — أضف أول خدمة' : 'No services yet — add your first one') : (isAr() ? 'المتجر فاضي — أضف أول منتج' : 'Empty store — add your first listing')}</div>`}`;
         },
         addProduct(type) { AppState.pendingStoreId = this._D.cur; ServicesManager.openAddServiceForm(type); },
         async toggleListing(id, isOn) {
             try { await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ active: !isOn, status: isOn ? 'paused' : 'active', updatedAt: serverTimestamp() }); await this._reloadDash(); this._renderDash(); }
             catch (e) { showToast(e.message, 'error'); }
+        },
+        // ── display order inside the store ──
+        async setSortMode(mode) {
+            const st = this._store(); if (!st || !SORT_MODES.some(m => m[0] === mode)) return;
+            try { await window.db.collection(COLLECTIONS.STORES).doc(st.id).update({ sortMode: mode, updatedAt: serverTimestamp() }); st.sortMode = mode; this._cacheBust(); this._renderDash(); showToast(isAr() ? '✅ تم تغيير الترتيب' : '✅ Order updated', 'success'); }
+            catch (e) { showToast(e.message, 'error'); }
+        },
+        async togglePin(id, isPinned) {
+            try { await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ storePin: !isPinned, updatedAt: serverTimestamp() }); const x = this._D.listings.find(l => l.id === id); if (x) x.storePin = !isPinned; this._cacheBust(); this._renderDash(); }
+            catch (e) { showToast(e.message, 'error'); }
+        },
+        // Moves one listing up (-1) / down (+1) and switches the store to manual mode so the order is kept.
+        async moveSort(id, dir) {
+            const st = this._store(); if (!st) return;
+            // work on the CURRENT visible order so the arrows always move what the owner sees
+            const cur = sortItems(this._storeListings(), st.sortMode || 'newest'), i = cur.findIndex(x => x.id === id), j = i + dir;
+            if (i < 0 || j < 0 || j >= cur.length) return;
+            const arr = cur.slice(); const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+            try {
+                const batch = window.db.batch();
+                arr.forEach((x, k) => { batch.update(window.db.collection(COLLECTIONS.SERVICES).doc(x.id), { sortOrder: (k + 1) * 10, updatedAt: serverTimestamp() }); x.sortOrder = (k + 1) * 10; });
+                if ((st.sortMode || 'newest') !== 'manual') batch.update(window.db.collection(COLLECTIONS.STORES).doc(st.id), { sortMode: 'manual', updatedAt: serverTimestamp() });
+                await batch.commit(); st.sortMode = 'manual'; this._cacheBust(); this._renderDash();
+            } catch (e) { showToast(e.message, 'error'); }
         },
         async moveListing(id, storeId) {
             try { await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ storeId, updatedAt: serverTimestamp() }); showToast(isAr() ? '✅ تم النقل' : '✅ Moved', 'success'); await this._reloadDash(); this._renderDash(); }
@@ -613,9 +795,9 @@
               <div><label class="text-xs font-bold text-gray-600 block mb-1">${isAr() ? 'نوع المتجر' : 'Store kind'}</label>
                 ${typeOf(st) ? `<p class="text-sm font-black text-navy-800 bg-navy-50 rounded-xl px-3 py-2.5 inline-flex items-center gap-2"><i class="fa-solid ${typeInfo(typeOf(st))[3]}"></i>${esc(typeLabel(typeOf(st)))}</p><p class="text-[11px] text-gray-400 mt-1">${isAr() ? 'نوع المتجر ثابت — لو عايز نوع تاني أنشئ متجر جديد.' : 'The store kind is fixed — create another store for a different kind.'}</p>`
                   : `<select id="stType" class="form-input w-full"><option value="">${isAr() ? '— اختار نوع المتجر (مرة واحدة) —' : '— pick the store kind (once) —'}</option>${STORE_TYPES.map(t => `<option value="${t[0]}">${esc(isAr() ? t[1] : t[2])}</option>`).join('')}</select><p class="text-[11px] text-amber-600 mt-1">${isAr() ? 'متجرك قديم ومفتوح لكل الأنواع. اختيار النوع هيظبط التبويبات وصفحة المتجر على نوع واحد.' : 'Older store: open to all kinds. Picking one tailors tabs and the store page.'}</p>`}</div>
-              ${typeOf(st) === 'services' ? '' : `<div><label class="text-xs font-bold text-gray-600 block mb-2">${isAr() ? 'إيه اللي بتبيعه؟ (من 1 لـ 3 أنواع)' : 'What do you sell? (1–3)'}</label>${catPicker(catIds(st), 'stCats')}</div>`}
+              ${isSvc(typeOf(st)) ? '' : `<div><label class="text-xs font-bold text-gray-600 block mb-2">${isAr() ? 'إيه اللي بتبيعه؟ (من 1 لـ 3 أنواع)' : 'What do you sell? (1–3)'}</label>${catPicker(catIds(st), 'stCats')}</div>`}
               ${(typeOf(st) === 'products' || typeOf(st) === '') ? `<div><label class="text-xs font-bold text-gray-600 block mb-1">${isAr() ? 'سياسة الشحن' : 'Shipping policy'}</label><textarea id="stShipPol" rows="2" maxlength="400" class="form-input w-full" placeholder="${isAr() ? 'مثال: الشحن خلال 2-4 أيام عمل لكل المحافظات' : ''}">${esc(st.shippingPolicy || '')}</textarea></div>` : ''}
-              ${typeOf(st) !== 'affiliate' ? `<div><label class="text-xs font-bold text-gray-600 block mb-1">${typeOf(st) === 'services' ? (isAr() ? 'سياسة الإلغاء والتعديل' : 'Cancellation policy') : (isAr() ? 'سياسة الاسترجاع' : 'Return policy')}</label><textarea id="stRetPol" rows="2" maxlength="400" class="form-input w-full" placeholder="${typeOf(st) === 'services' ? (isAr() ? 'مثال: تعديلين مجانًا، وإلغاء قبل بدء التنفيذ' : '') : (isAr() ? 'مثال: استرجاع خلال 14 يوم لو المنتج غير مطابق' : '')}">${esc(st.returnPolicy || '')}</textarea></div>` : ''}
+              ${typeOf(st) !== 'affiliate' ? `<div><label class="text-xs font-bold text-gray-600 block mb-1">${isSvc(typeOf(st)) ? (isAr() ? 'سياسة الإلغاء والتعديل' : 'Cancellation policy') : (isAr() ? 'سياسة الاسترجاع' : 'Return policy')}</label><textarea id="stRetPol" rows="2" maxlength="400" class="form-input w-full" placeholder="${isSvc(typeOf(st)) ? (isAr() ? 'مثال: تعديلين مجانًا، وإلغاء قبل بدء التنفيذ' : '') : (isAr() ? 'مثال: استرجاع خلال 14 يوم لو المنتج غير مطابق' : '')}">${esc(st.returnPolicy || '')}</textarea></div>` : ''}
               <p class="text-xs text-gray-400"><i class="fa-solid fa-shield-halved me-1"></i>${isAr() ? 'ممنوع كتابة أرقام هاتف أو روابط تواصل — كل التواصل داخل المنصة.' : 'Contact details are not allowed — keep communication on the platform.'}</p>
               <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="stPaused" ${st.status === 'paused' ? 'checked' : ''}> ${isAr() ? 'إيقاف المتجر مؤقتًا (يختفي من الموقع)' : 'Pause store (hidden)'}</label>
               <div class="flex gap-3 pt-2"><button data-on-click="StoresManager.saveStore('settings')" class="btn-primary px-8 py-3">${isAr() ? 'حفظ الإعدادات' : 'Save'}</button>
@@ -713,6 +895,7 @@
                 patch = { theme: this._draft.theme, themeColor: this._draft.themeColor, logo: this._draft.logo, banner: this._draft.banner, layout: this._draft.layout, announcement: sanitizeInput(v('stAnn'), 120),
                     productAnim: (window.StoreExtras ? StoreExtras.validAnim(this._draft.productAnim) : 'fade'), customTheme: (window.StoreExtras && StoreExtras.safeCT(this._draft.customTheme)) || null };
             }
+            if (window.scanFieldsForProhibited && window.scanFieldsForProhibited(Object.values(patch).filter(x => typeof x === 'string' && !x.startsWith('data:') && x.length < 600))) { showToast(window.prohibitedTextWarning(isAr()), 'error'); return; }
             const leak = window.scanFieldsForContactLeak && window.scanFieldsForContactLeak(Object.values(patch).filter(x => typeof x === 'string' && !x.startsWith('data:') && x.length < 600));
             if (leak) { showToast(window.contactLeakWarning(isAr()), 'error'); return; }
             showLoading();

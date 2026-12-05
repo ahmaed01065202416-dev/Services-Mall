@@ -15,6 +15,7 @@
     let _loading       = false;
     let _expressOnly   = false;
     let _activeCat     = '';
+    let _activeSub = '';
     let _activeType    = ''; // '', 'service', or 'product'
     let _searchQuery   = ''; // ⚠️ ADDED: search text is now part of the one shared filter pipeline (_applyFilters)
     let _hasMore       = false; // ⚠️ ADDED: last page came back full → more listings exist server-side
@@ -33,6 +34,7 @@
     // in sync from one source instead of duplicating the list.
     function _getServiceCategories() {
         const isAr = AppState.language !== 'en';
+        if (window.Taxonomy) return window.Taxonomy.services().map(c => ({ value: c.value, label: c.label, icon: c.icon }));
         return [
             { value: 'design',      label: isAr ? 'تصميم'  : 'Design',      icon: 'fa-palette' },
             { value: 'programming', label: isAr ? 'برمجة'   : 'Programming', icon: 'fa-laptop-code' },
@@ -47,6 +49,7 @@
     }
     function _getProductCategories() {
         const isAr = AppState.language !== 'en';
+        if (window.Taxonomy) return window.Taxonomy.products().map(c => ({ value: c.value, label: c.label, icon: c.icon }));
         return [
             { value: 'clothing',    label: isAr ? 'ملابس'          : 'Clothing',    icon: 'fa-shirt' },
             { value: 'electronics', label: isAr ? 'إلكترونيات'      : 'Electronics', icon: 'fa-mobile-screen' },
@@ -237,12 +240,26 @@
         // ── Filter by Category ────────────────────────────────────────────────
         filterCategory(cat) {
             this._setActiveCat(cat);
+            this._renderSubPills();
             this._applyFilters();
+        },
+        // 2nd level (js/taxonomy.js): sub-category pills appear under the main pills once a main category is picked.
+        filterSub(sub) { _activeSub = sub; this._renderSubPills(); this._applyFilters(); },
+        _renderSubPills() {
+            const main = document.getElementById('categoryPillsContainer'); if (!main) return;
+            let box = document.getElementById('subCategoryPillsContainer');
+            if (!box) { box = document.createElement('div'); box.id = 'subCategoryPillsContainer'; box.className = 'flex gap-2 overflow-x-auto pb-2 mt-2'; main.insertAdjacentElement('afterend', box); }
+            const subs = (_activeCat && window.Taxonomy) ? window.Taxonomy.subsOf(_activeType === 'product' ? 'product' : 'service', _activeCat) : [];
+            if (!subs.length) { box.innerHTML = ''; return; }
+            const isAr = AppState.language !== 'en';
+            const pill = (v, l, on) => `<button data-on-click="ServicesManager.filterSub('${v}')" class="flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold border ${on ? 'bg-turquoise-500 text-white border-turquoise-500' : 'bg-white text-gray-600 border-gray-200 hover:border-navy-400'}">${l}</button>`;
+            box.innerHTML = pill('', isAr ? 'كل الأنواع' : 'All types', !_activeSub) + subs.map(x => pill(x.value, x.label, _activeSub === x.value)).join('');
         },
         // State + pill highlight only (no render) — initServicesPage() uses this
         // to apply a starting category BEFORE the first load finishes.
         _setActiveCat(cat) {
             _activeCat = cat;
+            _activeSub = '';
             document.querySelectorAll('.cat-btn').forEach(btn => {
                 const isActive = btn.dataset.cat === cat;
                 btn.classList.toggle('bg-navy-600', isActive);
@@ -272,6 +289,7 @@
                   class="cat-btn flex-shrink-0 px-4 py-2 bg-white text-gray-600 border border-gray-200 rounded-xl text-sm font-bold hover:border-navy-400 transition">
                   <i class="fa-solid ${c.icon} me-1.5"></i>${c.label}
                 </button>`).join('');
+            this._renderSubPills();
         },
 
         // ⚠️ ADDED: خدمات (custom request flow) vs منتجات (instant buy) — '' = both
@@ -283,6 +301,7 @@
         _setActiveType(type) {
             _activeType = type;
             _activeCat  = '';
+            _activeSub  = '';
             document.querySelectorAll('.type-tab-btn').forEach(btn => {
                 const isActive = btn.dataset.type === type;
                 btn.classList.toggle('bg-navy-800', isActive);
@@ -335,6 +354,7 @@
             // here, on the regular services/products browse page, at all.
             let list = _allServices.filter(s => (s.category||'').trim() !== 'digital');
             if (_activeCat) list = list.filter(s => (s.category||'').trim() === _activeCat);
+            if (_activeSub) list = list.filter(s => (s.subCategory||'') === _activeSub);
             if (_activeType) list = list.filter(s => ((s.listingType||'service').trim()) === _activeType);
             // ⚠️ FIXED: the express toggle is hidden on the products tab but its
             // filter used to stay switched on underneath — quietly hiding every
@@ -451,9 +471,62 @@
             grid.innerHTML = cards.join('');
         },
 
+        // Report a listing that breaks the content policy → `reports` (read by the admin «البلاغات» tab) + admin notification.
+        async reportListing(id) {
+            const user = AppState.currentUser;
+            if (!user) { showToast(AppState.language === 'en' ? 'Please sign in to report' : 'سجّل دخولك الأول علشان تبلّغ', 'error'); return; }
+            const isAr = AppState.language !== 'en';
+            const reasons = isAr ? ['عري أو محتوى جنسي', 'عنف أو محتوى صادم', 'كراهية أو إساءة', 'مخدرات أو أسلحة', 'احتيال أو انتحال', 'أخرى'] : ['Nudity / sexual content', 'Violence', 'Hate / abuse', 'Drugs / weapons', 'Fraud', 'Other'];
+            const html = `<div id="rptOverlay" class="fixed inset-0 z-[99999] bg-black/50 flex items-center justify-center p-4"><div class="bg-white rounded-2xl p-5 w-full max-w-sm" dir="${isAr ? 'rtl' : 'ltr'}">
+                <h3 class="font-black text-gray-900 mb-3"><i class="fa-solid fa-flag text-red-500 me-1"></i>${isAr ? 'إبلاغ عن مخالفة' : 'Report a violation'}</h3>
+                <select id="rptReason" class="form-input mb-3">${reasons.map(r => `<option>${r}</option>`).join('')}</select>
+                <textarea id="rptDesc" rows="3" maxlength="400" class="form-input mb-3" placeholder="${isAr ? 'تفاصيل (اختياري)' : 'Details (optional)'}"></textarea>
+                <div class="flex gap-2"><button id="rptSend" class="flex-1 bg-red-600 text-white font-black py-2.5 rounded-xl">${isAr ? 'إرسال البلاغ' : 'Send'}</button><button id="rptCancel" class="flex-1 bg-gray-100 text-gray-700 font-bold py-2.5 rounded-xl">${isAr ? 'إلغاء' : 'Cancel'}</button></div></div></div>`;
+            document.body.insertAdjacentHTML('beforeend', html);
+            const ov = document.getElementById('rptOverlay');
+            document.getElementById('rptCancel').addEventListener('click', () => ov.remove());
+            document.getElementById('rptSend').addEventListener('click', async () => {
+                const btn = document.getElementById('rptSend'); btn.disabled = true;
+                try {
+                    const reason = document.getElementById('rptReason').value, desc = (document.getElementById('rptDesc').value || '').trim().slice(0, 400);
+                    const ref = window.db.collection(COLLECTIONS.REPORTS).doc();
+                    await ref.set({ type: 'listing', targetId: id, targetName: '', reason: `${reason}${desc ? ': ' + desc : ''}`, reportedBy: user.uid, reporterName: user.displayName || user.email || '', status: 'new', createdAt: serverTimestamp() });
+                    ov.remove();
+                    showToast(isAr ? '✅ وصلنا بلاغك وهنراجعه، شكراً' : '✅ Report received, thank you', 'success');
+                } catch (e) { btn.disabled = false; showToast(e.message, 'error'); }
+            });
+        },
+
+        // ── What the price is FOR (shown next to every price). Keys are stored on the listing as `priceUnit`. ──
+        PRICE_UNITS: {
+            service: [['project','للمشروع كامل','per project'],['hour','للساعة','per hour'],['day','لليوم','per day'],['week','للأسبوع','per week'],['month','للشهر (اشتراك)','per month'],
+                      ['session','للجلسة / الحصة','per session'],['page','للصفحة','per page'],['word','لكل 1000 كلمة','per 1000 words'],['item','للتصميم / للقطعة المنفذة','per item'],
+                      ['minute','لدقيقة الفيديو','per video minute'],['visit','للزيارة','per visit'],['pack','للباقة (عدد طلبات محدد)','per package']],
+            product: [['piece','للقطعة','per piece'],['pair','للزوج','per pair'],['box','للعلبة / الباكيت','per box'],['dozen','للدستة','per dozen'],['kg','للكيلو','per kg'],
+                      ['meter','للمتر','per meter'],['liter','للتر','per liter'],['set','للمجموعة (طقم)','per set'],['license','للترخيص / النسخة الرقمية','per license'],['order','للطلب كامل','per order']]
+        },
+        _priceUnitLabel(s, isAr) {
+            if (!s || !s.priceUnit) return '';
+            const all = this.PRICE_UNITS.service.concat(this.PRICE_UNITS.product);
+            const u = all.find(x => x[0] === s.priceUnit);
+            return u ? (isAr ? u[1] : u[2]) : '';
+        },
+        _priceUnitOptions(isProduct, current, isAr) {
+            const list = this.PRICE_UNITS[isProduct ? 'product' : 'service'];
+            const def = isProduct ? 'piece' : 'project';
+            return list.map(u => `<option value="${u[0]}" ${(current || def) === u[0] ? 'selected' : ''}>${isAr ? u[1] : u[2]}</option>`).join('');
+        },
+        _syncPriceUnit() {
+            const sel = document.getElementById('svcPriceUnit'); if (!sel) return;
+            const isProduct = !!document.getElementById('svcTypeProduct')?.checked;
+            const keep = sel.value;
+            sel.innerHTML = this._priceUnitOptions(isProduct, this.PRICE_UNITS[isProduct ? 'product' : 'service'].some(u => u[0] === keep) ? keep : '', AppState.language !== 'en');
+        },
+
         _serviceCard(s, isAr) {
             const stars = Math.round(s.rating || 0);
-            const price = (s.isAffiliate && !Number(s.price)) ? (AppState.language === 'en' ? 'Price on store' : 'السعر على المتجر') : formatCurrency(s.price || 0);
+            const price = (s.isAffiliate && !Number(s.price)) ? (AppState.language === 'en' ? 'Price at checkout' : 'السعر عند الشراء') : formatCurrency(s.price || 0);
+            const unitLbl = this._priceUnitLabel(s, isAr);
             return `
             <div class="service-card card group cursor-pointer" data-on-click="ServicesManager.openServiceDetail('${s.id}')">
               <!-- Thumbnail -->
@@ -464,7 +537,6 @@
                   data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'">
                 ${s.featured ? '<span class="absolute top-3 start-3 bg-gradient-to-r from-navy-700 to-turquoise-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow"><i class="fa-solid fa-star"></i> مميز</span>' : ''}
                 ${(Number(s.deliveryDays) || 3) <= 1 ? '<span class="absolute top-3 end-3 bg-orange-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow flex items-center gap-1"><i class="fa-solid fa-bolt"></i> سريع</span>' : ''}
-                ${s.isAffiliate ? '<span class="absolute top-3 end-3 bg-orange-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow flex items-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square"></i> ' + (AppState.language === 'en' ? 'External store' : 'من متجر خارجي') + '</span>' : ''}
                 ${s.recurring ? '<span class="absolute top-3 end-3 bg-purple-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow flex items-center gap-1" data-style="' + ((Number(s.deliveryDays)||3)<=1 ? 'top:2.6rem' : '') + '"><i class="fa-solid fa-rotate"></i> اشتراك شهري</span>' : ''}
                 <div class="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-all duration-300 flex items-center justify-center gap-3 opacity-0 group-hover:opacity-100">
                   <button data-on-click="event.stopPropagation();ServicesManager.openServiceDetail('${s.id}')"
@@ -480,7 +552,7 @@
                     class="w-10 h-10 bg-turquoise-600 rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid fa-cart-plus text-white"></i>
                   </button>` : `
-                  <button data-on-click="event.stopPropagation();${s.orderMode==='instant'?'RequestSystem.openInstantModal':'RequestSystem.openRequestModal'}(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;')})"
+                  <button data-on-click="event.stopPropagation();${s.orderMode==='instant'?'RequestSystem.openInstantModal':'RequestSystem.openRequestModal'}(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
                     class="w-10 h-10 ${s.orderMode==='instant'?'bg-secondary':'bg-navy-800'} rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid ${s.orderMode==='instant'?'fa-lock':'fa-paper-plane'} text-white"></i>
                   </button>`}
@@ -511,8 +583,8 @@
                 <!-- Price & delivery -->
                 <div class="flex items-center justify-between">
                   <div>
-                    <p class="text-xs text-gray-400">${s.listingType === 'product' ? (isAr ? 'السعر' : 'Price') : (isAr ? 'يبدأ من' : 'Starting at')}</p>
-                    <p class="font-black text-navy-900 text-base" data-price-egp="${s.price||0}">${price}</p>
+                    <p class="text-xs text-gray-400">${(s.listingType === 'product' || s.priceUnit) ? (isAr ? 'السعر' : 'Price') : (isAr ? 'يبدأ من' : 'Starting at')}</p>
+                    <p class="font-black text-navy-900 text-base" data-price-egp="${s.price||0}">${price}${unitLbl ? ` <span class="text-[11px] font-bold text-gray-500">/ ${unitLbl}</span>` : ''}</p>
                   </div>
                   <div class="text-end">
                     <p class="text-xs text-gray-400">${t('services.delivery')}</p>
@@ -522,7 +594,7 @@
 
                 <!-- Buyer Protection badge — real, backed by our escrow system:
                      money is held until the buyer confirms delivery. -->
-                <div class="if-escrow flex items-center gap-1.5 mt-2.5 text-[11px] text-green-700 font-bold">
+                <div class="if-escrow flex items-center gap-1.5 mt-2.5 text-[11px] text-green-700 font-bold" data-escrow-seller="${escapeHtml(s.sellerId)}" hidden>
                   <i class="fa-solid fa-shield-halved text-green-500"></i>
                   <span>${isAr ? 'مدفوعاتك محمية بنظام Escrow' : 'Payments protected by Escrow'}</span>
                 </div>
@@ -537,13 +609,13 @@
                     var uid = AppState.currentUser && AppState.currentUser.uid;
                     var isOwnService = uid && uid === s.sellerId;
                     var isAdm = AppState.currentUser && AppState.currentUser.role === 'admin';
-                    var editDataStr = JSON.stringify({id:s.id,title:s.title||'',description:s.description||'',category:s.category||'',price:s.price||0,deliveryDays:s.deliveryDays||3,revisions:s.revisions||2,image:s.image||'',listingType:s.listingType||'service',orderMode:s.orderMode||'request_first',digitalDelivery:s.digitalDelivery||null,stockLimit:s.stockLimit ?? null,expiryDate:s.expiryDate||null,orderRules:s.orderRules||''}).replace(/"/g,'&quot;');
-                    var serviceDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;');
+                    var editDataStr = JSON.stringify({id:s.id,title:s.title||'',description:s.description||'',category:s.category||'',price:s.price||0,deliveryDays:s.deliveryDays||3,revisions:s.revisions||2,image:s.image||'',listingType:s.listingType||'service',orderMode:s.orderMode||'request_first',digitalDelivery:s.digitalDelivery||null,stockLimit:s.stockLimit ?? null,expiryDate:s.expiryDate||null,orderRules:s.orderRules||'',priceUnit:s.priceUnit||'',priceNote:s.priceNote||'',subCategory:s.subCategory||''}).replace(/"/g,'&quot;');
+                    var serviceDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;');
                     var cartDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||''}).replace(/"/g,'&quot;');
                     var lang = AppState.language;
                     if (s.isAffiliate) {
                       if (isOwnService || isAdm) return '<span class="flex-1 text-center text-xs text-gray-500 py-2.5">' + (lang !== 'en' ? 'منتج تسويق — يُدار من «متجري»' : 'Link product — managed from My Store') + '</span>';
-                      return '<button data-on-click="event.stopPropagation();AffiliateUI.order(\'' + window.safeId(s.affiliateProductId || '') + '\')" class="flex-1 bg-turquoise-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-turquoise-700 transition flex items-center justify-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>' + (lang !== 'en' ? 'اشترِ من ' : 'Buy at ') + escapeHtml(s.affiliatePlatform || (lang !== 'en' ? 'المتجر الأصلي' : 'the store')) + '</button>';
+                      return '<button data-on-click="event.stopPropagation();AffiliateUI.order(\'' + window.safeId(s.affiliateProductId || '') + '\')" class="flex-1 bg-turquoise-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-turquoise-700 transition flex items-center justify-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>' + (lang !== 'en' ? 'اشترِ الآن' : 'Buy now') + '</button>';
                     }
                     if (isOwnService || isAdm) {
                       return '<button data-on-click="event.stopPropagation();ServicesManager.deleteService(\'' + s.id + '\')" class="flex-1 bg-red-50 border-2 border-red-200 text-red-600 rounded-xl py-2.5 text-sm font-bold hover:bg-red-600 hover:text-white transition flex items-center justify-center gap-1"><i class=\"fa-solid fa-trash text-xs\"></i>' + (lang !== 'en' ? 'حذف الإعلان' : 'Delete') + '</button>'
@@ -656,7 +728,6 @@
                         <!-- Title & Category -->
                         <div>
                           <span class="text-xs bg-navy-50 text-navy-600 font-bold px-3 py-1 rounded-full">${escapeHtml(s.category || '')}</span>
-                          ${s.isAffiliate ? `<span class="text-xs bg-turquoise-50 text-turquoise-700 font-bold px-3 py-1 rounded-full ms-1"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i>${isAr ? 'من متجر خارجي' : 'External store'}${s.affiliatePlatform ? ' • ' + escapeHtml(s.affiliatePlatform) : ''}</span>` : ''}
                           ${s.dropship ? `<span class="text-xs bg-turquoise-50 text-turquoise-700 font-bold px-3 py-1 rounded-full ms-1"><i class="fa-solid fa-truck-fast me-1"></i>${isAr ? 'يُشحن من المورد' : 'Ships from supplier'}${s.deliveryDays ? (isAr ? ` • خلال ${s.deliveryDays} أيام` : ` • within ${s.deliveryDays} days`) : ''}</span>` : ''}
                           <h2 class="text-2xl font-black text-gray-900 mt-2">${escapeHtml(s.title || '—')}</h2>
                           <div class="flex items-center gap-2 mt-2">
@@ -681,6 +752,8 @@
                           <h3 class="font-black text-gray-900 mb-2">${isAr ? 'وصف الخدمة' : 'Service Description'}</h3>
                           <p class="text-gray-600 leading-relaxed text-sm">${escapeHtml(s.description || '—')}</p>
                         </div>
+                        ${(window.Taxonomy && s.category) ? `<p class="text-xs text-gray-400 mt-2"><i class="fa-solid fa-folder-tree me-1"></i>${escapeHtml(window.Taxonomy.labelOf(s.listingType === 'product' ? 'product' : 'service', s.category, s.subCategory))}</p>` : ''}
+                        ${ServicesManager._digitalInfoHtml(s, isAr)}
 
                         ${ServicesManager.shareRowHtml(s.id, s.title)}
 
@@ -708,11 +781,12 @@
                           <div class="flex items-center justify-between mb-4">
                             <div>
                               <p class="text-navy-200 text-sm">${isAr ? 'السعر الإجمالي' : 'Total Price'}</p>
-                              <p class="text-3xl font-black" data-price-egp="${s.price||0}">${s.isAffiliate && !Number(s.price) ? (isAr ? 'السعر على المتجر الأصلي' : 'Price on the original store') : formatCurrency(s.price || 0)}</p>
+                              <p class="text-3xl font-black" data-price-egp="${s.price||0}">${s.isAffiliate && !Number(s.price) ? (isAr ? 'السعر عند الشراء' : 'Price at checkout') : formatCurrency(s.price || 0)}</p>
+                              ${this._priceUnitLabel(s, isAr) ? `<p class="text-navy-100 text-sm font-bold mt-1"><i class="fa-solid fa-tag me-1"></i>${isAr ? 'السعر ' : 'Price '}${this._priceUnitLabel(s, isAr)}${s.priceNote ? ' — ' + escapeHtml(s.priceNote) : ''}</p>` : (s.priceNote ? `<p class="text-navy-100 text-xs mt-1">${escapeHtml(s.priceNote)}</p>` : '')}
                               ${s.listingType === 'product' && s.category !== 'digital' && !s.dropship && !s.isAffiliate ? `<p class="text-navy-100 text-xs mt-1"><i class="fa-solid fa-truck-fast me-1"></i>${Number(s.shippingFee) > 0 ? (isAr ? `الشحن ${formatCurrency(s.shippingFee)} — ${s.shippingMode === 'cod' ? 'عند الاستلام' : 'يتدفع مع المنتج'}` : `Shipping ${formatCurrency(s.shippingFee)} — ${s.shippingMode === 'cod' ? 'on delivery' : 'paid with the product'}`) : (isAr ? 'شحن مجاني' : 'Free shipping')}</p>` : ''}
 ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-xs mt-1"><i class="fa-solid fa-rotate-left me-1"></i>${s.category !== 'digital' ? (Number(s.returnDays) > 0 ? (isAr ? `الاسترجاع: خلال ${Number(s.returnDays)} يوم من التسليم` : `Returns within ${Number(s.returnDays)} days of delivery`) : (isAr ? 'بدون استرجاع (غيّرت رأيي)' : 'No change-of-mind returns')) : (isAr ? 'منتج رقمي: بدون استرجاع، ويمكن طلب مراجعة' : 'Digital product: no returns, revision can be requested')}</p>` : ''}
                             </div>
-                            ${s.isAffiliate ? '' : `<div class="if-escrow bg-white/15 rounded-xl px-3 py-2 text-sm font-bold">
+                            ${s.isAffiliate ? '' : `<div class="if-escrow bg-white/15 rounded-xl px-3 py-2 text-sm font-bold" data-escrow-seller="${escapeHtml(s.sellerId)}" hidden>
                               ${isAr ? 'مدفوع بأمان عبر Escrow' : 'Secured by Escrow'}
                             </div>`}
                             <div data-vseller="${escapeHtml(s.sellerId)}" ${s.sellerVerified ? '' : 'hidden'} class="if-no-escrow bg-white/15 rounded-xl px-3 py-2 text-sm font-bold">${isAr ? 'تاجر موثّق' : 'Verified merchant'}</div>
@@ -720,7 +794,7 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                           <div class="flex gap-3">
                             ${s.isAffiliate ? `<button data-on-click="closeModal('serviceModal');AffiliateUI.order('${window.safeId(s.affiliateProductId || '')}')"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
-                              <i class="fa-solid fa-arrow-up-right-from-square"></i>${isAr ? 'اشترِ من ' : 'Buy at '}${escapeHtml(s.affiliatePlatform || (isAr ? 'المتجر الأصلي' : 'the store'))}
+                              <i class="fa-solid fa-arrow-up-right-from-square"></i>${isAr ? 'اشترِ الآن' : 'Buy now'}
                             </button>` : s.listingType === 'product' ? `
                             ${s.dropship ? '' : `<button data-on-click="addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
@@ -730,17 +804,18 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                               class="flex-1 bg-turquoise-600 text-white font-black py-3.5 rounded-xl hover:bg-turquoise-700 transition flex items-center justify-center gap-2">
                               <i class="fa-solid fa-bolt"></i>${AppState.language === 'en' ? 'Buy Now' : 'اشترِ فورًا'}
                             </button>` : s.orderMode === 'instant' ? `
-                            <button data-on-click="closeModal('serviceModal');RequestSystem.openInstantModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;')})"
+                            <button data-on-click="closeModal('serviceModal');RequestSystem.openInstantModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
                               <i class="fa-solid fa-lock"></i><span class="if-online">${AppState.language === 'en' ? 'Pay & Request' : 'اطلب وادفع الآن'}</span><span class="if-no-online">${AppState.language === 'en' ? 'Request now' : 'اطلب الآن'}</span>
                             </button>` : `
-                            <button data-on-click="closeModal('serviceModal');RequestSystem.openRequestModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;')})"
+                            <button data-on-click="closeModal('serviceModal');RequestSystem.openRequestModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
                               <i class="fa-solid fa-paper-plane"></i>${AppState.language === 'en' ? 'Request Service' : 'طلب الخدمة'}
                             </button>`}
                           </div>
                         </div>
                       </div>
+                      <div class="px-6 pb-4 -mt-2 text-center"><button type="button" data-on-click="ServicesManager.reportListing('${escapeHtml(s.id)}')" class="text-xs text-red-600 hover:text-red-700 font-bold underline"><i class="fa-solid fa-flag me-1"></i>${AppState.language === 'en' ? 'Report a violation' : 'إبلاغ عن مخالفة'}</button> <a href="/content-policy/" target="_blank" class="text-xs text-gray-400 underline ms-2">${AppState.language === 'en' ? 'Content policy' : 'سياسة المحتوى'}</a></div>
                     </div>`;
                     modal.insertAdjacentHTML('beforeend', '<div id="serviceReviewsHost"></div>');
                     openModal('serviceModal');
@@ -829,7 +904,7 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                     const f = document.querySelector('#addServiceContent form'); if (f) f.classList.add('hidden');
                     return;
                 }
-                const typeLabel = (x) => x.storeType === 'products' ? (AppState.language === 'en' ? ' — products' : ' — منتجات') : x.storeType === 'services' ? (AppState.language === 'en' ? ' — services' : ' — خدمات') : '';
+                const typeLabel = (x) => x.storeType === 'products' ? (AppState.language === 'en' ? ' — products' : ' — منتجات') : x.storeType === 'services' ? (AppState.language === 'en' ? ' — services' : ' — خدمات') : x.storeType === 'digital' ? (AppState.language === 'en' ? ' — digital services' : ' — خدمات رقمية') : '';
                 const sel = document.getElementById('svcStoreId');
                 const pick = hosts.some(x => x.id === wanted) ? wanted : hosts[0].id;
                 sel.innerHTML = hosts.map(x => `<option value="${x.id}" ${x.id === pick ? 'selected' : ''}>${escapeHtml(x.name || x.id)}${typeLabel(x)}</option>`).join('');
@@ -843,10 +918,17 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
             const sel = document.getElementById('svcStoreId'), sv = document.getElementById('svcTypeService'), pr = document.getElementById('svcTypeProduct');
             if (!sel || !sv || !pr) return;
             const st = (this._addStores || []).find(x => x.id === sel.value), type = st && st.storeType;
+            const svcLike = type === 'services' || type === 'digital';
             sv.closest('label').classList.toggle('hidden', type === 'products');
-            pr.closest('label').classList.toggle('hidden', type === 'services');
+            pr.closest('label').classList.toggle('hidden', svcLike);
             if (type === 'products' && !pr.checked) { pr.checked = true; this.toggleListingType(); }
-            if (type === 'services' && !sv.checked) { sv.checked = true; this.toggleListingType(); }
+            if (svcLike && !sv.checked) { sv.checked = true; this.toggleListingType(); }
+            // a digital-services store only offers online-delivered categories
+            const catSel = document.getElementById('svcCategory');
+            if (catSel && window.Taxonomy) {
+                const all = _getServiceCategories(), list = type === 'digital' ? all.filter(c => window.Taxonomy.isDigitalService(c.value)) : all, cur = catSel.value;
+                if (!pr.checked) { catSel.innerHTML = list.map(c => `<option value="${c.value}">${c.label}</option>`).join(''); if (list.some(c => c.value === cur)) catSel.value = cur; this.onCategoryChange(); }
+            }
         },
 
         _renderAddServiceFormBase(service = null, defaultType) {
@@ -923,6 +1005,25 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                     </div>
                   </div>
 
+                  <!-- Sub-category (2nd level of js/taxonomy.js) -->
+                  <div id="svcSubWrap" class="${(window.Taxonomy && window.Taxonomy.subsOf(wantsProduct ? 'product' : 'service', service?.category || (wantsProduct ? productCategories : categories)[0]?.value).length) ? '' : 'hidden'}">
+                    <label class="block text-sm font-bold text-gray-700 mb-2">${isAr?'التصنيف الفرعي':'Sub-category'}</label>
+                    <select id="svcSubCategory" class="form-input">${this._subOptions(wantsProduct, service?.category || (wantsProduct ? productCategories : categories)[0]?.value, service?.subCategory, isAr)}</select>
+                  </div>
+
+                  <!-- What the price is FOR: per project / hour / day / month / piece ... + what it includes -->
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label class="block text-sm font-bold text-gray-700 mb-2">${isAr?'السعر ده مقابل إيه؟':'This price is for'} *</label>
+                      <select id="svcPriceUnit" class="form-input">${this._priceUnitOptions(wantsProduct, service?.priceUnit, isAr)}</select>
+                    </div>
+                    <div>
+                      <label class="block text-sm font-bold text-gray-700 mb-2">${isAr?'ماذا يشمل السعر؟ (اختياري)':'What the price includes (optional)'}</label>
+                      <input type="text" id="svcPriceNote" class="form-input" maxlength="80" value="${escapeHtml(service?.priceNote||'')}"
+                        placeholder="${isAr?'مثال: يشمل 3 تعديلات / الحد الأدنى 5 قطع / بدون ضريبة':'e.g. includes 3 revisions / min 5 pcs'}">
+                    </div>
+                  </div>
+
                   <!-- ⚠️ ADDED: when the seller picks "أخرى" because nothing
                        else fits, let them name what they actually needed —
                        goes to admin as a category request instead of just
@@ -958,6 +1059,38 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                           <div><p class="font-bold text-gray-900 text-sm">${isAr?'دفع مباشر مع الطلب':'Pay + brief together'}</p>
                             <p class="text-xs text-gray-400">${isAr?'العميل يدفع ويبعت التفاصيل مرة واحدة، وتبدأ التنفيذ فورًا':'Buyer pays and sends the brief in one step; you start right away'}</p></div>
                         </label>
+                      </div>
+                    </div>
+
+                    <!-- Digital service provider block: shown for online-delivered categories (design, programming, AI, marketing, writing, video...) -->
+                    <div id="svcDigitalBox" class="${(window.Taxonomy && window.Taxonomy.isDigitalService(service?.category || categories[0]?.value)) ? '' : 'hidden'} rounded-2xl border-2 border-purple-200 bg-purple-50 p-4 space-y-4">
+                      <p class="font-black text-purple-800 text-sm"><i class="fa-solid fa-laptop-file me-1"></i>${isAr?'بيانات مقدم الخدمة الرقمية':'Digital service provider details'}
+                        <span class="block text-xs font-normal text-purple-700 mt-0.5">${isAr?'كل ما يطمّن العميل ويقلل الأسئلة: إيه اللي هيستلمه، وإيه المطلوب منه، وأعمالك السابقة.':'Everything that reassures the buyer and cuts back-and-forth.'}</span></p>
+                      <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">${isAr?'إيه اللي هيستلمه العميل؟ (صيغ الملفات والمخرجات)':'What the buyer receives (formats / deliverables)'}</label>
+                        <input type="text" id="dgDeliverables" class="form-input" maxlength="200" value="${escapeHtml(service?.digitalInfo?.deliverables||'')}" placeholder="${isAr?'مثال: PSD + AI + PNG + PDF — ملفات مفتوحة المصدر':'e.g. PSD + AI + PNG + PDF'}">
+                      </div>
+                      <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">${isAr?'المطلوب من العميل قبل ما تبدأ':'What you need from the buyer before starting'}</label>
+                        <textarea id="dgClientNeeds" rows="2" class="form-input" maxlength="300" placeholder="${isAr?'مثال: اسم النشاط، الألوان المفضلة، أمثلة أعجبتك، الشعار القديم...':'e.g. brand name, preferred colors, references...'}">${escapeHtml(service?.digitalInfo?.clientNeeds||'')}</textarea>
+                      </div>
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div><label class="block text-xs font-bold text-gray-700 mb-1">${isAr?'الأدوات / البرامج':'Tools / software'}</label><input type="text" id="dgTools" class="form-input" maxlength="120" value="${escapeHtml(service?.digitalInfo?.tools||'')}" placeholder="Photoshop, Figma, React..."></div>
+                        <div><label class="block text-xs font-bold text-gray-700 mb-1">${isAr?'اللغات':'Languages'}</label><input type="text" id="dgLanguages" class="form-input" maxlength="80" value="${escapeHtml(service?.digitalInfo?.languages||'')}" placeholder="${isAr?'عربي، إنجليزي':'Arabic, English'}"></div>
+                        <div><label class="block text-xs font-bold text-gray-700 mb-1">${isAr?'سرعة الرد (ساعات)':'Response time (hours)'}</label><input type="number" id="dgResponse" class="form-input" min="1" max="168" value="${service?.digitalInfo?.responseHours||''}" placeholder="2"></div>
+                        <div><label class="block text-xs font-bold text-gray-700 mb-1">${isAr?'دعم بعد التسليم (أيام)':'Support after delivery (days)'}</label><input type="number" id="dgSupport" class="form-input" min="0" max="365" value="${service?.digitalInfo?.supportDays??''}" placeholder="7"></div>
+                        <div><label class="block text-xs font-bold text-gray-700 mb-1">${isAr?'سنين الخبرة':'Years of experience'}</label><input type="number" id="dgExperience" class="form-input" min="0" max="50" value="${service?.digitalInfo?.experienceYears||''}" placeholder="3"></div>
+                        <div><label class="block text-xs font-bold text-gray-700 mb-1">${isAr?'مواعيد العمل':'Working hours'}</label><input type="text" id="dgWorkHours" class="form-input" maxlength="60" value="${escapeHtml(service?.digitalInfo?.workHours||'')}" placeholder="${isAr?'يوميًا 10ص - 10م':'Daily 10am - 10pm'}"></div>
+                      </div>
+                      <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">${isAr?'روابط أعمال سابقة (https فقط، لينك في كل سطر — حد أقصى 5)':'Portfolio links (https only, one per line, max 5)'}</label>
+                        <textarea id="dgPortfolio" rows="3" class="form-input" dir="ltr" placeholder="https://www.behance.net/...">${escapeHtml((service?.digitalInfo?.portfolio||[]).join('\n'))}</textarea>
+                      </div>
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-gray-700">
+                        <label class="flex items-center gap-2"><input type="checkbox" id="dgSource" ${service?.digitalInfo?.sourceFiles?'checked':''} class="accent-purple-600"> ${isAr?'يشمل الملفات المفتوحة (Source)':'Includes source files'}</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" id="dgLicense" ${service?.digitalInfo?.commercialLicense?'checked':''} class="accent-purple-600"> ${isAr?'ترخيص استخدام تجاري':'Commercial license included'}</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" id="dgNda" ${service?.digitalInfo?.ndaOffered?'checked':''} class="accent-purple-600"> ${isAr?'أوقّع اتفاقية سرية (NDA)':'NDA available'}</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" id="dgCall" ${service?.digitalInfo?.callOffered?'checked':''} class="accent-purple-600"> ${isAr?'متاح اجتماع / مكالمة قبل البدء':'Intro call available'}</label>
                       </div>
                     </div>
 
@@ -1004,6 +1137,7 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                       <div id="svcCustomFieldsContainer" class="space-y-2"></div>
                     </div>
 
+                    <div class="bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl p-3 mb-4"><i class="fa-solid fa-shield-halved me-1"></i>${isAr?'ممنوع نشر صور أو نصوص عارية أو جنسية أو عنيفة أو مخدرات أو أسلحة. الصور بتتفحص تلقائياً والمخالفة بتوقف الإعلان والحساب.':'Nudity, sexual, violent content, drugs and weapons are not allowed. Images are scanned automatically.'} <a href="/content-policy/" target="_blank" class="underline font-bold">${isAr?'سياسة المحتوى':'Content policy'}</a></div>
                     <div>
                       <label class="block text-sm font-bold text-gray-700 mb-2">${isAr?'شروطك وملاحظاتك على الطلب (اختياري)':"Your order rules/notes (optional)"}</label>
                       <textarea id="svcOrderRules" rows="3" class="form-input" maxlength="1000"
@@ -1143,6 +1277,7 @@ ${[0,3,7,14,30].map(v => `<button type="button" data-on-click="document.getEleme
         // the selected radio — called on load and on every change.
         toggleListingType() {
             const isProduct = document.getElementById('svcTypeProduct')?.checked;
+            this._syncPriceUnit();
             setTimeout(() => this._renderPhotos(), 0);   // photo limit differs: product 5, service 1
             document.getElementById('svcServiceFields')?.classList.toggle('hidden', !!isProduct);
             document.getElementById('svcProductFields')?.classList.toggle('hidden', !isProduct);
@@ -1158,6 +1293,8 @@ ${[0,3,7,14,30].map(v => `<button type="button" data-on-click="document.getEleme
                 catSelect.innerHTML = list.map(c => `<option value="${c.value}">${c.label}</option>`).join('');
                 if (list.some(c => c.value === current)) catSelect.value = current;
             }
+            this._syncSubCategory();
+            this._syncDigitalBox();
             if (isProduct) this.refreshFieldTemplates();
             this._toggleDeliverySection();
             document.getElementById('svcCategorySuggestBox')?.classList.toggle('hidden', document.getElementById('svcCategory')?.value !== 'other');
@@ -1166,7 +1303,66 @@ ${[0,3,7,14,30].map(v => `<button type="button" data-on-click="document.getEleme
         // ⚠️ ADDED: category change handler — swaps the suggested-fields panel
         // AND flips between "instant delivery link" (digital) vs "physical
         // shipping notice" (every other product category).
+        _subOptions(isProduct, cat, current, isAr) {
+            const subs = window.Taxonomy ? window.Taxonomy.subsOf(isProduct ? 'product' : 'service', cat) : [];
+            return `<option value="">${isAr ? '— اختر (اختياري) —' : '— choose (optional) —'}</option>` + subs.map(x => `<option value="${x.value}" ${current === x.value ? 'selected' : ''}>${x.label}</option>`).join('');
+        },
+        // Reads + validates the «digital service provider» block. Returns {info} or {error}.
+        _readDigital(isAr, user) {
+            const val = id => (document.getElementById(id)?.value || '').trim();
+            const num = (id, lo, hi) => { const v = val(id); if (v === '') return null; const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : null; };
+            const texts = [val('dgDeliverables'), val('dgClientNeeds'), val('dgTools'), val('dgLanguages'), val('dgWorkHours')];
+            if (window.scanFieldsForProhibited && window.scanFieldsForProhibited(texts)) return { error: window.prohibitedTextWarning(isAr) };
+            const leak = window.scanFieldsForContactLeak && window.scanFieldsForContactLeak(texts);
+            if (leak) { if (window.flagSuspiciousContent) window.flagSuspiciousContent({ userId: user.uid, source: 'listing_digital' }, texts.join(' | '), leak); return { error: window.contactLeakWarning(isAr) }; }
+            const links = val('dgPortfolio').split(/\n+/).map(x => x.trim()).filter(Boolean);
+            if (links.length > 5) return { error: isAr ? 'أعمال سابقة: 5 روابط كحد أقصى' : 'Portfolio: 5 links max' };
+            for (const l of links) { if (!/^https:\/\/[^\s<>"']{4,300}$/i.test(l)) return { error: isAr ? 'روابط الأعمال لازم تبدأ بـ https:// وتكون صحيحة' : 'Portfolio links must be valid https:// URLs' }; }
+            if (window.scanFieldsForProhibited && window.scanFieldsForProhibited(links)) return { error: window.prohibitedTextWarning(isAr) };
+            const chk = id => !!document.getElementById(id)?.checked;
+            const info = {
+                deliverables: sanitizeInput(val('dgDeliverables'), 200), clientNeeds: sanitizeInput(val('dgClientNeeds'), 300),
+                tools: sanitizeInput(val('dgTools'), 120), languages: sanitizeInput(val('dgLanguages'), 80), workHours: sanitizeInput(val('dgWorkHours'), 60),
+                responseHours: num('dgResponse', 1, 168), supportDays: num('dgSupport', 0, 365), experienceYears: num('dgExperience', 0, 50),
+                portfolio: links, sourceFiles: chk('dgSource'), commercialLicense: chk('dgLicense'), ndaOffered: chk('dgNda'), callOffered: chk('dgCall'),
+            };
+            Object.keys(info).forEach(k => { if (info[k] === null || info[k] === '') delete info[k]; });
+            return { info };
+        },
+        // «تفاصيل الخدمة الرقمية» card for the details modal (only when the provider filled it).
+        _digitalInfoHtml(s, isAr) {
+            const d = s && s.digitalInfo; if (!d || !Object.keys(d).length) return '';
+            const row = (ic, k, v) => v ? `<div class="flex gap-2 text-sm"><i class="fa-solid ${ic} text-purple-500 mt-1 w-4 text-center"></i><div><span class="text-gray-500">${k}:</span> <span class="font-bold text-gray-800">${v}</span></div></div>` : '';
+            const yes = (b, t) => b ? `<span class="inline-flex items-center gap-1 bg-green-50 text-green-700 text-xs font-bold rounded-full px-2.5 py-1"><i class="fa-solid fa-check"></i>${t}</span>` : '';
+            const links = (d.portfolio || []).map((u, i) => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener nofollow ugc" class="text-turquoise-700 underline text-sm block truncate" dir="ltr">${isAr ? 'عمل سابق' : 'Work'} ${i + 1} ↗</a>`).join('');
+            return `<div class="mt-4 rounded-2xl border border-purple-200 bg-purple-50 p-4 space-y-2">
+                <h4 class="font-black text-purple-800 text-sm"><i class="fa-solid fa-laptop-file me-1"></i>${isAr ? 'تفاصيل الخدمة الرقمية' : 'Digital service details'}</h4>
+                ${row('fa-box-open', isAr ? 'هتستلم' : 'You receive', escapeHtml(d.deliverables || ''))}
+                ${row('fa-clipboard-list', isAr ? 'المطلوب منك' : 'Needed from you', escapeHtml(d.clientNeeds || ''))}
+                ${row('fa-screwdriver-wrench', isAr ? 'الأدوات' : 'Tools', escapeHtml(d.tools || ''))}
+                ${row('fa-language', isAr ? 'اللغات' : 'Languages', escapeHtml(d.languages || ''))}
+                ${row('fa-bolt', isAr ? 'سرعة الرد' : 'Replies within', d.responseHours ? d.responseHours + (isAr ? ' ساعة' : ' h') : '')}
+                ${row('fa-life-ring', isAr ? 'دعم بعد التسليم' : 'Support after delivery', d.supportDays != null ? d.supportDays + (isAr ? ' يوم' : ' days') : '')}
+                ${row('fa-medal', isAr ? 'الخبرة' : 'Experience', d.experienceYears ? d.experienceYears + (isAr ? ' سنة' : ' yrs') : '')}
+                ${row('fa-clock', isAr ? 'مواعيد العمل' : 'Working hours', escapeHtml(d.workHours || ''))}
+                <div class="flex flex-wrap gap-2 pt-1">${yes(d.sourceFiles, isAr ? 'ملفات مفتوحة (Source)' : 'Source files')}${yes(d.commercialLicense, isAr ? 'ترخيص تجاري' : 'Commercial license')}${yes(d.ndaOffered, isAr ? 'اتفاقية سرية NDA' : 'NDA')}${yes(d.callOffered, isAr ? 'مكالمة قبل البدء' : 'Intro call')}</div>
+                ${links ? `<div class="pt-1"><p class="text-xs font-bold text-gray-500 mb-1">${isAr ? 'أعمال سابقة' : 'Portfolio'}</p>${links}</div>` : ''}
+            </div>`;
+        },
+        _syncDigitalBox() {
+            const box = document.getElementById('svcDigitalBox'); if (!box) return;
+            const isProduct = !!document.getElementById('svcTypeProduct')?.checked, cat = document.getElementById('svcCategory')?.value;
+            box.classList.toggle('hidden', isProduct || !(window.Taxonomy && window.Taxonomy.isDigitalService(cat)));
+        },
+        _syncSubCategory() {
+            const sel = document.getElementById('svcSubCategory'), wrap = document.getElementById('svcSubWrap'); if (!sel) return;
+            const isProduct = !!document.getElementById('svcTypeProduct')?.checked, cat = document.getElementById('svcCategory')?.value;
+            sel.innerHTML = this._subOptions(isProduct, cat, '', AppState.language !== 'en');
+            if (wrap) wrap.classList.toggle('hidden', !(window.Taxonomy && window.Taxonomy.subsOf(isProduct ? 'product' : 'service', cat).length));
+        },
         onCategoryChange() {
+            this._syncSubCategory();
+            this._syncDigitalBox();
             this.refreshFieldTemplates();
             this._toggleDeliverySection();
             const box = document.getElementById('svcCategorySuggestBox');
@@ -1355,6 +1551,12 @@ document.getElementById('svcDigitalNotice')?.classList.toggle('hidden', isProduc
             {
                 const orderRulesText = document.getElementById('svcOrderRules')?.value?.trim() || '';
                 const deliveryNotesText = document.getElementById('svcDeliveryNotes')?.value?.trim() || '';
+                const badKind = window.scanFieldsForProhibited && window.scanFieldsForProhibited([title, description, orderRulesText, deliveryNotesText, document.getElementById('svcPriceNote')?.value || '']);
+                if (badKind) {
+                    window.flagSuspiciousContent({ userId: user.uid, source: 'listing_policy', listingId: editId || null }, `${title} | ${description}`, 'policy_' + badKind);
+                    showToast(window.prohibitedTextWarning(AppState.language !== 'en'), 'error');
+                    return;
+                }
                 const leakKind = window.scanFieldsForContactLeak([title, description, orderRulesText, deliveryNotesText]);
                 if (leakKind) {
                     window.flagSuspiciousContent({ userId: user.uid, source: 'listing', listingId: editId || null }, `${title} | ${description}`, leakKind);
@@ -1378,12 +1580,19 @@ document.getElementById('svcDigitalNotice')?.classList.toggle('hidden', isProduc
             {   // the chosen store's type must allow this kind of listing (checked BEFORE anything is uploaded)
                 const ss = document.getElementById('svcStoreId');
                 const st = ss && ss.value && ((window.ServicesManager && window.ServicesManager._addStores) || []).find(x => x.id === ss.value), ty = st && st.storeType;
-                if ((ty === 'products' && listingType !== 'product') || (ty === 'services' && listingType !== 'service')) {
+                if ((ty === 'products' && listingType !== 'product') || ((ty === 'services' || ty === 'digital') && listingType !== 'service')) {
                     showToast(AppState.language === 'en' ? 'This store type does not accept this kind of listing' : 'نوع المتجر ده مش بيقبل النوع ده من الإعلانات', 'warning'); return;
                 }
             }
 
             showLoading(AppState.language==='en'?'Publishing...':'جاري النشر...');
+            let digitalInfo = null;
+            if (listingType === 'service' && window.Taxonomy && window.Taxonomy.isDigitalService(category)) {
+                const dr = this._readDigital(AppState.language !== 'en', user);
+                if (dr.error) { hideLoading(); showToast(dr.error, 'error'); return; }
+                digitalInfo = dr.info;
+            }
+
             try {
                 // Upload new photos IN ORDER and keep saved ones as they are → the first one is the cover.
                 const photoUrls = [];
@@ -1405,6 +1614,11 @@ document.getElementById('svcDigitalNotice')?.classList.toggle('hidden', isProduc
                 const data = {
                     title, description, category, listingType,
                     price, deliveryDays, revisions, recurring,
+                    subCategory:   document.getElementById('svcSubCategory')?.value || '',
+                    isDigitalService: !!digitalInfo,
+                    digitalInfo:   digitalInfo || {},
+                    priceUnit:     document.getElementById('svcPriceUnit')?.value || (listingType === 'product' ? 'piece' : 'project'),
+                    priceNote:     sanitizeInput(document.getElementById('svcPriceNote')?.value?.trim() || '', 80),
                     image:         imageUrl,
                     sellerName:    user.displayName || '',
                     sellerAvatar:  user.photoURL || '',

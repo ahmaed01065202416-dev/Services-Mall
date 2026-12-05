@@ -183,7 +183,7 @@
       <button data-on-click="navigateTo('stores')" data-nav="stores" class="nav-link px-3 py-2 text-sm font-semibold text-textsecondary hover:text-textprimary rounded-lg hover:bg-navy-50 transition"><i class="fa-solid fa-store me-1"></i>المتاجر</button>
       <button data-on-click="filterByType('product')" data-nav="products" class="nav-link px-3 py-2 text-sm font-semibold text-textsecondary hover:text-textprimary rounded-lg hover:bg-navy-50 transition">المنتجات</button>
       <button data-on-click="navigateTo('digital-products')" data-nav="digital-products" class="nav-link px-3 py-2 text-sm font-semibold text-textsecondary hover:text-textprimary rounded-lg hover:bg-navy-50 transition"><i class="fa-solid fa-download me-1 text-turquoise-500"></i>منتجات رقمية</button>
-      <button data-on-click="navigateTo('orders')"   data-nav="orders"   class="nav-link px-3 py-2 text-sm font-semibold text-textsecondary hover:text-textprimary rounded-lg hover:bg-navy-50 transition" data-i18n="nav.orders">طلباتي</button>
+      <button data-on-click="navigateTo('orders')"   data-nav="orders"   class="nav-link px-3 py-2 text-sm font-semibold text-textsecondary hover:text-textprimary rounded-lg hover:bg-navy-50 transition" data-i18n="nav.orders">مشترياتي</button>
     </div>
 
     <!-- Right Controls -->
@@ -268,7 +268,7 @@
       <button data-on-click="navigateTo('home');toggleMobileMenu()"     class="flex items-center gap-2 p-3 bg-gray-50 rounded-xl text-sm font-bold text-gray-700"><i class="fa-solid fa-home text-navy-500"></i><span data-i18n="nav.home">الرئيسية</span></button>
       <button data-on-click="filterByType('service');toggleMobileMenu()" class="flex items-center gap-2 p-3 bg-gray-50 rounded-xl text-sm font-bold text-gray-700"><i class="fa-solid fa-grid-2 text-navy-500"></i><span data-i18n="nav.services">الخدمات</span></button>
       <button data-on-click="filterByType('product');toggleMobileMenu()" class="flex items-center gap-2 p-3 bg-gray-50 rounded-xl text-sm font-bold text-gray-700"><i class="fa-solid fa-box text-turquoise-500"></i><span>المنتجات</span></button>
-      <button data-on-click="navigateTo('orders');toggleMobileMenu()"   class="flex items-center gap-2 p-3 bg-gray-50 rounded-xl text-sm font-bold text-gray-700"><i class="fa-solid fa-bag-shopping text-navy-500"></i><span data-i18n="nav.orders">طلباتي</span></button>
+      <button data-on-click="navigateTo('orders');toggleMobileMenu()"   class="flex items-center gap-2 p-3 bg-gray-50 rounded-xl text-sm font-bold text-gray-700"><i class="fa-solid fa-bag-shopping text-navy-500"></i><span data-i18n="nav.orders">مشترياتي</span></button>
       <button data-on-click="toggleLanguage()"                           class="flex items-center gap-2 p-3 bg-gray-50 rounded-xl text-sm font-bold text-gray-700"><i class="fa-solid fa-globe text-navy-500"></i><span id="mobileLanguageBtn">English</span></button>
     </div>
   </div>
@@ -313,39 +313,7 @@
     <h1 id="md-h1">بيع منتجاتك وخدماتك من أول يوم</h1>
     <p class="lead" id="md-lead">افتح متجرك، ارفع منتجاتك وخدماتك، <span class="if-escrow">واستلم فلوسك بحماية نظام Escrow.</span><span class="if-no-escrow">وابدأ البيع لعملائك بعد التحقق من هويتك.</span></p>
     <div class="acts" id="md-acts"><a class="btn" href="#" data-go="register">ابدأ البيع</a><a class="btn2" href="#" data-go="products">تسوّق المنتجات</a></div>
-    <div class="msearch">        <!-- Segment: Services vs Products -->
-        <div class="bg-gray-50 p-1.5 rounded-2xl flex flex-col gap-2 max-w-xl mx-auto md:mx-0">
-          <div class="flex items-center gap-1 p-1 bg-white rounded-xl w-fit mx-auto md:mx-0" id="heroTabGroup">
-            <button type="button" id="heroTabServices" data-on-click="switchHeroSearch('services')"
-              class="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-navy-900 text-white text-sm font-bold transition">
-              <i class="fa-solid fa-handshake text-sm"></i><span>خدمات مخصصة</span>
-            </button>
-            <button type="button" id="heroTabProducts" data-on-click="switchHeroSearch('products')"
-              class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-gray-500 hover:text-navy-900 text-sm font-bold transition">
-              <i class="fa-solid fa-bolt text-sm"></i><span>منتجات جاهزة</span>
-            </button>
-          </div>
-
-          <div class="bg-white shadow-sm rounded-xl p-1.5 flex items-center gap-1">
-            <i class="fa-solid fa-magnifying-glass text-navy-300 ms-3 hidden sm:block"></i>
-            <input type="text" id="heroSearchInput" class="flex-1 min-w-0 bg-transparent border-0 outline-none px-3 py-3 text-navy-900 placeholder:text-navy-300 text-sm"
-              placeholder="ابحث عن برمجة متجر، تصميم هوية، قوالب Figma..." data-i18n="home.hero.searchPlaceholder"
-              data-on-keypress="if(event.key==='Enter'){event.preventDefault();doHeroSearch();}">
-            <button data-on-click="doHeroSearch()" class="bg-secondary hover:bg-secondary-600 text-white font-bold px-6 py-3 rounded-lg transition flex items-center justify-center gap-2 whitespace-nowrap flex-shrink-0">
-              <span data-i18n="home.hero.searchBtn">ابحث الآن</span>
-            </button>
-          </div>
-
-          <!-- Trending tag chips -->
-          <div class="flex flex-wrap items-center gap-2 pt-1 px-1 justify-center md:justify-start">
-            <span class="text-xs text-gray-400">الأكثر طلباً:</span>
-            <button data-on-click="filterByCategory('programming')" class="bg-white hover:bg-gray-100 px-3 py-1 rounded-md text-xs font-bold text-navy-600 transition">برمجة تطبيقات</button>
-            <button data-on-click="filterByCategory('design')" class="bg-white hover:bg-gray-100 px-3 py-1 rounded-md text-xs font-bold text-navy-600 transition">هويات بصرية</button>
-            <button data-on-click="filterByType('product')" class="bg-white hover:bg-gray-100 px-3 py-1 rounded-md text-xs font-bold text-navy-600 transition">منتجات جاهزة</button>
-            <button data-on-click="filterByCategory('marketing')" class="bg-white hover:bg-gray-100 px-3 py-1 rounded-md text-xs font-bold text-navy-600 transition">حملات إعلانية</button>
-          </div>
-        </div>
-    </div>
+    
   </div>
   <div class="vis" id="md-vis">
     <div class="win" id="md-hWin"></div>
@@ -378,7 +346,7 @@
 <div id="mallDesignB" aria-label="الصفحة الرئيسية — تصميم هوية البراند">
 <div class="mb-bgfx" aria-hidden="true"><i class="mb-o1"></i><i class="mb-o2"></i><i class="mb-o3"></i><svg class="mb-ga" viewBox="0 0 400 470"><path d="M24,462 V205 A176,176 0 0 1 376,205 V462"/><path opacity=".7" d="M60,462 V208 A140,140 0 0 1 340,208 V462"/><path opacity=".45" d="M96,462 V212 A104,104 0 0 1 304,212 V462"/></svg></div>
 
-<section class="mb-hero mb-pad"><div><span class="mb-eyebrow">منصة عربية للخدمات والمنتجات</span><h2 class="mb-h1">حيث يلتقي <em>الإبداع</em> والبرمجة والتجارة</h2><p>مدخل واحد لكل مبدع: صمّم، برمج، وبيع بثقة. <span class="if-escrow">فلوسك محمية بنظام Escrow لحد ما العميل يستلم.</span><span class="if-no-escrow">وكل تاجر عندنا تحققنا من هويته وبياناته.</span></p><div id="mb-msearch"></div><div class="mb-acts"><a class="mb-btn" href="#" data-go="register">افتح متجرك</a><a class="mb-btn mb-o" href="#mb-brand">تعرّف على الهوية</a></div></div>
+<section class="mb-hero mb-pad"><div><span class="mb-eyebrow">منصة عربية للخدمات والمنتجات</span><h2 class="mb-h1">حيث يلتقي <em>الإبداع</em> والبرمجة والتجارة</h2><p>مدخل واحد لكل مبدع: صمّم، برمج، وبيع بثقة. <span class="if-escrow">فلوسك محمية بنظام Escrow لحد ما العميل يستلم.</span><span class="if-no-escrow">وكل تاجر عندنا تحققنا من هويته وبياناته.</span></p><div class="mb-acts"><a class="mb-btn" href="#" data-go="register">افتح متجرك</a><a class="mb-btn mb-o" href="#mb-brand">تعرّف على الهوية</a></div></div>
 <div class="mb-arch" id="mb-ar" data-p><svg viewBox="0 0 400 470"><path pathLength="1" data-style="--k:0" stroke="#0C1830" class="mb-s1" d="M24,462 V205 A176,176 0 0 1 376,205 V462"/><path pathLength="1" data-style="--k:1" stroke="#0F7A6C" d="M52,462 V208 A148,148 0 0 1 348,208 V462"/><path pathLength="1" data-style="--k:2" stroke="#B8935A" d="M80,462 V212 A120,120 0 0 1 320,212 V462"/></svg><div class="mb-lg"><img width="184" height="184" src="/icons/logo-mark-184.webp" loading="lazy" alt="شعار مول الخدمات"></div>
 <span class="mb-chip" data-p data-style="--c:var(--em);--s:90px;top:12%;inset-inline-start:-6%">تصميم</span><span class="mb-chip" data-p data-style="--c:var(--navy);--s:-70px;top:44%;inset-inline-end:-8%">برمجة</span><span class="mb-chip" data-p data-style="--c:var(--gold);--s:60px;bottom:10%;inset-inline-start:-4%">تجارة</span></div></section>
 <div class="mb-band" data-p><span>الإبداع ✦ البرمجة ✦ التجارة ✦ الإبداع ✦ البرمجة ✦ التجارة</span></div>
@@ -652,6 +620,7 @@
           <h3 class="text-white font-bold text-sm mb-3"><span class="if-escrow">الضمان والدعم</span><span class="if-no-escrow">الدعم</span></h3>
           <ul class="space-y-2 text-sm text-navy-200/70">
             <li><a href="/terms/" target="_blank" class="hover:text-white transition">الشروط والأحكام</a></li>
+            <li><a href="/content-policy/" target="_blank" class="hover:text-white transition">سياسة المحتوى</a></li>
             <li><a href="/privacy/" target="_blank" class="hover:text-white transition">سياسة الخصوصية</a></li>
             <li><a href="/refund-policy/" target="_blank" class="hover:text-white transition">سياسة الاسترجاع</a></li>
             <li><a href="mailto:support@mall-services.com" class="hover:text-white transition">الدعم الفني</a></li>
@@ -1356,7 +1325,7 @@
       <i class="fa-solid fa-shop text-lg"></i><span class="text-[10px] font-semibold">المتاجر</span>
     </button>
     <button data-on-click="navigateTo('orders')"   class="flex flex-col items-center gap-1 py-1.5 px-1.5 min-h-[44px] justify-center text-textsecondary hover:text-secondary transition" data-mobile-nav="orders">
-      <i class="fa-solid fa-shield-heart text-lg"></i><span class="text-[10px] font-semibold" data-i18n="nav.orders">طلباتي</span>
+      <i class="fa-solid fa-shield-heart text-lg"></i><span class="text-[10px] font-semibold" data-i18n="nav.orders">مشترياتي</span>
     </button>
     <button data-on-click="AppState.currentUser?navigateTo('dashboard'):navigateTo('login')" class="flex flex-col items-center gap-1 py-1.5 px-1.5 min-h-[44px] justify-center text-textsecondary hover:text-secondary transition">
       <i class="fa-solid fa-user text-lg"></i><span class="text-[10px] font-semibold">حسابي</span>
@@ -1379,21 +1348,21 @@
 <script src="/js/p/b38a3861.js"></script>
 
 <!-- 2. Constants & Utilities -->
-<script src="js/constants.js?v=2026-11-14-feed2"></script>
+<script src="js/constants.js?v=2026-12-04-mg1"></script>
 
 <script src="/js/p/871af737.js"></script>
 
 <!-- 3. i18n -->
-<script src="js/i18n.js?v=2026-12-04-e1"></script>
+<script src="js/i18n.js?v=2026-12-04-mg1"></script>
 
 <!-- 4. Payment System -->
-<script src="js/request-system.js?v=2026-10-31-sec1"></script>
-<script src="js/dues.js?v=1"></script>
+<script src="js/request-system.js?v=2026-12-04-mg1"></script>
+<script src="js/dues.js?v=2026-12-04-mg1"></script>
 <script src="js/push.js?v=1"></script>
 <script src="js/subscription-system.js?v=2026-10-31-sec1"></script>
 
 <!-- 5. Escrow -->
-<script src="js/escrow.js?v=2026-10-31-sec1"></script>
+<script src="js/escrow.js?v=2026-12-04-ev1"></script>
 
 <!-- 5b. Payment (⚠️ ADDED — this tag was missing entirely, so window.PaymentSystem
      was never defined and every "ادفع الآن" click threw "PaymentSystem is not
@@ -1402,10 +1371,10 @@
 <script src="js/payment-system.js?v=2026-10-31-sec1"></script>
 
 <!-- 6. Orders Manager -->
-<script src="js/orders.js?v=2026-10-31-sec1"></script>
+<script src="js/orders.js?v=2026-12-04-mg1"></script>
 
 <!-- 7. Order Workspace (chat + delivery) -->
-<script src="js/order-workspace.js?v=2026-12-04-e1"></script>
+<script src="js/order-workspace.js?v=2026-12-04-ev1"></script>
 
 
 <script src="js/returns.js?v=2026-10-31-sec1"></script>
@@ -1414,7 +1383,7 @@
 <script src="js/non-receipt.js?v=2026-12-04-e1"></script>
 <script src="js/store-themes.js?v=2026-10-31-sec1"></script>
 <script src="js/store-themes-pro.js?v=2026-10-31-sec1"></script>
-<script src="js/stores.js?v=2026-12-04-e1"></script>
+<script src="js/stores.js?v=2026-12-04-mg1"></script>
 <script src="js/reviews.js?v=2026-10-31-sec1"></script>
 
 <!-- 7b. Dedicated Chat Module -->
@@ -1427,7 +1396,8 @@
 <script src="js/auth.js?v=2026-10-31-sec1"></script>
 
 <!-- 9. Services -->
-<script src="js/services.js?v=2026-12-03-aff1"></script>
+<script src="js/taxonomy.js?v=1"></script>
+<script src="js/services.js?v=2026-12-04-mg1"></script>
 <script src="js/ads-embed.js?v=2026-10-31-sec1"></script>
 <script src="js/dropship.js?v=2026-11-30-cards1"></script>
 <script src="js/affiliate.js?v=2026-12-03-aff1"></script>
@@ -1438,7 +1408,7 @@
 
 <!-- 11. Dashboard -->
 <script src="/js/p/3da51d0e.js"></script>
-<script defer src="js/dashboard.js?v=2026-12-03-aff1"></script>
+<script defer src="js/dashboard.js?v=2026-12-04-ev1"></script>
 
 <!-- 11b. Seller Dashboard Module -->
 <script defer src="js/seller-dashboard.js?v=2026-12-04-e1"></script>

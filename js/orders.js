@@ -20,44 +20,29 @@
             const user = AppState.currentUser;
             if (!user) return;
 
-            if (_ordersListener) _ordersListener();
+            if (_ordersListener) { try { _ordersListener(); } catch (_) {} _ordersListener = null; }
 
-            const isAr    = AppState.language !== 'en';
-            const isSeller = user.role === 'seller' || user.role === 'admin';
-
-            // Build query — Buyer sees orders they purchased, Seller sees orders for their services
-            let query = window.db.collection(COLLECTIONS.ORDERS);
-            if (user.role === 'admin') {
-                query = query.orderBy('createdAt', 'desc').limit(100);
-            } else {
-                const field = isSeller ? 'sellerId' : 'buyerId';
-                query = query.where(field, '==', user.uid).orderBy('createdAt', 'desc').limit(50);
-            }
-
-            _ordersListener = query.onSnapshot(
-                snap => {
-                    _orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-                    AppState.orders = _orders;
-                    this.renderOrders(_orders);
-                    this._updateOrderCount(_orders.length);
-                },
+            // «مشترياتي»: ONLY the orders this account placed as a buyer (for every role). Orders that arrive at a store are managed
+            // inside the store's dashboard → tab «طلبات المتجر» (js/stores.js), so the two are never mixed in one list.
+            const col = window.db.collection(COLLECTIONS.ORDERS);
+            const toRows = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const apply = rows => { _orders = rows; AppState.orders = _orders; this.renderOrders(_orders); this._updateOrderCount(_orders.length); };
+            const q = col.where('buyerId', '==', user.uid).orderBy('createdAt', 'desc').limit(50);
+            const off = q.onSnapshot(
+                snap => apply(toRows(snap)),
                 err => {
                     if (err.code === 'failed-precondition') {
                         console.warn('[Orders] Missing Firestore index. Create it at:', err.message?.match(/https?:\/\/[^\s]+/)?.[0] || 'Firestore Console');
-                        // Fallback without ordering
-                        this._fallbackLoad(user, isSeller);
-                    } else {
-                        console.warn('[Orders] Listener error:', err.message);
-                    }
+                        this._fallbackLoad(user);
+                    } else console.warn('[Orders] Listener error:', err.message);
                 }
             );
+            _ordersListener = () => { try { off(); } catch (_) {} };
         },
 
-        async _fallbackLoad(user, isSeller) {
+        async _fallbackLoad(user) {
             try {
-                const field = isSeller ? 'sellerId' : 'buyerId';
-                const snap  = await window.db.collection(COLLECTIONS.ORDERS)
-                    .where(field, '==', user.uid).limit(50).get();
+                const snap = await window.db.collection(COLLECTIONS.ORDERS).where('buyerId', '==', user.uid).limit(50).get();
                 _orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 AppState.orders = _orders;
                 this.renderOrders(_orders);

@@ -44,7 +44,7 @@
         opts = opts || {};
         if (dues.mode === 'direct' && window.DuesClient) { window.DuesClient.showDirectPay(orderId, !!dues.held, dues.payInfo); return Promise.resolve(); }
         if (dues.mode === 'unknown') {
-            showToast(isAr ? 'تم إنشاء طلبك — تابعه من «طلباتي»' : 'Your order was created — follow it in My Orders', 'success', 4000);
+            showToast(isAr ? 'تم إنشاء طلبك — تابعه من «مشترياتي»' : 'Your order was created — follow it in My Purchases', 'success', 4000);
             navigateTo('orders'); return Promise.resolve();
         }
         if (window.PaymentSystem) return window.PaymentSystem.payForOrder(orderId);
@@ -142,6 +142,13 @@
 
         const nameEl = document.getElementById('requestServiceName');
         if (nameEl) nameEl.textContent = service.title || '';
+        // Digital service providers say what they need from the buyer — show it right above the brief box so the brief covers it.
+        if (details && details.parentNode) {
+            let nb = document.getElementById('requestClientNeeds');
+            if (!nb) { nb = document.createElement('div'); nb.id = 'requestClientNeeds'; details.parentNode.insertBefore(nb, details); }
+            nb.innerHTML = service.clientNeeds
+                ? `<div class="mb-2 rounded-xl border border-purple-200 bg-purple-50 text-purple-900 text-xs p-3"><b><i class="fa-solid fa-clipboard-list me-1"></i>${AppState.language === 'en' ? 'The provider needs from you:' : 'مقدم الخدمة محتاج منك:'}</b> ${escapeHtml(service.clientNeeds)}</div>` : '';
+        }
 
         closeModal('serviceModal');
         return true;
@@ -151,7 +158,7 @@
      * Submit the request: create Firestore order → open workspace chat
      */
     async function submitRequest() {
-        const service = _pendingService;
+        let service = _pendingService;
         if (!service) return;
 
         const user    = AppState.currentUser;
@@ -180,12 +187,30 @@
             }
         }
 
+        if (window.scanFieldsForProhibited && window.scanFieldsForProhibited([details])) { showToast(window.prohibitedTextWarning(isAr), 'error'); return; }
+
+        if (service.sellerId && service.sellerId === user.uid) {
+            showToast(isAr ? 'ده إعلانك انت — مينفعش تطلب من نفسك. جرّب بحساب عميل تاني' : 'This is your own listing — you cannot order from yourself', 'warning');
+            return;
+        }
+
         const btn = document.getElementById('submitRequestBtn');
-        const instant = _instantMode;
+        let instant = _instantMode;
         if (btn) { btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${isAr ? (instant ? 'جاري التجهيز...' : 'جاري الإرسال...') : 'Sending...'}`; }
 
         try {
             showLoading(isAr ? (instant ? 'جاري إنشاء الطلب...' : 'جاري إنشاء الطلب...') : 'Creating request...');
+
+            // The card/modal data can be stale (price edited, listing switched from instant to request-first, seller changed).
+            // firestore.rules compare sellerId / price / orderMode with the LIVE listing, so read it fresh and use it.
+            try {
+                const liveSnap = await window.db.collection(COLLECTIONS.SERVICES).doc(service.id).get();
+                if (!liveSnap.exists) { hideLoading(); showToast(isAr ? 'الإعلان ده اتحذف أو مش متاح' : 'This listing is no longer available', 'error'); return; }
+                const live = liveSnap.data();
+                if (live.sellerId === user.uid) { hideLoading(); showToast(isAr ? 'ده إعلانك انت — مينفعش تطلب من نفسك' : 'You cannot order your own listing', 'warning'); return; }
+                service = Object.assign({}, service, { sellerId: live.sellerId, sellerName: live.sellerName || service.sellerName, price: live.price, title: live.title || service.title, deliveryDays: live.deliveryDays || service.deliveryDays });
+                if (instant && !(live.listingType === 'product' || live.orderMode === 'instant')) instant = false;   // rules: 'accepted' start only for instant listings
+            } catch (_) { /* offline read: fall through with the modal's data */ }
 
             // Build order document
             const orderId = generateId('ord_');
@@ -219,7 +244,9 @@
                 updatedAt:     now,
                 lastMessageAt: now,
             };
-            if (!instant) orderData.paymentStatus = 'no_payment';
+            // firestore.rules require paymentStatus == 'no_payment' on EVERY new order (instant ones included) —
+            // without it the create was denied and the order never reached «طلباتي» nor the merchant.
+            orderData.paymentStatus = 'no_payment';
 
             // Write order to Firestore
             await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).set(orderData);
@@ -299,7 +326,9 @@
         } catch (err) {
             hideLoading();
             console.error('[RequestSystem]', err);
-            showToast(isAr ? 'حدث خطأ، حاول مرة أخرى' : 'Error, please try again', 'error');
+            const denied = err && (err.code === 'permission-denied' || /permission/i.test(err.message || ''));
+            showToast(denied ? (isAr ? 'مش مسموح بإنشاء الطلب ده. اتأكد إنك مسجّل دخول بحساب عميل وإن الإعلان لسه متاح، وحدّث الصفحة وجرّب تاني' : 'Order not allowed. Make sure you are signed in as a customer and the listing is still available, then refresh and retry')
+                              : (isAr ? 'حدث خطأ، حاول مرة أخرى' : 'Error, please try again'), 'error');
         } finally {
             if (btn) {
                 btn.disabled = false;
@@ -385,6 +414,9 @@
             const svcSnap = await window.db.collection(COLLECTIONS.SERVICES).doc(service.id).get();
             const svcData = svcSnap.data();
             if (!svcData) throw new Error(isAr ? 'المنتج لم يعد متاحًا' : 'This product is no longer available');
+            if (svcData.sellerId === user.uid) { hideLoading(); showToast(isAr ? 'ده منتجك انت — مينفعش تشتري من نفسك' : 'This is your own product — you cannot buy from yourself', 'warning'); return; }
+            // rules compare sellerId + price with the live listing, so use the live values
+            service = Object.assign({}, service, { sellerId: svcData.sellerId, sellerName: svcData.sellerName || service.sellerName, price: svcData.price, title: svcData.title || service.title });
             if (svcData.expiryDate && new Date(svcData.expiryDate) < new Date()) {
                 hideLoading();
                 showToast(isAr ? 'انتهى عرض هذا المنتج' : 'This product offer has expired', 'warning');
@@ -518,7 +550,7 @@
     }
 
     async function submitProductOrder() {
-        const service = _pendingProduct;
+        let service = _pendingProduct;
         if (!service) return;
         const isAr = AppState.language !== 'en';
         const user = AppState.currentUser;
@@ -556,6 +588,8 @@
         }
         if (!agreed)    { showToast(isAr ? 'يجب الموافقة على شروط المنصة والبائع أولاً' : 'You must agree to the platform and seller terms first', 'warning'); return; }
 
+        if (window.scanFieldsForProhibited && window.scanFieldsForProhibited([notes])) { showToast(window.prohibitedTextWarning(isAr), 'error'); return; }
+
         // ⚠️ ADDED: scan the free-text notes only — NOT phone/address, which
         // are legitimately required here for physical shipping.
         {
@@ -579,6 +613,9 @@
             const svcSnap = await window.db.collection(COLLECTIONS.SERVICES).doc(service.id).get();
             const svcData = svcSnap.data();
             if (!svcData) throw new Error(isAr ? 'المنتج لم يعد متاحًا' : 'This product is no longer available');
+            if (svcData.sellerId === user.uid) { hideLoading(); showToast(isAr ? 'ده منتجك انت — مينفعش تشتري من نفسك' : 'This is your own product — you cannot buy from yourself', 'warning'); return; }
+            // rules compare sellerId + price with the live listing, so use the live values
+            service = Object.assign({}, service, { sellerId: svcData.sellerId, sellerName: svcData.sellerName || service.sellerName, price: svcData.price, title: svcData.title || service.title });
             if (svcData.expiryDate && new Date(svcData.expiryDate) < new Date()) {
                 hideLoading();
                 showToast(isAr ? 'انتهى عرض هذا المنتج' : 'This product offer has expired', 'warning');

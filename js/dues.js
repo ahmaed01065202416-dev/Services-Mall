@@ -56,20 +56,41 @@
         return m;
     }
 
-    // Shown to the buyer instead of the payment page: pay the merchant directly.
+    // Shown to the buyer instead of the payment page. The wording follows what the owner actually set up:
+    //   cash to the courier / shipping company · cash to the provider in person · electronic numbers · nothing yet,
+    // and follows WHO sells (merchant for products, service provider for services).
     function showDirectPay(orderId, held, knownInfo) {
-        var info0 = knownInfo || payCache[orderId];
-        return (info0 ? Promise.resolve({ info: info0 }) : call('orderPayInfo', { orderId: orderId })).then(function (r) {
-            var info = r.info || {}, lines = '';
+        var info0 = knownInfo && knownInfo.kind ? knownInfo : null;
+        return (info0 ? Promise.resolve({ info: info0 }) : (payCache[orderId] && payCache[orderId].kind ? Promise.resolve({ info: payCache[orderId] }) : call('orderPayInfo', { orderId: orderId }))).then(function (r) {
+            var info = r.info || {}, isProd = info.kind === 'product';
+            var who = isProd ? 'التاجر' : 'مقدم الخدمة';
+            var lines = '';
             [['vodafone', 'فودافون كاش'], ['instapay', 'إنستا باي'], ['fawry', 'فوري'], ['bank', 'حساب بنكي']].forEach(function (p) {
                 if (info[p[0]]) lines += '<div class="dues-pay-line"><span>' + p[1] + '</span><b>' + esc(info[p[0]]) + '</b></div>';
             });
-            if (!lines) lines = '<p class="d-muted">التاجر لسه ماضافش بيانات الدفع — كلّمه من المحادثة وهيبعتلك طريقة الدفع.</p>';
-            var m = overlay('<h3>✅ تم تسجيل طلبك</h3>' +
-                '<p class="d-text">الدفع بيتم مباشرة مع التاجر (مش من خلال الموقع). ادفع بإحدى الطرق دي وبعدين تابع الطلب من المحادثة:</p>' + lines +
-                (info.note ? '<p class="d-text d-gap">' + esc(info.note) + '</p>' : '') +
-                '<div class="dues-trust"><span>🛡️</span><span>المنصة تحققت من هوية التاجر وبياناته قبل تفعيل متجره. ومع ذلك اتأكد من اسم التاجر قبل أي تحويل، وماتدفعش خارج الرقم المعروض هنا.</span></div>' +
-                '<div class="dues-actions"><button class="dues-btn" data-go="orders">طلباتي</button><button class="dues-btn gray" data-close="1">إغلاق</button></div>');
+            var cash = !!(info.cashDelivery || info.cashInPerson);
+            var intro, body = '';
+            if (cash) {
+                intro = info.cashDelivery
+                    ? 'الدفع <b>نقدي للمندوب أو شركة الشحن</b> عند استلام طلبك — مش مطلوب منك تدفع أي حاجة دلوقتي.'
+                    : 'الدفع <b>نقدي ل' + who + ' مباشرة</b> عند التنفيذ أو الاستلام — مش مطلوب منك تدفع أي حاجة دلوقتي.';
+                if (info.cashDelivery && info.cashInPerson) intro = 'الدفع <b>نقدي</b> للمندوب أو شركة الشحن عند الاستلام، أو ل' + who + ' مباشرة حسب طريقة التسليم.';
+                if (lines) body = '<p class="d-text d-gap">ولو حابب تدفع مقدماً، تقدر تحوّل على:</p>' + lines;
+            } else if (lines) {
+                intro = 'الدفع بيتم مباشرة مع ' + who + ' (مش من خلال الموقع). حوّل على أي رقم من دول وبعدين تابع الطلب من المحادثة:';
+                body = lines;
+            } else {
+                intro = 'طلبك وصل ل' + who + '. هو اللي هيحدد معاك طريقة الدفع — تابعه من المحادثة.';
+            }
+            if (info.cashText) body += '<p class="d-text d-gap"><b>طريقة الدفع عند ' + who + ':</b> ' + esc(info.cashText) + '</p>';
+            if (info.note) body += '<p class="d-text d-gap">' + esc(info.note) + '</p>';
+            var trust;
+            if (cash) trust = '<span>💵</span><span>ماتدفعش أي مبلغ مقدماً قبل ما تستلم وتتأكد من الطلب. وادفع فقط للمندوب أو لـ' + who + ' اللي اتعرّفت عليه من الطلب.</span>';
+            else if (info.escrowActive) trust = '<span>🛡️</span><span>الدفع الآمن (الضامن) مفعّل لـ' + who + ' ده. اتأكد من الاسم قبل أي تحويل.</span>';
+            else trust = '<span>🛡️</span><span>المنصة تحققت من هوية ' + who + ' وبياناته. ومع ذلك اتأكد من الاسم قبل أي تحويل' + (lines ? '، وماتدفعش خارج الأرقام المعروضة هنا' : '') + '.</span>';
+            var m = overlay('<h3>✅ تم تسجيل طلبك</h3><p class="d-text">' + intro + '</p>' + body +
+                '<div class="dues-trust">' + trust + '</div>' +
+                '<div class="dues-actions"><button class="dues-btn" data-go="orders">مشترياتي</button><button class="dues-btn gray" data-close="1">إغلاق</button></div>');
             m.querySelector('[data-go]').addEventListener('click', function () { m.remove(); window.navigateTo('orders'); });
             m.querySelector('[data-close]').addEventListener('click', function () { m.remove(); });
         }).catch(function (e) { toast(e.message || 'تعذّر عرض بيانات الدفع', 'error'); window.navigateTo('orders'); });
@@ -131,12 +152,18 @@
         h += '</div>';
 
         var pi = d.payInfo || {};
-        h += '<div class="dues-box"><h3>📲 بيانات استلام الدفع من عملائك</h3><p class="d-muted d-sub">بتظهر للمشتري بعد ما يطلب منك (الدفع بيتم مباشرة بينكم).</p>' +
+        h += '<div class="dues-box"><h3>📲 طريقة استلام الدفع من عملائك</h3><p class="d-muted d-sub">بتظهر للمشتري بعد ما يطلب منك. الدفع بيتم مباشرة بينكم، وانت اللي بتحدد الطريقة.</p>' +
+            '<p><label class="d-inline"><input type="checkbox" id="piCashDelivery"' + (pi.cashDelivery ? ' checked' : '') + '> نقدي للمندوب / شركة الشحن عند الاستلام (للمنتجات)</label></p>' +
+            '<p><label class="d-inline"><input type="checkbox" id="piCashInPerson"' + (pi.cashInPerson ? ' checked' : '') + '> نقدي لي مباشرة عند التنفيذ أو التسليم (للخدمات)</label></p>' +
+            '<label>طريقة دفع تانية بصياغتك (اختياري) — مثال: «العربون 50٪ وباقي المبلغ عند التسليم»</label><input type="text" id="piCashText" maxlength="200" value="' + esc(pi.cashText) + '">' +
+            '<p class="d-muted d-sub">أرقام الدفع الإلكتروني (اختيارية — سيبها فاضية لو بتستلم كاش بس):</p>' +
             '<div class="dues-row"><div><label>فودافون كاش</label><input type="text" id="piVodafone" maxlength="120" value="' + esc(pi.vodafone) + '"></div>' +
             '<div><label>إنستا باي</label><input type="text" id="piInstapay" maxlength="120" value="' + esc(pi.instapay) + '"></div>' +
             '<div><label>فوري</label><input type="text" id="piFawry" maxlength="120" value="' + esc(pi.fawry) + '"></div>' +
             '<div><label>حساب بنكي</label><input type="text" id="piBank" maxlength="120" value="' + esc(pi.bank) + '"></div></div>' +
-            '<label>ملاحظة للمشتري</label><input type="text" id="piNote" maxlength="200" value="' + esc(pi.note) + '"><div class="d-spacer"></div><button class="dues-btn" id="piSave">حفظ</button></div>';
+            '<label>ملاحظة للمشتري</label><input type="text" id="piNote" maxlength="200" value="' + esc(pi.note) + '">' +
+            '<p><label class="d-inline"><input type="checkbox" id="piEscrow"' + (pi.escrowOptIn ? ' checked' : '') + '> أوافق على نظام الضامن (بيظهر بس لو المنصة مفعّلاه، ومش بيظهر لو بتستلم كاش)</label></p>' +
+            '<div class="d-spacer"></div><button class="dues-btn" id="piSave">حفظ</button></div>';
 
         h += '<div class="dues-box"><h3>آخر الطلبات والعمولة</h3><div class="dues-scroll"><table class="dues-table"><tr><th>الطلب</th><th>القيمة</th><th>العمولة</th><th>التاريخ</th></tr>' +
             (d.ledger.length ? d.ledger.map(function (l) { return '<tr><td>' + (l.held ? '<span class="dues-pill held">محجوب</span> ' : '') + (l.held ? '—' : esc(l.title)) + '</td><td>' + money(l.base) + '</td><td>' + money(l.commission) + '</td><td>' + dateAr(l.createdAt) + '</td></tr>'; }).join('') : '<tr><td colspan="4" class="d-gray">لسه مفيش طلبات.</td></tr>') + '</table></div></div>';
@@ -158,11 +185,12 @@
         var save = document.getElementById('piSave');
         if (save) save.addEventListener('click', function () {
             save.disabled = true;
-            call('savePayInfo', { vodafone: val('piVodafone'), instapay: val('piInstapay'), fawry: val('piFawry'), bank: val('piBank'), note: val('piNote') })
+            call('savePayInfo', { vodafone: val('piVodafone'), instapay: val('piInstapay'), fawry: val('piFawry'), bank: val('piBank'), note: val('piNote'), cashText: val('piCashText'), cashDelivery: chk('piCashDelivery'), cashInPerson: chk('piCashInPerson'), escrowOptIn: chk('piEscrow') })
                 .then(function () { toast('تم الحفظ', 'success'); }).catch(function (e) { toast(e.message, 'error'); }).then(function () { save.disabled = false; });
         });
     }
     function val(id) { var e = document.getElementById(id); return e ? e.value : ''; }
+    function chk(id) { var e = document.getElementById(id); return !!(e && e.checked); }
 
     // ═════════════════════════ admin console ═══════════════════════════════════════════════════════════
     var adminTab = 'overview';
@@ -291,9 +319,24 @@
             }).catch(function () { /* leave hidden: never claim verification we could not confirm */ });
         });
     }
+    // ── guarantor badge per seller: elements with data-escrow-seller="<id>" show only when the platform shows the badge,
+    //    the seller opted in, and he is NOT collecting cash (seller_pay_public/<id>, written by /api/dues) ──────────────
+    var eCache = {};
+    function revealEscrow(node) {
+        if (!node.querySelectorAll) return;
+        var list = node.matches && node.matches('[data-escrow-seller][hidden]') ? [node] : [];
+        node.querySelectorAll('[data-escrow-seller][hidden]').forEach(function (e) { list.push(e); });
+        list.forEach(function (e) {
+            var id = e.getAttribute('data-escrow-seller'); if (!id) return;
+            if (!window.db) return;
+            var ok = function (d) { if (d && d.escrow && !d.cash && window.DUES_CFG && window.DUES_CFG.ESCROW_BADGE_VISIBLE) e.hidden = false; };
+            if (eCache[id] !== undefined) return ok(eCache[id]);
+            window.db.collection('seller_pay_public').doc(id).get().then(function (s) { eCache[id] = s.exists ? s.data() : null; ok(eCache[id]); }).catch(function () {});
+        });
+    }
     function watchVerified() {
-        revealVerified(document.body);
-        new MutationObserver(function (muts) { muts.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) revealVerified(n); }); }); })
+        revealVerified(document.body); revealEscrow(document.body);
+        new MutationObserver(function (muts) { muts.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { revealVerified(n); revealEscrow(n); } }); }); })
             .observe(document.body, { childList: true, subtree: true });
     }
     function backfillVerified() { return window.secureApiCall('/api/kyc', 'backfillVerified', {}); }

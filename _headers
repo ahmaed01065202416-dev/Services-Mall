@@ -61,6 +61,9 @@
 /terms/*
   Cache-Control: no-cache, must-revalidate
 
+/content-policy/*
+  Cache-Control: no-cache, must-revalidate
+
 /*.xml
   Cache-Control: public, max-age=3600
   # No Content-Type override here on purpose: Cloudflare Pages already serves .xml as application/xml, and an override on top of the
