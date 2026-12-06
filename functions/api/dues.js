@@ -18,6 +18,7 @@
  */
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeUpdate, writeCreate } from '../_shared/gcp.js';
 import { planGrant } from '../_shared/affiliate.js';
+import { pushNow } from './push.js';
 import { normalizeConfig, normalizeMethods, kindOf, commissionFor, limitFor, isBlocked, applyPayment, isImageData, nextDirectStatus, METHOD_KEYS } from '../_shared/dues.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
@@ -34,8 +35,12 @@ const publicPayInfo = i => ({ vodafone: (i && i.vodafone) || '', instapay: (i &&
 // guarantor (escrow) may be mentioned: only when the platform shows it AND the owner opted in AND he is not collecting cash.
 const decoratePay = (info, kind, cfg) => ({ ...info, kind: kind === 'product' || kind === 'products' ? 'product' : 'service',
     escrowActive: !!(cfg && cfg.ESCROW_BADGE_VISIBLE && info.escrowOptIn && !info.cashDelivery && !info.cashInPerson) });
-const notify = (env, userId, title, message, extra = {}) =>
-    fsCreate(env, 'notifications', { userId, type: 'dues', title, message, read: false, createdAt: new Date(), ...extra }).catch(e => console.warn('[dues] notify failed', e.message));
+const notify = (env, userId, title, message, extra = {}) => {
+    const doc = { userId, type: 'dues', title, message, read: false, createdAt: new Date(), ...extra };
+    return fsCreate(env, 'notifications', doc)
+        .then(r => pushNow(env, userId, { ...doc, id: (r && (r.id || (r.name && String(r.name).split('/').pop()))) || '' }))   // phone push right away (cron sweep = fallback)
+        .catch(e => console.warn('[dues] notify failed', e.message));
+};
 
 // One transform write with several increments (a doc may be written only once per commit).
 function multiInc(env, path, incs) {
@@ -106,6 +111,9 @@ async function registerOrder(env, auth, body) {
         const left = Math.max(0, (Number(svc.stockLimit) || 0) - 1);
         after.push(fsSet(env, `services/${svcId}`, left === 0 ? { stockLimit: 0, active: false } : { stockLimit: left }, true).catch(() => {}));
     }
+    if (blockNow && !held) {   // this very order pushed the balance to the limit → tell the merchant now (once: blockedSince is set in the same commit)
+        after.push(notify(env, sellerId, '⛔ وصلت للحد الأقصى للعمولة', `وصل رصيد العمولة المستحقة إلى ${r2(owedBefore + commission)} جنيه وهو الحد المسموح (${r2(limit)} جنيه). من الآن الطلبات الجديدة بتتحجز لحد ما تسدّد الرسوم وترفع إثبات الدفع من صفحة «المستحقات».`, { orderId }));
+    }
     if (held) {
         // One reminder every 12h at most, with no order details (the merchant must not see the held orders).
         if (Date.now() - toMs(dues.heldNoticeAt) > 12 * 3600 * 1000) {
@@ -128,6 +136,8 @@ async function releaseHeld(env, sellerId) {
     for (let i = 0; i < rows.length; i += 50) {
         await fsCommit(env, rows.slice(i, i + 50).map(o => writeUpdate(env, `orders/${o.id}`, { sellerId, heldForDues: false, heldReleasedAt: new Date(), updatedAt: new Date() })));
     }
+    // the ledger row keeps its own `held` flag (it feeds the merchant's "held orders" counter) → clear it too, otherwise the counter never drops
+    await Promise.all(rows.map(o => fsSet(env, `dues_orders/${o.id}`, { held: false }, true).catch(() => {})));
     for (const o of rows.slice(0, 20)) await notify(env, sellerId, '🛒 طلب جديد', `طلب جديد على: ${clean(o.serviceTitle, 80)}`, { orderId: o.id });
     return rows.length;
 }
@@ -157,17 +167,20 @@ async function orderPayInfo(env, auth, body) {
 // ── seller: balance, ledger, proofs ───────────────────────────────────────────────────────────────────
 async function myDues(env, auth) {
     const [cfg, methods, dues] = await Promise.all([getCfg(env), getMethods(env), getDues(env, auth.uid)]);
-    const [ledger, proofs, info] = await Promise.all([
+    const [ledger, proofs, info, heldRows] = await Promise.all([
         fsQuery(env, { from: [{ collectionId: 'dues_orders' }], where: { fieldFilter: { field: { fieldPath: 'sellerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } }, limit: 100 }),
         fsQuery(env, { from: [{ collectionId: 'dues_proofs' }], where: { fieldFilter: { field: { fieldPath: 'sellerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } }, limit: 50 }),
         fsGet(env, `seller_pay_info/${auth.uid}`).catch(() => null),
+        fsQuery(env, { from: [{ collectionId: 'orders' }], where: { compositeFilter: { op: 'AND', filters: [
+            { fieldFilter: { field: { fieldPath: 'heldSellerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } },
+            { fieldFilter: { field: { fieldPath: 'heldForDues' }, op: 'EQUAL', value: { booleanValue: true } } }] } }, limit: 300 }).catch(() => null),
     ]);
     const limit = limitFor(cfg, dues);
     const owed = r2(Number(dues.owed) || 0);
     return {
         ok: true, owed, limit, blocked: isBlocked(owed, limit), totalPaid: r2(Number(dues.totalPaid) || 0), totalAccrued: r2(Number(dues.totalAccrued) || 0),
         totalSales: r2(Number(dues.totalSales) || 0), ordersCount: Number(dues.ordersCount) || 0,
-        heldCount: ledger.filter(l => l.held).length,
+        heldCount: heldRows ? heldRows.length : ledger.filter(l => l.held).length,   // real held orders (the ledger flag alone goes stale)
         commission: cfg.COMMISSION, reviewText: cfg.REVIEW_HOURS_TEXT,
         methods: Object.fromEntries(METHOD_KEYS.filter(k => methods[k].enabled).map(k => [k, methods[k]])),
         ledger: ledger.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 30).map(l => ({ orderId: l.orderId, title: l.title, base: l.base, commission: l.commission, held: !!l.held, createdAt: toMs(l.createdAt) })),

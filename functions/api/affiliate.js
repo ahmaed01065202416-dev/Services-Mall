@@ -22,7 +22,8 @@ const r2 = n => Number(Number(n).toFixed(2));
 const clean = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const isImg = u => typeof u === 'string' && (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) || /^https:\/\/[^\s\"'<>\\]+$/i.test(u));   // strict: no quote/space/angle/backslash (stored-XSS guard)
 const LEAK = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\s().-]*){10,}|whats\s?app|واتس|تليجرام|telegram/i;
-const CATEGORIES = ['clothing', 'electronics', 'home', 'beauty', 'food', 'accessories', 'digital', 'other'];
+// main categories = js/taxonomy.js (PRODUCT) so a link product is filed exactly like a normal product (shoes → clothing › shoes …)
+const CATEGORIES = ['clothing', 'electronics', 'appliances', 'home', 'beauty', 'health', 'food', 'baby', 'toys', 'sports', 'auto', 'tools', 'office', 'pets', 'garden', 'accessories', 'handmade', 'industrial', 'digital', 'other'];
 const DAY = 86400000;
 const err = (status, message) => { const e = new Error(message); e.status = status; return e; };
 const notify = (env, userId, title, message, extra = {}) =>
@@ -115,7 +116,15 @@ async function saveProduct(body, env, auth) {
     const category = CATEGORIES.includes(body.category) ? body.category : 'other';
     const price = body.price === '' || body.price == null ? 0 : r2(body.price);
     if (!(price >= 0 && price <= 1e7)) throw err(400, 'السعر غير صالح');
-    const url = cleanUrl(body.externalUrl);
+    const subCategory = /^[a-z0-9-]{1,30}$/.test(String(body.subCategory || '')) ? String(body.subCategory) : '';
+    // editing: an empty link box means "keep the saved link" (the link is private, so the form can't show it)
+    let url;
+    const editId = safeId(body.id);
+    if (editId && !String(body.externalUrl || '').trim()) {
+        const old = await fsGet(env, `affiliate_products/${editId}/private/link`).catch(() => null);
+        if (!old || !old.url) throw err(400, 'الصق رابط المنتج');
+        url = old.url;
+    } else url = cleanUrl(body.externalUrl);
     const trackParam = /^[A-Za-z0-9_]{1,20}$/.test(String(body.trackParam || '')) ? String(body.trackParam) : '';
     const list = [...new Set([body.image, ...(Array.isArray(body.images) ? body.images : [])].filter(isImg))].slice(0, 5);
     if (!list.length) throw err(400, 'ارفع صورة واحدة على الأقل');
@@ -124,7 +133,7 @@ async function saveProduct(body, env, auth) {
     if (!store || store.ownerId !== auth.uid) throw err(400, 'اختار متجر من متاجرك (أنشئ متجرك الأول)');
     if (store.storeType && store.storeType !== 'affiliate') throw err(400, 'المتجر ده مش متجر تسويق بالعمولة — اختار متجر تسويق أو أنشئ واحد');
 
-    const data = { title, description, category, price, platformName, storeId, image: list[0], images: list, trackParam, updatedAt: new Date() };
+    const data = { title, description, category, subCategory, price, platformName, storeId, image: list[0], images: list, trackParam, updatedAt: new Date() };
     let id = safeId(body.id), full;
     if (id) {
         const cur = await fsGet(env, `affiliate_products/${id}`);

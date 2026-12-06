@@ -410,7 +410,61 @@ async function _moderateDataUrl(dataUrl, source) {
     } catch (e) { if (e && e.policyBlock) throw e; /* any other failure: fail-open */ }
 }
 
+// ── Upload guard: every file that enters the site (chat, delivery, products, ads, proofs) passes here ──────────
+// Not an antivirus (that needs a scanning service) but it stops the usual ways of smuggling something nasty in:
+// executables / scripts by extension OR by real content, fake extensions (an .exe renamed to .jpg/.pdf), HTML/SVG
+// (script carriers), macro-enabled Office files, PDFs that auto-run code, and ZIPs that contain any of those.
+const _BAD_EXT = new Set(['exe','msi','bat','cmd','com','scr','pif','cpl','dll','sys','drv','vbs','vbe','js','jse','mjs','wsf','wsh','ps1','psm1','psd1','reg','lnk','hta','jar','jnlp','apk','ipa','app','dmg','pkg','deb','rpm','sh','bash','zsh','command','php','php3','php4','php5','phtml','asp','aspx','jsp','cgi','pl','py','rb','html','htm','xhtml','shtml','svg','svgz','xml','xsl','xslt','swf','docm','xlsm','pptm','dotm','xltm','potm','ppam','xlam','iso','img','vhd','vhdx','appx','msix','gadget','scf','url','inf','chm','application','msc','msp','mst','ws','wsc','crx','xpi']);
+function _safeUploadError(msg) { return Object.assign(new Error(msg), { unsafeFile: true }); }
+async function _assertSafeUpload(file) {
+    if (!file) return;
+    const ar = AppState.language !== 'en';
+    const bad = () => _safeUploadError(ar ? 'الملف ده مش مسموح بيه لأسباب أمان (ممكن يكون برنامج أو سكريبت أو يحتوي على كود ضار). ارفع صور أو PDF أو ZIP أو مستندات عادية بس.' : 'This file type is not allowed for security reasons.');
+    const name = String(file.name || '').toLowerCase();
+    const parts = name.split('.').slice(1);                       // every extension segment, so "invoice.exe.pdf" is caught too
+    if (parts.some(x => _BAD_EXT.has(x.trim()))) throw bad();
+    const mime = String(file.type || '').toLowerCase();
+    if (/(html|xml|javascript|ecmascript|x-sh|x-msdownload|x-msdos-program|x-dosexec|x-executable|java-archive|svg)/.test(mime)) throw bad();
+
+    let head;
+    try { head = new Uint8Array(await file.slice(0, 4096).arrayBuffer()); } catch (_) { return; }
+    const at = (i, str) => { for (let k = 0; k < str.length; k++) if (head[i + k] !== str.charCodeAt(k)) return false; return true; };
+    const hex = (...b) => b.every((v, i) => head[i] === v);
+    // real executables / scripts, whatever the name says
+    if (at(0, 'MZ') || at(0, '\x7fELF') || at(0, '#!') || hex(0xCA, 0xFE, 0xBA, 0xBE) || hex(0xFE, 0xED, 0xFA) || hex(0xCF, 0xFA, 0xED, 0xFE) || at(0, 'MSCF') || at(0, '\xD0\xCF\x11\xE0') && /\.(msi|msp|mst)$/.test(name)) throw bad();
+    const txt = new TextDecoder('utf-8', { fatal: false }).decode(head.slice(0, 2048)).toLowerCase();
+    if (/<\s*(script|html|iframe|object|embed|svg|\?php|!doctype\s+html)/.test(txt) || /^\s*(@echo off|powershell|<\?xml)/.test(txt)) throw bad();
+
+    const isImg = mime.startsWith('image/') || /\.(jpe?g|png|gif|webp)$/.test(name);
+    if (isImg) {   // an "image" must really be one
+        const ok = hex(0xFF, 0xD8, 0xFF) || hex(0x89, 0x50, 0x4E, 0x47) || at(0, 'GIF8') || (at(0, 'RIFF') && at(8, 'WEBP'));
+        if (!ok) throw bad();
+        return;
+    }
+    if (/\.pdf$/.test(name) || mime === 'application/pdf') {
+        if (!at(0, '%PDF')) throw bad();
+        try {   // PDFs that run code / launch programs
+            const body = new TextDecoder('latin1').decode(new Uint8Array(await file.slice(0, Math.min(file.size, 3 * 1024 * 1024)).arrayBuffer()));
+            if (/\/(Launch|JavaScript|JS)\s*[\/(<\[]/.test(body) || /\/OpenAction[^>]{0,200}\/(JavaScript|Launch)/.test(body)) throw bad();
+        } catch (e) { if (e && e.unsafeFile) throw e; }
+        return;
+    }
+    if (/\.(zip|docx|xlsx|pptx|odt|ods)$/.test(name) || at(0, 'PK\x03\x04')) {
+        // look at the file names stored inside the archive (central directory = at the end of the file)
+        try {
+            const tailLen = Math.min(file.size, 1024 * 1024);
+            const tail = new Uint8Array(await file.slice(file.size - tailLen).arrayBuffer());
+            const dec = new TextDecoder('latin1').decode(tail).toLowerCase();
+            const entries = dec.match(/[\w@%\-. \/\\()\u0080-\u00ff]{1,200}\.(exe|msi|bat|cmd|com|scr|dll|vbs|vbe|js|jse|ps1|lnk|hta|jar|apk|sh|php|html?|svg|docm|xlsm|pptm|iso|wsf|reg|cpl)\b/g);
+            if (entries && entries.length) throw bad();
+            if (dec.includes('vbaproject.bin')) throw bad();     // Office macros
+        } catch (e) { if (e && e.unsafeFile) throw e; }
+    }
+}
+window.assertSafeUpload = _assertSafeUpload;
+
 async function uploadFile(file, folder, filename, opts = {}) {
+    await _assertSafeUpload(file);
     const out = await _uploadFileRaw(file, folder, filename, opts);
     const isImage = !!(file && file.type && file.type.startsWith('image/'));
     if (isImage && !opts.skipModeration && typeof out === 'string' && out.startsWith('data:image/')) await _moderateDataUrl(out, folder);
@@ -557,6 +611,9 @@ function showToast(message, type = 'info', duration = 4000) {
 
 // ── Loading Overlay ───────────────────────────────────────────────────────────
 function showLoading(msg = AppState.language === 'en' ? 'Loading...' : 'جاري التحميل...') {
+    // safety net: a forgotten hideLoading() (an awaited call that never settles) must never freeze the page
+    clearTimeout(window.__loaderTimer);
+    window.__loaderTimer = setTimeout(() => { try { hideLoading(); } catch (_) {} }, 25000);
     let loader = document.getElementById('globalLoader');
     if (!loader) {
         loader = document.createElement('div');
@@ -576,6 +633,7 @@ function showLoading(msg = AppState.language === 'en' ? 'Loading...' : 'جاري
 }
 
 function hideLoading() {
+    clearTimeout(window.__loaderTimer);
     const loader = document.getElementById('globalLoader');
     if (loader) loader.classList.add('hidden');
 }
@@ -907,4 +965,35 @@ Object.assign(window, {
 });
 
 console.log('✅ Constants v3.0 loaded');
+})();
+
+
+// ── Realtime-DB writes must never hold a screen hostage ───────────────────────
+// `await rtdb.ref(..).push(..)` only resolves after the SERVER acknowledges; on a weak connection that can take
+// very long (the page looks frozen behind the loader). The data is already visible locally and is delivered
+// when the connection allows, so after 4s we let the awaiting code continue.
+(function patchRtdbPush() {
+    var tries = 0;
+    (function wait() {
+        try {
+            if (!window.rtdb || typeof window.rtdb.ref !== 'function') { if (++tries < 40) setTimeout(wait, 500); return; }
+            var proto = Object.getPrototypeOf(window.rtdb.ref('__probe__'));
+            if (!proto || proto.__fastPush || typeof proto.push !== 'function') return;
+            var orig = proto.push;
+            proto.push = function () {
+                var r = orig.apply(this, arguments);
+                if (r && typeof r.then === 'function') {
+                    var t0 = r.then.bind(r);
+                    r.then = function (ok, fail) {
+                        return new Promise(function (res, rej) {
+                            var done = false, to = setTimeout(function () { if (!done) { done = true; res(ok ? ok(undefined) : undefined); } }, 4000);
+                            t0(function (v) { if (!done) { done = true; clearTimeout(to); res(ok ? ok(v) : v); } }, function (e) { if (!done) { done = true; clearTimeout(to); fail ? res(fail(e)) : rej(e); } });
+                        });
+                    };
+                }
+                return r;
+            };
+            proto.__fastPush = true;
+        } catch (e) { /* optional optimisation */ }
+    })();
 })();

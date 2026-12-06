@@ -120,7 +120,7 @@ export function lightExtras(cover, imgs) {
 export function affListingDoc(p, id) {
     const x = p || {}, live = x.active !== false && !x.blocked, imgs = Array.isArray(x.images) ? x.images : [];
     return {
-        title: x.title || '', description: x.description || '', category: x.category || 'other', listingType: 'product',
+        title: x.title || '', description: x.description || '', category: x.category || 'other', subCategory: x.subCategory || '', listingType: 'product',
         price: Number(x.price) || 0, deliveryDays: 0, revisions: 0, recurring: false,
         image: x.image || imgs[0] || '', images: lightExtras(x.image || imgs[0], imgs),
         sellerId: x.marketerId || '', sellerName: x.marketerName || '', storeId: x.storeId || x.marketerId || '',

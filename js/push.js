@@ -76,10 +76,49 @@
         function doEnable() { enable().then(function () { toast('تم تفعيل إشعارات الجهاز', 'success'); renderBar(); }).catch(function (e) { toast(e.message || 'تعذّر التفعيل', 'error'); renderBar(); }); }
     }
 
-    function boot() {
-        var nb = document.getElementById('notifBtn'); if (nb) nb.addEventListener('click', function () { setTimeout(renderBar, 50); });
-        var tries = 0, t = setInterval(function () { tries++; if (window.auth && window.auth.currentUser) { sync(); renderBar(); clearInterval(t); } else if (tries > 60) clearInterval(t); }, 1500);
+    // ── instant delivery: when this browser writes a notification for someone else, ask the server to push it now ──
+    var kickT = 0;
+    function kick() {
+        if (kickT) return;
+        kickT = setTimeout(function () { kickT = 0; try { window.secureApiCall(API, 'kick', {}).catch(function () {}); } catch (e) {} }, 400);
     }
-    window.PushClient = { enable: enable, disable: disable, sync: sync, supported: supported };
+    function hookDb() {
+        var db = window.db;
+        if (!db || db.__pushHooked || typeof db.collection !== 'function') return;
+        db.__pushHooked = true;
+        var orig = db.collection.bind(db);
+        db.collection = function (name) {
+            var c = orig(name);
+            if (name === 'notifications' && c && typeof c.add === 'function') {
+                var add = c.add.bind(c);
+                c.add = function () { return add.apply(null, arguments).then(function (r) { kick(); return r; }); };
+            }
+            return c;
+        };
+    }
+
+    // ── one-time friendly prompt: the bell dropdown alone is too hidden on a phone ──
+    function promptOnce() {
+        try {
+            if (!supported() || Notification.permission !== 'default') return;
+            if (isIOS && !standalone) return;
+            if (localStorage.getItem('pushAsked') === '1' || document.getElementById('pushAsk')) return;
+            var d = document.createElement('div'); d.id = 'pushAsk';
+            d.style.cssText = 'position:fixed;inset-inline:12px;bottom:14px;z-index:99990;max-width:420px;margin-inline:auto;background:#fff;border:1px solid #e5e7eb;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px 14px;display:flex;gap:10px;align-items:center;font-family:inherit';
+            var p = document.createElement('p'); p.style.cssText = 'flex:1;font-size:13px;font-weight:700;color:#1f2937;margin:0'; p.textContent = '🔔 فعّل إشعارات الجهاز عشان توصلك الطلبات والرسائل على الموبايل حتى والموقع مقفول';
+            var ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'تفعيل'; ok.style.cssText = 'background:#1F3A6B;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:800;font-size:13px';
+            var no = document.createElement('button'); no.type = 'button'; no.textContent = '✕'; no.setAttribute('aria-label', 'إغلاق'); no.style.cssText = 'background:transparent;border:0;font-size:16px;color:#9ca3af';
+            ok.addEventListener('click', function () { localStorage.setItem('pushAsked', '1'); d.remove(); enable().then(function () { toast('تم تفعيل إشعارات الجهاز', 'success'); renderBar(); }).catch(function (e) { toast(e.message || 'تعذّر التفعيل', 'error'); }); });
+            no.addEventListener('click', function () { localStorage.setItem('pushAsked', '1'); d.remove(); });
+            d.appendChild(p); d.appendChild(ok); d.appendChild(no); document.body.appendChild(d);
+        } catch (e) {}
+    }
+
+    function boot() {
+        hookDb();
+        var nb = document.getElementById('notifBtn'); if (nb) nb.addEventListener('click', function () { setTimeout(renderBar, 50); });
+        var tries = 0, t = setInterval(function () { tries++; if (window.auth && window.auth.currentUser) { hookDb(); sync(); renderBar(); setTimeout(promptOnce, 4000); clearInterval(t); } else if (tries > 60) clearInterval(t); }, 1500);
+    }
+    window.PushClient = { enable: enable, disable: disable, sync: sync, supported: supported, kick: kick };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

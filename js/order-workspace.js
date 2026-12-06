@@ -58,7 +58,8 @@
             }
             const order = { id: snap.id, ...snap.data() };
             AppState.currentOrder = order;
-            await _linkChatParticipant(orderId, order, AppState.currentUser.uid);
+            // link the chat participant, but never let a slow realtime-db ack hold the screen (max 2.5s)
+            await Promise.race([Promise.resolve(_linkChatParticipant(orderId, order, AppState.currentUser.uid)).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
             _renderWorkspace(order);
             _loadReturnCard(order);
             navigateTo('workspace');
@@ -236,7 +237,7 @@
                         </button>
                       </div>
                     </div>
-                    <p class="text-xs text-gray-400 mt-1">${isAr ? 'Enter للإرسال · Shift+Enter للسطر الجديد · حد الملف 50MB' : 'Enter to send · Shift+Enter for new line · Max file 50MB'}</p>
+                    <p class="text-xs text-gray-400 mt-1">${isAr ? 'Enter للإرسال · Shift+Enter للسطر الجديد · الصور 50MB · باقي الملفات 6MB' : 'Enter to send · Shift+Enter for new line · Images 50MB · other files 6MB'}</p>
                   </div>
                 </div>
 
@@ -462,7 +463,7 @@
                   data-on-drop="event.preventDefault();this.classList.remove('border-navy-500','bg-navy-50');OrderWorkspace.handleDeliveryDrop(event)">
                   <i class="fa-solid fa-cloud-arrow-up text-3xl text-gray-400 mb-2"></i>
                   <p class="text-sm text-gray-500 font-bold">${isAr ? 'اسحب الملفات هنا أو انقر للاختيار' : 'Drag files here or click to browse'}</p>
-                  <p class="text-xs text-gray-400 mt-1">${isAr ? 'الحد الأقصى 50MB لكل ملف' : 'Max 50MB per file'}</p>
+                  <p class="text-xs text-gray-400 mt-1">${isAr ? 'الصور حتى 50MB · باقي الملفات حتى 6MB' : 'Images up to 50MB · other files 6MB'}</p>
                   <input type="file" id="deliveryFiles" multiple class="hidden" accept="*/*"
                     data-on-change="OrderWorkspace.previewDeliveryFiles(this)">
                 </div>
@@ -504,7 +505,7 @@
                 <div class="border-2 border-dashed border-gray-300 rounded-xl p-4 text-center mb-3 hover:border-navy-400 hover:bg-navy-50 transition cursor-pointer"
                   data-on-click="document.getElementById('buyer-files-input').click()">
                   <i class="fa-solid fa-cloud-arrow-up text-2xl text-gray-400 mb-1 block"></i>
-                  <p class="text-xs text-gray-500 font-bold">${isAr ? 'ارفع ملفات (صور، PDF، ZIP، فيديو) — حد 50MB' : 'Upload files (images, PDF, ZIP, video) — max 50MB'}</p>
+                  <p class="text-xs text-gray-500 font-bold">${isAr ? 'ارفع ملفات (صور، PDF، ZIP) — الصور 50MB وباقي الملفات 6MB' : 'Upload files (images, PDF, ZIP) — images 50MB, other files 6MB'}</p>
                   <input type="file" id="buyer-files-input" multiple class="hidden" accept="*/*"
                     data-on-change="OrderWorkspace.previewBuyerFiles(this)">
                 </div>
@@ -1143,6 +1144,39 @@
         const isAr   = AppState.language !== 'en';
         const userId = AppState.currentUser.uid;
 
+        // Seller attaching a file on an order that can be delivered → offer to make it THE delivery
+        // (buyer then gets the confirm-receipt / revision buttons) instead of a plain attachment.
+        const ord = AppState.currentOrder || {};
+        const S = ORDER_STATUS;
+        const canDeliver = ord.sellerId === userId && (ord.status === S.PAYMENT_HELD || ord.status === S.IN_PROGRESS || ord.status === S.REVISION || (ord.paymentMode === 'direct' && ord.status === S.ACCEPTED));
+        const delInput = document.getElementById('deliveryFiles');
+        if (canDeliver && delInput) {
+            const asDelivery = await new Promise(res => {
+                const ov = document.createElement('div');
+                ov.className = 'fixed inset-0 bg-black/60 z-[99999] flex items-center justify-center p-4';
+                ov.innerHTML = `<div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 text-center">
+                  <p class="font-black text-gray-900 mb-1">${isAr ? 'الملف ده تسليم نهائي؟' : 'Is this the final delivery?'}</p>
+                  <p class="text-xs text-gray-500 mb-5">${isAr ? 'لو تسليم، هيتبعت للعميل ويظهرله زر «تأكيد الاستلام». لو مجرد مرفق، هيتبعت في الشات بس.' : 'If yes, the buyer gets a confirm-receipt button. Otherwise it is just sent in the chat.'}</p>
+                  <div class="flex flex-col gap-2">
+                    <button id="dvYes" class="btn-primary py-3">${isAr ? 'تسليم نهائي وطلب تأكيد الاستلام' : 'Deliver & ask for confirmation'}</button>
+                    <button id="dvNo" class="btn-secondary py-3">${isAr ? 'مجرد مرفق في الشات' : 'Just an attachment'}</button>
+                  </div></div>`;
+                document.body.appendChild(ov);
+                ov.querySelector('#dvYes').onclick = () => { ov.remove(); res(true); };
+                ov.querySelector('#dvNo').onclick  = () => { ov.remove(); res(false); };
+            });
+            if (asDelivery) {
+                try {
+                    const dt = new DataTransfer();
+                    files.forEach(f => dt.items.add(f));
+                    delInput.files = dt.files;
+                    inputEl.value = '';
+                    await deliverService();
+                    return;
+                } catch (_) { /* fall through to the normal attachment path */ }
+            }
+        }
+
         for (const file of files) {
             const isImgFile = file.type && file.type.startsWith('image/');
             const limit = isImgFile ? MAX_FILE_SIZE : NON_IMAGE_FILE_LIMIT;
@@ -1249,16 +1283,17 @@
             }
 
             await batch.commit();
+            if (window.PushClient) window.PushClient.kick();   // phone push for the buyer right now
 
-            // Delivery message goes to Realtime Database, same as the rest of chat.
-            await window.rtdb.ref(`chats/${_currentOrderId}/messages`).push({
+            // Delivery message goes to Realtime Database, same as the rest of chat (not awaited: the server ack can lag).
+            window.rtdb.ref(`chats/${_currentOrderId}/messages`).push({
                 senderId:   AppState.currentUser.uid,
                 senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'Seller',
                 type:       'delivery',
                 note:       sanitizeInput(note),
                 files:      uploadedFiles,
                 createdAt:  firebase.database.ServerValue.TIMESTAMP,
-            });
+            }).catch(e => console.warn('[Workspace] delivery chat msg failed', e));
 
             hideLoading();
             showToast(isAr ? '✅ تم إرسال التسليم بنجاح!' : '✅ Delivery submitted!', 'success');
@@ -1979,50 +2014,51 @@
         showLoading();
         try {
             const order = AppState.currentOrder || {};
-            await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).update({
-                status: decision === 'accept' ? ORDER_STATUS.ACCEPTED : ORDER_STATUS.CANCELLED,
-                updatedAt: _ts(),
-            });
-            // direct-sale order declined → the commission booked for it is taken back
-            if (decision !== 'accept' && order.paymentMode === 'direct' && window.DuesClient) window.DuesClient.reverseOrder(orderId);
-
-            // ⚠️ ADDED: tell the buyer explicitly it's time to pay — a
-            // notification doc + a chat message — instead of relying on them
-            // to notice the status changed next time they open the app.
-            if (decision === 'accept' && order.buyerId) {
-                try {
-                    await window.db.collection(COLLECTIONS.NOTIFICATIONS).add({
-                        userId:    order.buyerId,
-                        type:      'request_accepted',
-                        title:     isAr ? '✅ البائع وافق على طلبك!' : '✅ Seller accepted your request!',
-                        message:   order.paymentMode === 'direct'
-                            ? (isAr ? `التاجر وافق على "${order.serviceTitle||''}" — شوف بيانات الدفع المباشر` : `The seller accepted "${order.serviceTitle||''}" — see the direct payment details`)
-                            : (isAr ? `ادفع الآن عشان البائع يبدأ تنفيذ "${order.serviceTitle||''}"` : `Pay now so the seller can start "${order.serviceTitle||''}"`),
-                        orderId,
-                        read:      false,
-                        createdAt: _ts(),
-                    });
-                } catch (_) { /* non-critical */ }
-                try {
-                    if (window.rtdb) {
-                        await window.rtdb.ref(`chats/${orderId}/messages`).push({
-                            senderId:   AppState.currentUser.uid,
-                            senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'Seller',
-                            type:       'text',
-                            text:       order.paymentMode === 'direct'
-                                ? (isAr ? '✅ وافقت على طلبك — تقدر تدفع لي مباشرة على البيانات المعروضة وتبلغني هنا.' : '✅ I accepted your request — pay me directly using the details shown and tell me here.')
-                                : (isAr ? '✅ وافقت على طلبك — تقدر تدفع دلوقتي عشان أبدأ الشغل.' : "✅ I accepted your request — you can pay now so I can start."),
-                            createdAt:  firebase.database.ServerValue.TIMESTAMP,
-                        });
-                    }
-                } catch (_) { /* non-critical */ }
-            }
-
+            const newStatus = decision === 'accept' ? ORDER_STATUS.ACCEPTED : ORDER_STATUS.CANCELLED;
+            // the ONLY thing we wait for is the status change itself
+            await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).update({ status: newStatus, updatedAt: _ts() });
             hideLoading();
             showToast(decision === 'accept'
                 ? (isAr ? 'تم قبول الطلب — العميل هيقدر يدفع دلوقتي' : 'Request accepted — the buyer can now pay')
                 : (isAr ? 'تم رفض الطلب' : 'Request declined'), 'success');
-            openWorkspace(orderId);
+
+            // refresh the screen from what we already know (no second full load, no second spinner)
+            try {
+                AppState.currentOrder = { ...order, id: orderId, status: newStatus };
+                _renderWorkspace(AppState.currentOrder);
+                _loadReturnCard(AppState.currentOrder);
+                _startChatListener(orderId);
+            } catch (_) { openWorkspace(orderId); }
+
+            // everything else runs in the background — a slow notification / chat write must never keep the user waiting
+            (async () => {
+                try {
+                    if (decision !== 'accept' && order.paymentMode === 'direct' && window.DuesClient) window.DuesClient.reverseOrder(orderId);
+                    if (decision === 'accept' && order.buyerId) {
+                        const direct = order.paymentMode === 'direct';
+                        window.db.collection(COLLECTIONS.NOTIFICATIONS).add({
+                            userId:    order.buyerId,
+                            type:      'request_accepted',
+                            title:     isAr ? '✅ البائع وافق على طلبك!' : '✅ Seller accepted your request!',
+                            message:   direct
+                                ? (isAr ? `التاجر وافق على "${order.serviceTitle||''}" — شوف بيانات الدفع المباشر` : `The seller accepted "${order.serviceTitle||''}" — see the direct payment details`)
+                                : (isAr ? `ادفع الآن عشان البائع يبدأ تنفيذ "${order.serviceTitle||''}"` : `Pay now so the seller can start "${order.serviceTitle||''}"`),
+                            orderId, read: false, createdAt: _ts(),
+                        }).catch(() => {});
+                        if (window.rtdb) {
+                            window.rtdb.ref(`chats/${orderId}/messages`).push({
+                                senderId:   AppState.currentUser.uid,
+                                senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'Seller',
+                                type:       'text',
+                                text:       direct
+                                    ? (isAr ? '✅ وافقت على طلبك — تقدر تدفع لي مباشرة على البيانات المعروضة وتبلغني هنا.' : '✅ I accepted your request — pay me directly using the details shown and tell me here.')
+                                    : (isAr ? '✅ وافقت على طلبك — تقدر تدفع دلوقتي عشان أبدأ الشغل.' : '✅ I accepted your request — you can pay now so I can start.'),
+                                createdAt:  firebase.database.ServerValue.TIMESTAMP,
+                            }).catch(() => {});
+                        }
+                    }
+                } catch (_) { /* non-critical */ }
+            })();
         } catch (err) {
             hideLoading();
             showToast(t('general.error') + ': ' + err.message, 'error');

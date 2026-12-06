@@ -553,7 +553,7 @@
               ${box(ar ? 'أكتر المعروضات طلباً' : 'Top listings by orders', top.length ? '<div id="stInsTop"></div>' : `<p class="text-sm text-gray-400">${ar ? 'لسه مفيش طلبات تتحسب' : 'No orders yet'}</p>`)}
               ${box(ar ? 'عمولة المنصة والتسويق' : 'Platform commission & marketing', `
                 <div id="stInsDues" class="text-sm text-gray-400">${ar ? 'بنحمّل رصيد المستحقات…' : 'Loading balance…'}</div>
-                ${(ty === 'affiliate' || ty === '' || affs.length) ? `<div class="mt-4 pt-4 border-t border-gray-100 grid grid-cols-2 gap-3 text-center"><div><p class="text-xl font-black text-gray-900">${clicks}</p><p class="text-xs text-gray-500">${ar ? 'ضغطات «اشتري»' : 'Buy clicks'}</p></div><div><p class="text-xl font-black text-gray-900">${aconf}</p><p class="text-xs text-gray-500">${ar ? 'طلبات مؤكدة' : 'Confirmed'}</p></div></div><div id="stInsClicks" class="text-xs text-gray-500 mt-3 text-center"></div>` : ''}`)}
+                ${(ty === 'affiliate' || ty === '' || affs.length) ? `<div class="mt-4 pt-4 border-t border-gray-100 grid grid-cols-2 gap-3 text-center"><div><p class="text-xl font-black text-gray-900">${clicks}</p><p class="text-xs text-gray-500">${ar ? 'إجمالي ضغطات «اشتري»' : 'Total buy clicks'}</p></div><div><p class="text-xl font-black text-gray-900">${aconf}</p><p class="text-xs text-gray-500">${ar ? 'طلبات مؤكدة' : 'Confirmed'}</p></div></div><div id="stInsClicks" class="text-xs text-gray-500 mt-3 text-center"></div>${affs.length ? `<div class="mt-4"><p class="text-xs font-black text-gray-700 mb-2">${ar ? 'عدد الضغطات على كل منتج' : 'Clicks per product'}</p><div class="divide-y divide-gray-50 max-h-64 overflow-y-auto">${affs.slice().sort((a, b) => (Number(b.clicks) || 0) - (Number(a.clicks) || 0)).map(a => `<div class="flex items-center justify-between gap-3 py-2 text-sm"><span class="truncate text-gray-700">${esc(a.title || '')}</span><span class="font-black text-navy-700 whitespace-nowrap"><i class="fa-solid fa-hand-pointer me-1 text-xs"></i>${Number(a.clicks) || 0}</span></div>`).join('')}</div></div>` : ''}` : ''}`)}
             </div>
             ${box(ar ? 'الزوار والعملاء العائدون (كل متاجرك)' : 'Visitors & repeat customers (all your stores)', `<div id="stInsVis" class="text-sm text-gray-400">${ar ? 'بنحمّل بيانات الزوار…' : 'Loading visitors…'}</div>`, 'mb-6')}
             ${direct ? `<p class="text-xs text-gray-400">${ar ? 'من الطلبات دي ' + direct + ' بيع مباشر (العميل دفع لك مباشرة).' : direct + ' of these orders are direct sales.'}</p>` : ''}`;
@@ -572,7 +572,23 @@
                 const d = await window.secureApiCall('/api/dues', 'myDues', {});
                 if (!body.contains(dh)) return;
                 dh.className = '';
-                dh.innerHTML = `<div class="grid grid-cols-3 gap-3 text-center"><div><p class="text-xl font-black ${d.blocked ? 'text-red-600' : 'text-gray-900'}">${formatCurrency(d.owed || 0)}</p><p class="text-xs text-gray-500">${ar ? 'مستحق للمنصة' : 'Owed'}</p></div><div><p class="text-xl font-black text-gray-900">${formatCurrency(d.limit || 0)}</p><p class="text-xs text-gray-500">${ar ? 'حد الإيقاف' : 'Limit'}</p></div><div><p class="text-xl font-black text-gray-900">${formatCurrency(d.totalPaid || 0)}</p><p class="text-xs text-gray-500">${ar ? 'اتسدّد' : 'Paid'}</p></div></div>${d.heldCount ? `<p class="text-xs text-red-600 font-bold mt-3">${ar ? d.heldCount + ' طلب محجوب لحد سداد المستحقات' : d.heldCount + ' held orders'}</p>` : ''}<a href="#dues" class="inline-block mt-3 text-xs font-bold text-navy-700 underline">${ar ? 'صفحة المستحقات' : 'Dues page'}</a>`;
+                const cm = d.commission || {}, rate = x => x ? (x.mode === 'fixed' ? formatCurrency(x.value) + (ar ? ' للطلب' : '/order') : x.value + '%') : '—';
+                const rateTxt = (cm.products && cm.services && cm.products.value === cm.services.value && cm.products.mode === cm.services.mode) ? rate(cm.products)
+                    : (ar ? 'منتجات ' : 'Products ') + rate(cm.products) + ' · ' + (ar ? 'خدمات ' : 'Services ') + rate(cm.services);
+                const row = (l, v, cls) => `<div class="flex items-center justify-between py-2 border-b border-gray-50"><span class="text-sm text-gray-600">${l}</span><span class="text-base font-black ${cls || 'text-gray-900'}">${v}</span></div>`;
+                const pct = d.limit ? Math.min(100, Math.round((d.owed || 0) / d.limit * 100)) : 0;
+                dh.innerHTML = `${row(ar ? 'إجمالي البيع' : 'Total sales', formatCurrency(d.totalSales || 0))}
+                  ${row(ar ? 'نسبة عمولة المنصة على البيع' : 'Platform commission rate', rateTxt)}
+                  ${row(ar ? 'إجمالي العمولة المحسوبة' : 'Total commission accrued', formatCurrency(d.totalAccrued || 0))}
+                  ${row(ar ? 'اللي اتسدّد للمنصة' : 'Paid to the platform', formatCurrency(d.totalPaid || 0), 'text-green-700')}
+                  ${row(ar ? 'المستحق للمنصة دلوقتي' : 'Owed to the platform now', formatCurrency(d.owed || 0), d.blocked ? 'text-red-600' : 'text-gray-900')}
+                  <div class="mt-3"><div class="flex justify-between text-[11px] text-gray-500 mb-1"><span>${ar ? 'قربك من حد الإيقاف' : 'Closeness to the limit'}</span><span>${formatCurrency(d.owed || 0)} / ${formatCurrency(d.limit || 0)}</span></div>
+                    <div class="h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-2 rounded-full ${d.blocked ? 'bg-red-500' : (pct >= 80 ? 'bg-amber-500' : 'bg-teal-500')}" data-w="${pct}"></div></div></div>
+                  ${d.blocked ? `<div class="mt-3 p-3 rounded-xl bg-red-50 text-red-700 text-xs font-bold">${ar ? '⛔ وصلت للحد الأقصى — المتجر واقف مؤقتاً والطلبات الجديدة محجوزة. سدّد المستحق وارفع إثبات الدفع عشان تتفعّل.' : 'Limit reached — new orders are held until you pay.'}</div>` : ''}
+                  ${d.heldCount ? `<p class="text-xs text-red-600 font-bold mt-2">${ar ? d.heldCount + ' طلب محجوب بانتظار السداد' : d.heldCount + ' held orders waiting for payment'}</p>` : ''}
+                  <div class="mt-3 p-3 rounded-xl bg-teal-50 text-teal-800 text-xs leading-relaxed">${ar ? '🔒 اطمن: لو المستحق وصل للحد، المتجر بيوقف استقبال الطلبات مؤقتاً، لكن طلبات العملاء <b>محجوزة ومحفوظة ليك مش بتضيع</b>. أول ما تسدّد وتتأكد الإدارة من الدفع، كل الطلبات المحجوزة بتظهرلك.' : 'Relax: when the limit is reached the store pauses, but customer orders are kept and shown once you pay.'}</div>
+                  <a href="#dues" class="mt-3 w-full btn-primary py-3 text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-wallet"></i>${ar ? 'ادفع المستحق وارفع إثبات الدفع' : 'Pay now & upload proof'}</a>`;
+                dh.querySelectorAll('[data-w]').forEach(e => { e.style.width = e.getAttribute('data-w') + '%'; });
             } catch (e) { if (dh && body.contains(dh)) dh.textContent = ar ? 'رصيد العمولة غير متاح حالياً.' : 'Commission balance unavailable.'; }
             const vh = body.querySelector('#stInsVis');
             try {
@@ -672,7 +688,7 @@
             const charts = ty === 'affiliate' ? '' : `
             <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-6">
               <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h3 class="font-black text-gray-900">${isAr() ? 'أداء المتجر' : 'Store performance'}</h3>
-                <div class="flex gap-1" id="stChartTabs">${[7, 30, 90].map((n, i) => `<button type="button" data-n="${n}" class="px-3 py-1 rounded-lg text-xs font-bold ${i === 1 ? 'bg-navy-800 text-white' : 'bg-gray-100 text-gray-600'}">${n} ${isAr() ? 'يوم' : 'd'}</button>`).join('')}</div></div>
+                <div class="flex gap-1" id="stChartTabs">${[1, 7, 30, 90].map((n, i) => `<button type="button" data-n="${n}" class="px-3 py-1 rounded-lg text-xs font-bold ${n === 30 ? 'bg-navy-800 text-white' : 'bg-gray-100 text-gray-600'}">${n === 1 ? (isAr() ? 'اليوم' : 'Today') : n + ' ' + (isAr() ? 'يوم' : 'd')}</button>`).join('')}</div></div>
               <div class="grid lg:grid-cols-3 gap-6"><div class="lg:col-span-2" id="stChartMain"></div><div id="stChartSide"></div></div>
             </div>
             <div class="grid lg:grid-cols-2 gap-6 mb-6">
@@ -712,11 +728,13 @@
             const MC = window.MallCharts, main = body.querySelector('#stChartMain'), side = body.querySelector('#stChartSide');
             if (!MC || !main) { if (main) main.innerHTML = ''; return; }
             const S = window.ORDER_STATUS || {}, day = 864e5, end = new Date(); end.setHours(23, 59, 59, 999);
-            const start = end.getTime() - n * day + 1, labels = [], sales = [], cnt = [];
-            for (let i = 0; i < n; i++) { const d = new Date(start + i * day); labels.push(d.getDate() + '/' + (d.getMonth() + 1)); sales.push(0); cnt.push(0); }
-            orders.forEach(o => { const t = toMs(o.createdAt); if (t < start || t > end.getTime()) return; const k = Math.floor((t - start) / day); if (k < 0 || k >= n) return; cnt[k] += 1; if (o.status === S.COMPLETED) sales[k] += Number(o.price) || 0; });
+            // n === 1 → "today", drawn per hour; otherwise one point per day
+            const hourly = n === 1, step = hourly ? 36e5 : day, buckets = hourly ? 24 : n;
+            const start = hourly ? end.getTime() - day + 1 : end.getTime() - n * day + 1, labels = [], sales = [], cnt = [];
+            for (let i = 0; i < buckets; i++) { const d = new Date(start + i * step); labels.push(hourly ? d.getHours() + ':00' : d.getDate() + '/' + (d.getMonth() + 1)); sales.push(0); cnt.push(0); }
+            orders.forEach(o => { const t = toMs(o.createdAt); if (t < start || t > end.getTime()) return; const k = Math.floor((t - start) / step); if (k < 0 || k >= buckets) return; cnt[k] += 1; if (o.status === S.COMPLETED) sales[k] += Number(o.price) || 0; });
             const lc = MC.line(labels, [{ name: isAr() ? 'المبيعات المكتملة' : 'Completed sales', color: '#14B8A6', vals: sales, unit: isAr() ? 'ج.م' : 'EGP' }, { name: isAr() ? 'عدد الطلبات' : 'Orders', color: '#E0B872', vals: cnt }], isAr());
-            main.innerHTML = `<p class="text-sm text-gray-500 mb-2">${n} ${isAr() ? 'يوم: ' : 'days: '}<b>${cnt.reduce((a, v) => a + v, 0)}</b> ${isAr() ? 'طلب — مبيعات مكتملة ' : 'orders — completed sales '}<b>${formatCurrency(sales.reduce((a, v) => a + v, 0))}</b></p>` + lc.html;
+            main.innerHTML = `<p class="text-sm text-gray-500 mb-2">${n === 1 ? (isAr() ? 'النهارده: ' : 'Today: ') : n + ' ' + (isAr() ? 'يوم: ' : 'days: ')}<b>${cnt.reduce((a, v) => a + v, 0)}</b> ${isAr() ? 'طلب — مبيعات مكتملة ' : 'orders — completed sales '}<b>${formatCurrency(sales.reduce((a, v) => a + v, 0))}</b></p>` + lc.html;
             lc.bind(main);
             if (side && counts) side.innerHTML = MC.donut([{ label: isAr() ? 'مكتملة' : 'Completed', value: counts.done, color: '#14B8A6' }, { label: isAr() ? 'جارية / جديدة' : 'Open / new', value: counts.open, color: '#E0B872' }, { label: isAr() ? 'ملغاة/مرتجعة' : 'Cancelled', value: counts.lost, color: '#e11d48' }], isAr() ? 'طلب' : 'orders', isAr());
             const tabs = body.querySelector('#stChartTabs');

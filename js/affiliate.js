@@ -145,19 +145,29 @@
         }).join('');
         g.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { photos.splice(parseInt(b.getAttribute('data-rm'), 10), 1); photoGrid(); }; });
     }
+    function MAINS() { return window.Taxonomy ? window.Taxonomy.products() : CATS.map(function (c) { return { value: c[0], label: ar() ? c[1] : c[2], subs: [] }; }); }
+    function fillSubs(main, cur) {
+        var sel = document.getElementById('afSub'), wrap = document.getElementById('afSubWrap'); if (!sel) return;
+        var subs = window.Taxonomy ? window.Taxonomy.subsOf('product', main) : [];
+        wrap.style.display = subs.length ? '' : 'none';
+        sel.innerHTML = '<option value="">' + (ar() ? '— اختار —' : '— choose —') + '</option>' + subs.map(function (x) { return '<option value="' + x.value + '"' + (x.value === cur ? ' selected' : '') + '>' + esc(x.label) + '</option>'; }).join('');
+    }
     function openForm(p, done) {
         p = p || {}; photos = [].concat(p.image ? [p.image] : [], (p.images || []).filter(function (u) { return u !== p.image; })).slice(0, 5).map(function (u) { return { url: u }; });
         modal('<div class="flex justify-between items-start mb-3"><h3 class="font-black text-lg">' + (p.id ? (ar() ? 'تعديل المنتج' : 'Edit product') : (ar() ? 'منتج برابط خارجي' : 'External product')) + '</h3><button id="affX" class="text-gray-400 text-xl">&times;</button></div><div class="space-y-3">' +
-            field(ar() ? 'رابط المنتج على المنصة (https)' : 'Product link (https)', '<div class="flex gap-2 mt-1"><input id="afU" class="input-field flex-1 min-w-0" dir="ltr" placeholder="https://..." value=""><button type="button" id="afFetch" class="px-3 text-xs font-bold bg-navy-700 text-white rounded-xl whitespace-nowrap"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>' + (ar() ? 'جلب البيانات' : 'Fetch') + '</button></div><span id="afFetchMsg" class="text-[11px] text-gray-400 block mt-1">' + (p.id ? (ar() ? 'اكتب الرابط من جديد عند التعديل' : 'Re-enter the link when editing') : (ar() ? 'الصق الرابط واضغط «جلب البيانات» — العنوان والوصف والصور والسعر بيتملوا لوحدهم وتقدر تعدّلهم.' : 'Paste the link and press Fetch — title, description, photos and price are filled in for you.')) + '</span>') +
+            field(ar() ? 'رابط المنتج على المنصة (https)' : 'Product link (https)', '<div class="flex gap-2 mt-1"><input id="afU" class="input-field flex-1 min-w-0" dir="ltr" placeholder="' + (p.id ? (ar() ? 'سيب الخانة فاضية للإبقاء على الرابط الحالي' : 'Leave empty to keep the current link') : 'https://...') + '" value=""><button type="button" id="afFetch" class="px-3 text-xs font-bold bg-navy-700 text-white rounded-xl whitespace-nowrap"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>' + (ar() ? 'جلب البيانات' : 'Fetch') + '</button></div><span id="afFetchMsg" class="text-[11px] text-gray-400 block mt-1">' + (p.id ? (ar() ? 'اكتب الرابط من جديد عند التعديل' : 'Re-enter the link when editing') : (ar() ? 'الصق الرابط واضغط «جلب البيانات» — العنوان والوصف والصور والسعر بيتملوا لوحدهم وتقدر تعدّلهم.' : 'Paste the link and press Fetch — title, description, photos and price are filled in for you.')) + '</span>') +
             field(ar() ? 'العنوان' : 'Title', '<input id="afT" class="input-field w-full mt-1" maxlength="120" value="' + esc(p.title || '') + '">') +
             field(ar() ? 'الوصف' : 'Description', '<textarea id="afD" rows="3" class="input-field w-full mt-1" maxlength="2000">' + esc(p.description || '') + '</textarea>') +
             field(ar() ? 'اسم المنصة اللي بتسوّق لها' : 'Platform name', '<input id="afP" class="input-field w-full mt-1" maxlength="40" value="' + esc(p.platformName || '') + '">') +
             '<div class="grid grid-cols-2 gap-3">' + field(ar() ? 'السعر للعرض (اختياري)' : 'Display price (optional)', '<input id="afPr" type="number" min="0" step="0.01" class="input-field w-full mt-1" value="' + (p.price || '') + '">') +
-            field(ar() ? 'التصنيف' : 'Category', '<select id="afC" class="input-field w-full mt-1">' + CATS.map(function (c) { return '<option value="' + c[0] + '"' + (p.category === c[0] ? ' selected' : '') + '>' + (ar() ? c[1] : c[2]) + '</option>'; }).join('') + '</select>') + '</div>' +
+            field(ar() ? 'التصنيف' : 'Category', '<select id="afC" class="input-field w-full mt-1">' + MAINS().map(function (c) { return '<option value="' + c.value + '"' + (p.category === c.value ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select>') + '</div>' +
+            '<div id="afSubWrap">' + field(ar() ? 'التصنيف الفرعي (عشان المنتج يظهر في البحث الصح)' : 'Sub-category', '<select id="afSub" class="input-field w-full mt-1"></select>') + '</div>' +
             field(ar() ? 'اسم باراميتر التتبع في رابط المنصة (اختياري، لو بتدعمه)' : 'Tracking parameter name (optional)', '<input id="afK" class="input-field w-full mt-1" dir="ltr" maxlength="20" placeholder="sub_id" value="' + esc(p.trackParam || '') + '">') +
             '<div><p class="text-xs font-bold text-gray-600 mb-1">' + (ar() ? 'الصور (حتى 5)' : 'Photos (max 5)') + '</p><button type="button" id="afPick" class="w-full border-2 border-dashed border-gray-200 rounded-xl p-4 text-xs text-gray-400 hover:border-navy-400"><i class="fa-solid fa-images me-1"></i>' + (ar() ? 'اختار الصور (أول صورة = الغلاف)' : 'Choose photos (first = cover)') + '</button><input type="file" id="afF" accept="image/*" multiple class="hidden"><div id="affPhotos" class="grid grid-cols-5 gap-2 mt-2"></div></div>' +
             '<button id="afSave" class="btn-primary w-full py-2.5">' + (ar() ? 'حفظ' : 'Save') + '</button></div>');
         photoGrid();
+        fillSubs(val('afC'), p.subCategory || '');
+        document.getElementById('afC').onchange = function () { fillSubs(this.value, ''); };
         document.getElementById('affX').onclick = closeModal;
         document.getElementById('afFetch').onclick = async function () {
             var b = this, msg = document.getElementById('afFetchMsg'), link = val('afU').trim();
@@ -195,7 +205,7 @@
                 var urls = [];
                 for (var i = 0; i < photos.length; i++) { var x = photos[i]; urls.push(x.url ? x.url : await window.uploadFile(x.file, 'affiliate', 'af_' + Date.now() + '_' + i, { maxPx: 900, maxLen: Math.min(per, 330000) })); }
                 var sm = window.StoresManager && window.StoresManager._D;
-                await api('saveProduct', { id: p.id || '', storeId: p.storeId || (sm && sm.cur) || uid(), title: val('afT'), description: val('afD'), platformName: val('afP'), externalUrl: val('afU'), price: val('afPr'), category: val('afC'), trackParam: val('afK'), image: urls[0], images: urls });
+                await api('saveProduct', { id: p.id || '', storeId: p.storeId || (sm && sm.cur) || uid(), title: val('afT'), description: val('afD'), platformName: val('afP'), externalUrl: val('afU'), price: val('afPr'), category: val('afC'), subCategory: val('afSub'), trackParam: val('afK'), image: urls[0], images: urls });
                 closeModal(); toast(ar() ? '✅ تم الحفظ' : '✅ Saved', 'success'); done();
             } catch (e) { b.disabled = false; b.textContent = ar() ? 'حفظ' : 'Save'; toast(e.message, 'error'); }
         };

@@ -75,7 +75,10 @@ async function chatPing(env, auth, body) {
     if (last && Date.now() - last < CHAT_PING_GAP) return { ok: true, skipped: true };
     await fsSet(env, key, { orderId, to, lastAt: new Date() }, true);
     const who = clean(fromBuyer ? (order.buyerName || 'العميل') : (order.sellerName || 'التاجر'), 40);
-    await fsCreate(env, 'notifications', { userId: to, type: 'chat', title: '💬 رسالة جديدة', message: `${who} بعتلك رسالة في طلب «${clean(order.serviceTitle, 50)}»`, orderId, read: false, createdAt: new Date() });
+    const note = { userId: to, type: 'chat', title: '💬 رسالة جديدة', message: `${who} بعتلك رسالة في طلب «${clean(order.serviceTitle, 50)}»`, orderId, read: false, createdAt: new Date() };
+    const created = await fsCreate(env, 'notifications', note);
+    const nid = created && (created.id || created.name && String(created.name).split('/').pop());
+    await pushNow(env, to, { ...note, id: nid || '' });
     return { ok: true };
 }
 
@@ -111,6 +114,26 @@ async function sweep(env) {
     return { ok: true, checked: pending.length, sent };
 }
 
+// Instant delivery for one notification (server code that just created it calls this; the cron sweep stays as the safety net).
+export async function pushNow(env, userId, n) {
+    try {
+        if (!userId || !env.VAPID_PRIVATE_KEY) return 0;
+        const subs = await subsOf(env, userId === 'ADMIN' ? 'ADMIN' : String(userId));
+        if (!subs.length) return 0;
+        const sent = await deliver(env, subs, { title: clean(n.title, 80) || 'مول الخدمات', body: clean(n.message, 160), url: urlFor(n), tag: n.tag || n.orderId || 'mall' });
+        if (n.id) await fsSet(env, `notifications/${n.id}`, { pushed: true, pushedAt: new Date() }, true).catch(() => {});
+        return sent;
+    } catch (e) { console.warn('[push] pushNow failed', e.message); return 0; }
+}
+
+// A logged-in browser just wrote a notification (accept / deliver / …) → push the fresh ones right away instead of waiting for the cron.
+let lastKick = 0;
+async function kick(env) {
+    if (Date.now() - lastKick < 3000) return { ok: true, skipped: true };
+    lastKick = Date.now();
+    return sweep(env);
+}
+
 function getCORS(request, env) {
     const origin = request.headers.get('Origin') || '';
     const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -141,6 +164,7 @@ export async function onRequest(context) {
             case 'subscribe': return json(200, CORS, await subscribe(env, auth, body));
             case 'unsubscribe': return json(200, CORS, await unsubscribe(env, auth, body));
             case 'chatPing': return json(200, CORS, await chatPing(env, auth, body));
+            case 'kick': return json(200, CORS, await kick(env));
             case 'test': {
                 if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) throw err(503, 'الإشعارات لسه مش مفعّلة من الإدارة');
                 const sent = await deliver(env, await subsOf(env, auth.uid), { title: 'مول الخدمات', body: '✅ الإشعارات شغالة على جهازك', url: '/', tag: 'test' });
