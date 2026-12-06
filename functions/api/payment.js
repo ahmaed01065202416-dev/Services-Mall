@@ -379,7 +379,9 @@ async function getPlatformConfig(env) {
         // percentage (null = use the main fee settings above). Defaults keep the previous behaviour (both sides charged).
         FEE_BUYER_ENABLED: true, FEE_SELLER_ENABLED: true, BUYER_FEE_PERCENT: null, SELLER_FEE_PERCENT: null,
         // global switch for ALL coupons & discounts (admin) — see functions/_shared/coupons.js
-        COUPONS_ENABLED: true }, doc || {});
+        COUPONS_ENABLED: true,
+        // old escrow system (online payment held by the platform): OFF unless an admin switches it on
+        LEGACY_ESCROW_ENABLED: false }, doc || {});
 }
 // ⚠️ FIXED (found in audit): the client's calcPlatformFee() (js/constants.js)
 // has supported commission Tiers for a while — but this server function,
@@ -705,6 +707,10 @@ async function finalizePendingPayment(pendingId, env, { paymentId, method }) {
 // marked "paid" once functions/api/fawaterak-webhook.js verifies the payment
 // signature server-to-server — see that file for the HMAC check.
 async function handleFawaterak(body, env, CORS, auth) {
+    {   // old escrow system switched off by the admin → no NEW online escrow payments (server-side, not just hidden buttons)
+        const _cfg = await getPlatformConfig(env);
+        if (_cfg.LEGACY_ESCROW_ENABLED !== true) return json(403, CORS, { error: 'الدفع بنظام حجز الفلوس متوقف حالياً من إدارة الموقع' });
+    }
     const { customerData = {} } = body;
     const target = await resolvePaymentTarget(body, env, auth);
     const { total } = target;
@@ -772,6 +778,10 @@ async function handleFawaterak(body, env, CORS, auth) {
 // Until then this throws instead of silently no-oping, so a half-wired
 // integration fails loudly in testing rather than looking done.
 async function handleKashier(body, env, CORS, auth) {
+    {   // old escrow system switched off by the admin → no NEW online escrow payments (server-side, not just hidden buttons)
+        const _cfg = await getPlatformConfig(env);
+        if (_cfg.LEGACY_ESCROW_ENABLED !== true) return json(403, CORS, { error: 'الدفع بنظام حجز الفلوس متوقف حالياً من إدارة الموقع' });
+    }
     const { customerData = {}, currency = 'EGP' } = body;
     const target = await resolvePaymentTarget(body, env, auth);
     const { total } = target;

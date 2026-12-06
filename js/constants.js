@@ -40,6 +40,9 @@ const COLLECTIONS = {
 
 // ── Platform Config (defaults — overridden by Firestore settings/platform) ────
 const PLATFORM = {
+    // ── Old escrow system ("حجز الفلوس": merchant registration + online payment held by the platform) ──
+    // OFF by default. Admin switches it on in the admin panel → settings/platform.LEGACY_ESCROW_ENABLED
+    LEGACY_ESCROW_ENABLED: false,
     // ── Commission ─────────────────────────────────────────────────────
     FEE_TYPE:         'percent',   // 'percent' | 'fixed' | 'both'
     FEE_PERCENT:      5,           // percentage (used when type=percent or both)
@@ -908,6 +911,12 @@ function getCartTotals() {
 
 // ── Navigation ────────────────────────────────────────────────────────────────
 function navigateTo(page, data = null) {
+    // The old control panel belongs to the escrow system: when it is switched off, only admins and people who still
+    // have an open escrow order get in; everybody else lands on their store's control panel.
+    if (page === 'dashboard' && PLATFORM.LEGACY_ESCROW_ENABLED !== true && AppState.currentUser
+        && AppState.currentUser.role !== 'admin' && !AppState.legacyAccess) {
+        page = 'my-store';
+    }
     AppState.currentPage = page;
     if (data) AppState.pageData = data;
 
@@ -963,6 +972,36 @@ Object.assign(window, {
     calcPlatformFee, calcBuyerFee, calcSellerFee, addToCart, removeFromCart, clearCart, getCartTotals,
     navigateTo,
 });
+
+// "لوحة التحكم" in the user menu → the control panel of the store that is currently open (my-store)
+window.openControlPanel = function () {
+    if (!AppState.currentUser) { navigateTo('login'); return; }
+    navigateTo('my-store');
+};
+
+// Who may still see the old escrow dashboard while the system is OFF: admins, and users with an escrow order still open.
+(function legacyAccessWatcher() {
+    var done = false, tries = 0;
+    function apply() {
+        var ok = PLATFORM.LEGACY_ESCROW_ENABLED === true || (AppState.currentUser && AppState.currentUser.role === 'admin') || !!AppState.legacyAccess;
+        var b = document.getElementById('legacyDashBtn'); if (b) b.classList.toggle('hidden', !ok);
+    }
+    async function check() {
+        var u = AppState.currentUser; if (!u || !window.db || done) return;
+        done = true;
+        try {
+            var open = function (o) { return o && o.escrowHeld === true && o.escrowReleased !== true && ['completed', 'refunded', 'cancelled', 'rejected'].indexOf(o.status) < 0; };
+            var qs = await Promise.all([
+                window.db.collection('orders').where('buyerId', '==', u.uid).limit(60).get(),
+                window.db.collection('orders').where('sellerId', '==', u.uid).limit(60).get(),
+            ]);
+            AppState.legacyAccess = qs.some(function (q) { return q.docs.some(function (d) { return open(d.data()); }); });
+        } catch (e) { AppState.legacyAccess = false; }
+        apply();
+    }
+    var t = setInterval(function () { tries++; if (tries > 120) clearInterval(t); apply(); if (AppState.currentUser) { check(); } }, 1500);
+    window.__applyLegacyMenu = apply;
+})();
 
 console.log('✅ Constants v3.0 loaded');
 })();

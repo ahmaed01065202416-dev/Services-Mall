@@ -243,7 +243,8 @@
           <i class="fa-solid fa-chevron-down text-xs text-textmuted"></i>
         </button>
         <div id="userDropdown" class="dropdown absolute top-full mt-1 end-0 z-50" data-style="min-width:200px">
-          <button data-on-click="navigateTo('dashboard');toggleUserMenu()" data-i18n="nav.dashboard">لوحة التحكم</button>
+          <button data-on-click="openControlPanel();toggleUserMenu()" data-i18n="nav.dashboard">لوحة التحكم</button>
+          <button id="legacyDashBtn" data-on-click="navigateTo('dashboard');toggleUserMenu()" class="hidden">طلبات حجز الفلوس (النظام القديم)</button>
           <button data-on-click="navigateTo('profile');toggleUserMenu()"   data-i18n="nav.profile">الملف الشخصي</button>
           <button data-on-click="navigateTo('wallet');toggleUserMenu()"    data-i18n="nav.wallet">المحفظة</button>
           <button data-on-click="navigateTo('my-store');toggleUserMenu()">متجري</button>
@@ -1348,7 +1349,7 @@
 <script src="/js/p/b38a3861.js"></script>
 
 <!-- 2. Constants & Utilities -->
-<script src="js/constants.js?v=2026-12-06-v29"></script>
+<script src="js/constants.js?v=2026-12-06-v30"></script>
 
 <script src="/js/p/871af737.js"></script>
 
@@ -1408,7 +1409,7 @@
 
 <!-- 11. Dashboard -->
 <script src="/js/p/3da51d0e.js"></script>
-<script defer src="js/dashboard.js?v=2026-12-05-v28"></script>
+<script defer src="js/dashboard.js?v=2026-12-06-v30"></script>
 
 <!-- 11b. Seller Dashboard Module -->
 <script defer src="js/seller-dashboard.js?v=2026-12-04-e1"></script>
