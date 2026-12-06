@@ -244,7 +244,7 @@
         </button>
         <div id="userDropdown" class="dropdown absolute top-full mt-1 end-0 z-50" data-style="min-width:200px">
           <button data-on-click="openControlPanel();toggleUserMenu()" data-i18n="nav.dashboard">لوحة التحكم</button>
-          <button id="legacyDashBtn" data-on-click="navigateTo('dashboard');toggleUserMenu()" class="hidden">طلبات حجز الفلوس (النظام القديم)</button>
+          <button id="legacyDashBtn" data-on-click="navigateTo('dashboard');toggleUserMenu()" class="hidden">لوحة البيع الحر</button>
           <button data-on-click="navigateTo('profile');toggleUserMenu()"   data-i18n="nav.profile">الملف الشخصي</button>
           <button data-on-click="navigateTo('wallet');toggleUserMenu()"    data-i18n="nav.wallet">المحفظة</button>
           <button data-on-click="navigateTo('my-store');toggleUserMenu()">متجري</button>
@@ -903,6 +903,18 @@
       </button>
     </div>
 
+    <!-- Free-sale panel switch (admin) -->
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-card p-5 mb-6 flex items-center justify-between flex-wrap gap-3">
+      <div>
+        <p class="font-black text-gray-900">لوحة البيع الحر</p>
+        <p class="text-xs text-gray-500 mt-0.5">الحالة: <span id="legacySwitchState" class="font-bold">—</span></p>
+      </div>
+      <div class="flex gap-2 flex-wrap">
+        <button id="legacySwitchBtn" data-on-click="LegacyPanelSwitch.toggle()" class="btn-primary text-sm px-5 py-2.5">—</button>
+        <button data-on-click="navigateTo('dashboard')" class="text-sm px-5 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-700 font-bold hover:bg-gray-50">فتح لوحة الأدمن الكاملة</button>
+      </div>
+    </div>
+
     <!-- Stats Row -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8" id="admin-stats">
       <div class="bg-white rounded-2xl p-5 border border-gray-100 shadow-card">
@@ -1349,7 +1361,7 @@
 <script src="/js/p/b38a3861.js"></script>
 
 <!-- 2. Constants & Utilities -->
-<script src="js/constants.js?v=2026-12-06-v30"></script>
+<script src="js/constants.js?v=2026-12-06-v31"></script>
 
 <script src="/js/p/871af737.js"></script>
 

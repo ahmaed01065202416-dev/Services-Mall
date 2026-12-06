@@ -944,6 +944,7 @@ function navigateTo(page, data = null) {
         window[fnName]();
     }
 
+    if (page === 'admin' && window.__legacySwitchRender) window.__legacySwitchRender();
     history.pushState({ page }, '', `#${page}`);
 }
 
@@ -983,9 +984,33 @@ window.openControlPanel = function () {
 (function legacyAccessWatcher() {
     var done = false, tries = 0;
     function apply() {
-        var ok = PLATFORM.LEGACY_ESCROW_ENABLED === true || (AppState.currentUser && AppState.currentUser.role === 'admin') || !!AppState.legacyAccess;
+        // Hidden for everybody (admin included) unless the admin switched it on, or the user still has an open escrow order.
+        var ok = PLATFORM.LEGACY_ESCROW_ENABLED === true || !!AppState.legacyAccess;
         var b = document.getElementById('legacyDashBtn'); if (b) b.classList.toggle('hidden', !ok);
+        renderSwitch();
     }
+    function renderSwitch() {
+        var on = PLATFORM.LEGACY_ESCROW_ENABLED === true;
+        var s = document.getElementById('legacySwitchState'); if (s) s.textContent = on ? 'ظاهرة للمستخدمين' : 'مخفية';
+        var t = document.getElementById('legacySwitchBtn'); if (t) t.textContent = on ? 'إخفاء لوحة البيع الحر' : 'إظهار لوحة البيع الحر';
+    }
+    // Admin on/off switch (lives in the "الإدارة" page, so hiding the menu item never locks the admin out).
+    window.LegacyPanelSwitch = {
+        toggle: async function () {
+            var u = AppState.currentUser;
+            if (!u || u.role !== 'admin' || !window.db) return;
+            var next = PLATFORM.LEGACY_ESCROW_ENABLED !== true;
+            var t = document.getElementById('legacySwitchBtn'); if (t) t.disabled = true;
+            try {
+                await window.db.collection('settings').doc('platform').set({ LEGACY_ESCROW_ENABLED: next }, { merge: true });
+                PLATFORM.LEGACY_ESCROW_ENABLED = next;
+                apply();
+                showToast(next ? 'تم إظهار لوحة البيع الحر' : 'تم إخفاء لوحة البيع الحر', 'success');
+            } catch (e) { showToast('تعذّر الحفظ، حاول تاني', 'error'); }
+            if (t) t.disabled = false;
+        }
+    };
+    window.__legacySwitchRender = renderSwitch;
     async function check() {
         var u = AppState.currentUser; if (!u || !window.db || done) return;
         done = true;
