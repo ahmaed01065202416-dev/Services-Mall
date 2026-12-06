@@ -166,6 +166,15 @@
             '<div><p class="text-xs font-bold text-gray-600 mb-1">' + (ar() ? 'الصور (حتى 5)' : 'Photos (max 5)') + '</p><button type="button" id="afPick" class="w-full border-2 border-dashed border-gray-200 rounded-xl p-4 text-xs text-gray-400 hover:border-navy-400"><i class="fa-solid fa-images me-1"></i>' + (ar() ? 'اختار الصور (أول صورة = الغلاف)' : 'Choose photos (first = cover)') + '</button><input type="file" id="afF" accept="image/*" multiple class="hidden"><div id="affPhotos" class="grid grid-cols-5 gap-2 mt-2"></div></div>' +
             '<button id="afSave" class="btn-primary w-full py-2.5">' + (ar() ? 'حفظ' : 'Save') + '</button></div>');
         photoGrid();
+        // editing: pre-fill the saved (private) link so the owner never has to paste it again
+        if (p.id) {
+            try {
+                window.db.collection('affiliate_products').doc(p.id).collection('private').doc('link').get().then(function (d) {
+                    var u = document.getElementById('afU');
+                    if (d && d.exists && d.data().url && u && !u.value) u.value = d.data().url;
+                }).catch(function () {});
+            } catch (_) {}
+        }
         fillSubs(val('afC'), p.subCategory || '');
         document.getElementById('afC').onchange = function () { fillSubs(this.value, ''); };
         document.getElementById('affX').onclick = closeModal;
