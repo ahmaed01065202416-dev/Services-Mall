@@ -13,7 +13,7 @@ export function buildCategoryPage(html, { cat, items, site }) {
     const url = `${site}/c/${cat}`;
     const list = (items || []).filter((x) => SAFE_ID.test(String(x.id || ''))).slice(0, 30);
     const title = `${label} — خدمات ومنتجات ${label} | ${BRAND}`;
-    const desc = clip(`تصفّح ${list.length ? 'أحدث' : ''} خدمات ومنتجات ${label} على ${BRAND}، واطلب بأمان بنظام الضمان المالي.`.replace('  ', ' '), 155);
+    const desc = clip(`تصفّح ${list.length ? 'أحدث' : ''} خدمات ومنتجات ${label} على ${BRAND}.`.replace('  ', ' '), 155);
     const ld = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: `${label} | ${BRAND}`, description: desc, url,
         mainEntity: { '@type': 'ItemList', itemListElement: list.map((x, i) => ({ '@type': 'ListItem', position: i + 1, url: `${site}/service/${encodeURIComponent(x.id)}`, name: clip(x.title || '', 90) })) } };
     const bc = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: BRAND, item: site + '/' }, { '@type': 'ListItem', position: 2, name: label, item: url }] };

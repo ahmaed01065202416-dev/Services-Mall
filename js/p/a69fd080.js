@@ -738,7 +738,7 @@
         renderCart();
         updateCartCount();
 
-        console.log('✅ Mall Services v3.0 ready — Chat | Firebase | Fawaterak | Google Auth');
+        console.log('✅ Mall Services v3.0 ready — Chat | Firebase | Google Auth');
 
         // ── Newsletter subscription ──────────────────────────────────────────
         window.homeSubscribe = function() {

@@ -1625,7 +1625,7 @@
 
     function _formatPaymentMethod(method) {
         const map = {
-            paymob: 'Paymob', paymob_card: 'Paymob Card',
+            paymob: 'Card', paymob_card: 'Card',
             fawry: 'Fawry', vodafone_cash: 'Vodafone Cash',
             etisalat_cash: 'Etisalat Cash', orange_cash: 'Orange Cash',
             we_pay: 'WE Pay', payoneer: 'Payoneer',

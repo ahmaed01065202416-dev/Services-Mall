@@ -306,7 +306,7 @@
     // ── Payment method label helper ───────────────────────────────────────────
     function _payMethodLabel(method) {
         const map = {
-            paymob_card: 'Paymob', fawry: 'Fawry',
+            paymob_card: AppState.language === 'en' ? 'Card' : 'بطاقة بنكية', fawry: 'Fawry',
             vodafone_cash: 'VF Cash', etisalat_cash: 'Etisalat Cash',
             orange_cash: 'Orange Cash', we_pay: 'WE Pay',
             payoneer: 'Payoneer', stripe: 'Stripe',

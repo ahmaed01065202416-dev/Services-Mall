@@ -13,6 +13,10 @@
     let _nextCursor = '';   // cursor of the cached public listing (/api/services-list)
     let _apiMode = true, _apiUsed = false;   // false once the endpoint failed → the browser uses its own Firestore query
     let _loading       = false;
+    let _pendingReload = false;   // a type/category change arrived while a load was running → reload once it ends
+    let _loadedKey     = '';      // 'type|cat' the current list was fetched for (server-side filter)
+    let _fillDepth     = 0;       // pages auto-fetched in a row while a text search is short of results
+    const MAX_FILL     = 5;
     let _expressOnly   = false;
     let _activeCat     = '';
     let _activeSub = '';
@@ -144,17 +148,26 @@
 
         // ── Load All Services ─────────────────────────────────────────────────
         async loadServices(reset = true) {
-            if (_loading) return;
+            if (_loading) { if (reset) _pendingReload = true; return; }
             _loading = true;
 
-            if (reset) { _allServices = []; _filtered = []; _lastDoc = null; _nextCursor = ''; _apiUsed = false; _hasMore = false; }
+            if (reset) {
+                _allServices = []; _filtered = []; _lastDoc = null; _nextCursor = ''; _apiUsed = false; _hasMore = false; _fillDepth = 0;
+                _loadedKey = _activeType + '|' + _activeCat;
+                this._renderSkeleton();
+            }
 
             try {
                 // 1) The cached public listing (shared by every visitor → almost no Firestore reads per visit).
                 let newServices = null;
                 if (_apiMode) {
                     try {
-                        const r = await fetch('/api/services-list' + (!reset && _nextCursor ? '?cursor=' + encodeURIComponent(_nextCursor) : ''));
+                        // type/category are filtered by the server → one request returns a full page of the right kind.
+                        const qs = [];
+                        if (_activeType) qs.push('type=' + encodeURIComponent(_activeType));
+                        if (_activeCat) qs.push('cat=' + encodeURIComponent(_activeCat));
+                        if (!reset && _nextCursor) qs.push('cursor=' + encodeURIComponent(_nextCursor));
+                        const r = await fetch('/api/services-list' + (qs.length ? '?' + qs.join('&') : ''));
                         const j = r.ok ? await r.json() : null;
                         if (j && j.success && Array.isArray(j.items)) { newServices = j.items; _nextCursor = j.next || ''; _hasMore = !!j.hasMore; _apiUsed = true; }
                     } catch (_) { /* fall through to Firestore */ }
@@ -206,14 +219,38 @@
                 _loading = false;
             }
 
+            // A filter changed while this load was running: its result is for the old filter, so load again.
+            if (_pendingReload) { _pendingReload = false; return this.loadServices(true); }
+
             // ⚠️ ADDED: filtering happens in the browser on a page of 12 mixed
             // listings, so a tab like "منتجات" could show 2 items (or none)
             // while plenty more products sat on later pages behind "تحميل
             // المزيد". While a filter is active and the visible result is
             // still under one page, keep pulling the next page automatically.
-            if (_hasMore && (_activeType || _activeCat || _searchQuery) && _filtered.length < PAGE_SIZE) {
+            // With the cached API the type/category are already filtered server-side, so only a text search can leave the
+            // page short — and it is capped. Without the API (direct Firestore fallback) the old rule still applies.
+            const needFill = _apiUsed ? !!_searchQuery : !!(_activeType || _activeCat || _searchQuery);
+            if (_hasMore && needFill && _filtered.length < PAGE_SIZE && _fillDepth < MAX_FILL) {
+                _fillDepth++;
                 return this.loadServices(false);
             }
+        },
+
+        // Placeholder cards while the first page loads (instead of an empty grid / "no listings" flash).
+        _renderSkeleton() {
+            const grid = document.getElementById('servicesGrid');
+            const empty = document.getElementById('servicesEmpty');
+            if (!grid) return;
+            if (empty) empty.classList.add('hidden');
+            const card = '<div class="rounded-2xl border border-gray-100 bg-white overflow-hidden animate-pulse" aria-hidden="true"><div class="h-44 bg-gray-100"></div><div class="p-4 space-y-3"><div class="h-3 w-1/3 bg-gray-100 rounded"></div><div class="h-4 w-4/5 bg-gray-100 rounded"></div><div class="h-3 w-2/3 bg-gray-100 rounded"></div><div class="h-5 w-1/4 bg-gray-100 rounded"></div></div></div>';
+            grid.innerHTML = card.repeat(8);
+        },
+
+        // Type/category changed: show what is already loaded at once, and fetch the right page from the server if the
+        // list on screen was loaded for a different filter.
+        _refilter() {
+            this._applyFilters();
+            if ((_apiUsed || _apiMode) && (_activeType + '|' + _activeCat) !== _loadedKey) this.loadServices(true);
         },
 
         async _loadFallback() {
@@ -234,6 +271,7 @@
             // which live on their own page). Now it only records the text —
             // _applyFilters() combines it with everything else.
             _searchQuery = (query || '').trim().toLowerCase();
+            _fillDepth = 0;
             this._applyFilters();
         },
 
@@ -241,7 +279,7 @@
         filterCategory(cat) {
             this._setActiveCat(cat);
             this._renderSubPills();
-            this._applyFilters();
+            this._refilter();
         },
         // 2nd level (js/taxonomy.js): sub-category pills appear under the main pills once a main category is picked.
         filterSub(sub) { _activeSub = sub; this._renderSubPills(); this._applyFilters(); },
@@ -295,7 +333,7 @@
         // ⚠️ ADDED: خدمات (custom request flow) vs منتجات (instant buy) — '' = both
         filterType(type) {
             this._setActiveType(type);
-            this._applyFilters();
+            this._refilter();
         },
         // State + tab/title/pills/nav highlight only (no render) — see _setActiveCat.
         _setActiveType(type) {
@@ -318,6 +356,8 @@
             // through) always keeps them in sync too.
             if (typeof window._syncTypeNavHighlight === 'function') window._syncTypeNavHighlight(type);
             this._renderCategoryPills(type);
+            const searchBox = document.getElementById('servicesSearch');
+            if (searchBox && AppState.language !== 'en') searchBox.placeholder = type === 'product' ? 'ابحث عن منتج...' : type === 'service' ? 'ابحث عن خدمة...' : 'ابحث عن خدمة أو منتج...';
             const expressBox = document.getElementById('expressToggleBtn')?.closest('div');
             if (expressBox) expressBox.classList.toggle('hidden', type === 'product');
             const titleEl = document.getElementById('servicesPageTitle');
@@ -383,7 +423,9 @@
             // Same "keep filling the tab" rule as the end of loadServices(),
             // for filters changed by the user AFTER the initial load. (Skipped
             // while a load is running — that call continues on its own.)
-            if (!_loading && _hasMore && (_activeType || _activeCat || _searchQuery) && _filtered.length < PAGE_SIZE) {
+            const needFill = _apiUsed ? !!_searchQuery : !!(_activeType || _activeCat || _searchQuery);
+            if (!_loading && _hasMore && needFill && _filtered.length < PAGE_SIZE && _fillDepth < MAX_FILL) {
+                _fillDepth++;
                 this.loadServices(false);
             }
         },

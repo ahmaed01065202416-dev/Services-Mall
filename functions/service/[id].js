@@ -15,7 +15,7 @@ export function buildServicePage(html, { id, svc, store, related, site }) {
     const title = clip(svc.title || id, 90);
     const isProduct = svc.listingType === 'product';
     const catLabel = isCategory(svc.category) ? CATEGORIES[svc.category] : '';
-    const desc = clip(svc.description || `${title} على ${BRAND}${catLabel ? ' — ' + catLabel : ''}. اطلب بأمان بنظام الضمان المالي.`, 155);
+    const desc = clip(svc.description || `${title} على ${BRAND}${catLabel ? ' — ' + catLabel : ''}. اطلب مباشرة من التاجر.`, 155);
     const url = `${site}/service/${encodeURIComponent(id)}`;
     const image = imageUrl(site, firstImage(svc), `s=${encodeURIComponent(id)}`, svc._updateTime);
     const storeId = svc.storeId || svc.sellerId;

@@ -6,6 +6,8 @@
     "/s/*",
     "/service/*",
     "/c/*",
+    "/products",
+    "/services",
     "/sitemap-live.xml",
     "/functions/*",
     "/cron-worker/*",

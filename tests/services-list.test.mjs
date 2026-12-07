@@ -1,0 +1,21 @@
+// node tests/services-list.test.mjs — server-side type/category filtering + paging of /api/services-list
+import { fillPage, matches, PAGE_SIZE } from '../functions/api/services-list.js';
+let bad = 0, n = 0;
+const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } else console.log('ok  ', m); };
+const mk = (count, listingType, category = 'design') => Array.from({ length: count }, () => { n++; return { id: 'x' + n, listingType, category, createdAt: new Date(Date.UTC(2026, 11, 1) - n * 1000).toISOString().replace('.000Z', 'Z') }; });
+const b1 = [...mk(40, 'service'), ...mk(8, 'product', 'clothing')];
+const b2 = [...mk(38, undefined), ...mk(10, 'product', 'clothing')];
+let r = fillPage([b1], 'product', '');
+ok(r.docs.length === 8 && r.hasMore === true, 'one batch is not the end of the collection → hasMore');
+r = fillPage([b1, b2], 'product', '');
+ok(r.docs.length === PAGE_SIZE && r.hasMore === true && r.next === r.docs[PAGE_SIZE - 1].createdAt, 'fills a whole page across batches; cursor = last included');
+r = fillPage([b1, mk(10, 'service')], 'product', '');
+ok(r.docs.length === 8 && r.hasMore === false, 'end of collection → no more');
+ok(!matches({ category: 'digital', listingType: 'product' }, 'product', ''), 'digital listings never appear here');
+ok(matches({ category: ' clothing ' }, '', 'clothing'), 'category with stray spaces still matches');
+ok(matches({}, 'service', ''), 'missing listingType counts as a service');
+r = fillPage([mk(12, 'product')], 'product', '');
+ok(r.docs.length === 12 && r.hasMore === false, 'exactly one page and nothing after it');
+r = fillPage([mk(47, 'product')], 'product', '');
+ok(r.docs.length === 12 && r.hasMore === true, 'more than a page in the batch → hasMore');
+process.exit(bad ? 1 : 0);
