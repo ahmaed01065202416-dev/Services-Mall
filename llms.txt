@@ -7,6 +7,7 @@
 ## الصفحات الرئيسية
 
 - [الرئيسية](https://mall-services.pages.dev/): تصفح الخدمات والمنتجات والمتاجر
+- [ابدأ البيع](https://mall-services.pages.dev/sell/): كيف يفتح التاجر أو مقدّم الخدمة متجره على المنصة
 - [من نحن](https://mall-services.pages.dev/about/): رسالة المنصة وقيمها
 - [اتصل بنا](https://mall-services.pages.dev/contact/): التواصل مع الدعم
 - [سياسة الاسترجاع](https://mall-services.pages.dev/refund-policy/): شروط الإرجاع واسترداد الأموال
@@ -16,8 +17,8 @@
 ## المدونة
 
 - [نظام الضمان Escrow: كيف يحمي أموالك عند الشراء أونلاين](https://mall-services.pages.dev/blog/escrow-payment-protection/)
-- [Paymob وInstaPay: ما الفرق وأيهما يناسبك في مصر؟](https://mall-services.pages.dev/blog/paymob-instapay-guide/)
-- [بوابات الدفع الإلكتروني في مصر 2025: Paymob، فوري، InstaPay](https://mall-services.pages.dev/blog/بوابات-الدفع-الالكتروني-مصر/)
+- [بوابة دفع أم تحويل مباشر؟ كيف تختار وسيلة الدفع لمتجرك في مصر](https://mall-services.pages.dev/blog/online-payment-guide-egypt/)
+- [وسائل الدفع الإلكتروني في مصر: دليل المقارنة بين أنواعها](https://mall-services.pages.dev/blog/بوابات-الدفع-الالكتروني-مصر/)
 - [العمل الحر في مصر: دليل البداية من أول مهارة إلى أول عميل](https://mall-services.pages.dev/blog/freelancing-egypt-2025/)
 - [كيف تربح من الإنترنت في مصر: 7 طرق واقعية وكيف تتجنب النصب](https://mall-services.pages.dev/blog/كيفية-الربح-من-الانترنت-مصر/)
 - [كيف تبدأ متجرك الإلكتروني في مصر: من الفكرة إلى أول طلب](https://mall-services.pages.dev/blog/التجارة-الالكترونية-في-مصر/)

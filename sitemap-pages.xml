@@ -96,9 +96,15 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://mall-services.pages.dev/blog/paymob-instapay-guide/</loc>
-    <lastmod>2025-03-24</lastmod>
+    <loc>https://mall-services.pages.dev/blog/online-payment-guide-egypt/</loc>
+    <lastmod>2026-12-07</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://mall-services.pages.dev/sell/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
   </url>
 </urlset>

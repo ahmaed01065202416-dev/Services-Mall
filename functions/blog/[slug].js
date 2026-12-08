@@ -27,6 +27,9 @@ const DEFAULT_SITE = 'https://mall-services.pages.dev';
 const BRAND = 'مول الخدمات';
 
 // Static, hand-written articles (folders blog/<slug>/index.html). Keep in sync if one is added.
+// Renamed articles (the old slug carried a company name): permanent redirect to the new URL.
+const RENAMED = { 'paymob-instapay-guide': 'online-payment-guide-egypt' };
+
 const STATIC_SLUGS = new Set([
   'افضل-خدمات-رقمية-في-مصر-2025',
   'بوابات-الدفع-الالكتروني-مصر',
@@ -37,7 +40,7 @@ const STATIC_SLUGS = new Set([
   'digital-marketing-arabic',
   'escrow-payment-protection',
   'web-design-trends-2025',
-  'paymob-instapay-guide',
+  'online-payment-guide-egypt',
 ]);
 
 const esc = (v) => String(v == null ? '' : v)
@@ -197,6 +200,9 @@ async function notFound(env, request) {
 
 export async function onRequestGet(context) {
   const slug = decodeSlug(context.params.slug);
+  if (Object.prototype.hasOwnProperty.call(RENAMED, slug)) {
+    return new Response(null, { status: 301, headers: { Location: `/blog/${RENAMED[slug]}/`, 'Cache-Control': 'public, max-age=86400' } });
+  }
   // Static articles / real files are served by the asset layer (already CDN-cached): never put them through the cache.
   if (STATIC_SLUGS.has(slug) || /\.[a-z0-9]{2,5}$/i.test(slug)) return context.next();
   // Article pages are the same for everybody → render once per Cloudflare location per TTL (protects Firestore reads).

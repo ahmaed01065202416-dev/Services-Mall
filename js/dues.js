@@ -54,7 +54,7 @@
     function rv(t) { return isEn() ? (EN[String(t || '').trim()] || t) : t; }   // «review time» text written by the admin
     var METHOD_KEYS = ['fawry', 'vodafone', 'instapay', 'bank'];
     var METHOD_LABELS = { fawry: 'فوري', vodafone: 'فودافون كاش', instapay: 'إنستا باي', bank: 'تحويل بنكي' };
-    var DEFAULT_CFG = { DUES_ENABLED: true, ONLINE_PAYMENT_VISIBLE: false, ESCROW_BADGE_VISIBLE: false, LIMIT: 100,
+    var DEFAULT_CFG = { DUES_ENABLED: true, ONLINE_PAYMENT_VISIBLE: false, ESCROW_BADGE_VISIBLE: false, LAUNCH_FREE_UNTIL: '', LIMIT: 100,
         COMMISSION: { products: { mode: 'percent', value: 5 }, services: { mode: 'percent', value: 5 } }, REVIEW_HOURS_TEXT: '12 إلى 24 ساعة أو أقل' };
 
     function call(action, data) { return window.secureApiCall(API, action, data || {}); }
@@ -181,10 +181,18 @@
             '<div class="dues-card ok"><span>إجمالي ما دفعته للمنصة</span><b>' + money(d.totalPaid) + '</b></div>' +
             '<div class="dues-card"><span>عدد الطلبات</span><b>' + d.ordersCount + '</b></div></div>' +
             '<div class="dues-bar"><i class="' + barCls + '" id="duesBarFill"></i></div>' +
-            '<div class="dues-box"><h3>نسبة عمولة المنصة</h3><p class="d-text d-flat">' + T('المنتجات: ', 'Products: ') + '<b>' + comm(d.commission.products) + '</b>' + T(' — الخدمات: ', ' — Services: ') + '<b>' + comm(d.commission.services) + '</b>' + T(' من قيمة كل طلب.', ' of each order\'s value.') + '</p></div>';
+            (d.launchFreeUntil ? '<div class="dues-alert info">' + T('عرض الإطلاق: بدون عمولة على الطلبات حتى ' + esc(d.launchFreeUntil) + '.', 'Launch offer: no commission on orders until ' + esc(d.launchFreeUntil) + '.') + '</div>' : '') + '<div class="dues-box"><h3>نسبة عمولة المنصة</h3><p class="d-text d-flat">' + T('المنتجات: ', 'Products: ') + '<b>' + comm(d.commission.products) + '</b>' + T(' — الخدمات: ', ' — Services: ') + '<b>' + comm(d.commission.services) + '</b>' + (d.myCommission ? T(' — <b>نسبتك الخاصة: ' + commText(d.myCommission) + '</b>', ' — <b>your personal rate: ' + commText(d.myCommission) + '</b>') : '') + T(' من قيمة كل طلب.', ' of each order\'s value.') + '</p></div>';
 
+        var on = d.online || {}, openPay = (on.payments || []).filter(function (p) { return p.status === 'pending' && p.url; })[0];
+        if (on.enabled && d.owed >= 1) {
+            h += '<div class="dues-box"><h3>⚡ السداد التلقائي</h3>' +
+                '<p class="d-text d-flat">' + T('ادفع مستحقاتك (<b>' + money(d.owed) + '</b>) بتحويل من محفظتك، ومتجرك بيشتغل تاني <b>أول ما التحويل يتأكد</b> من غير ما تستنى مراجعة.', 'Pay your dues (<b>' + money(d.owed) + '</b>) by wallet transfer. Your store comes back <b>as soon as the transfer is confirmed</b> — no waiting for a review.') + '</p>' +
+                '<div class="dues-row d-top"><div><label>' + T('رقم المحفظة اللي هتحوّل منها', 'The wallet number you will transfer from') + '</label><input type="tel" id="duesPayPhone" maxlength="16" dir="ltr" placeholder="01xxxxxxxxx" value="' + esc(on.payerPhone || '') + '"></div></div>' +
+                '<button class="dues-btn green" id="duesPayOnline">' + (openPay ? T('كمّل الدفع', 'Continue payment') : T('ادفع ' + money(d.owed) + ' دلوقتي', 'Pay ' + money(d.owed) + ' now')) + '</button> <span class="d-small" id="duesPayState"></span>' +
+                '<p class="d-muted d-sub">' + T('هتتحول لصفحة الدفع. حوّل <b>المبلغ بالظبط</b> زي ما هو مكتوب (فيه قروش بتعرّف دفعتك)، ولو طلبت رقم العملية اكتبه هناك.', 'You will be taken to the payment page. Transfer the <b>exact amount</b> shown (the extra piasters identify your payment); if it asks for the transaction number, enter it there.') + '</p></div>';
+        }
         var mkeys = Object.keys(d.methods || {});
-        h += '<div class="dues-box"><h3>💳 سداد المستحقات</h3>';
+        h += '<div class="dues-box"><h3>💳 سداد المستحقات</h3>' + (on.enabled && d.owed >= 1 ? '<p class="d-muted d-sub">' + T('أو سدّد يدوي برفع إثبات التحويل (الرد خلال ' + esc(rv(d.reviewText)) + '):', 'Or pay manually by uploading proof of transfer (reply within ' + esc(rv(d.reviewText)) + '):') + '</p>' : '');
         if (!mkeys.length) h += '<p class="d-muted d-flat">طرق السداد لسه ماتفعلتش من الإدارة — جرّب بعد شوية.</p>';
         else {
             mkeys.forEach(function (k) { h += '<div class="dues-pay-line"><span>' + esc(d.methods[k].label) + '</span><b>' + esc(d.methods[k].details) + '</b></div>'; });
@@ -218,6 +226,18 @@
         box.innerHTML = h; localize(box);
         var fill = document.getElementById('duesBarFill'); if (fill) fill.style.width = pct + '%';
 
+        var po = document.getElementById('duesPayOnline');
+        if (po) po.addEventListener('click', function () {
+            var stEl = document.getElementById('duesPayState'), w = window.open('', '_blank');   // opened synchronously so the popup blocker allows it
+            po.disabled = true; stEl.textContent = '...';
+            call('payOnline', { phone: val('duesPayPhone') }).then(function (r) {
+                if (r.phoneOnline === false) toast(T('تنبيه: التأكيد التلقائي متوقف مؤقتاً، ممكن التأكيد يتأخر لحد ما الإدارة تراجع.', 'Note: automatic confirmation is paused right now; it may be delayed until the admin reviews it.'), 'info');
+                if (w) { w.location = r.url; } else { window.location.href = r.url; }
+                stEl.textContent = T('استنى تأكيد التحويل… الصفحة بتتحدّث لوحدها.', 'Waiting for the transfer to be confirmed… this page updates by itself.');
+                startPayPolling(); po.disabled = false;
+            }).catch(function (e) { if (w) w.close(); toast(e.message || 'تعذّر', 'error'); stEl.textContent = ''; po.disabled = false; });
+        });
+        if ((on.payments || []).some(function (p) { return p.status === 'pending' && p.expiresAt > Date.now(); })) startPayPolling();
         var sub = document.getElementById('duesSubmit');
         if (sub) sub.addEventListener('click', function () {
             var f = document.getElementById('duesImage').files[0];
@@ -233,6 +253,19 @@
             call('savePayInfo', { vodafone: val('piVodafone'), instapay: val('piInstapay'), fawry: val('piFawry'), bank: val('piBank'), note: val('piNote'), cashText: val('piCashText'), cashDelivery: chk('piCashDelivery'), cashInPerson: chk('piCashInPerson'), escrowOptIn: chk('piEscrow') })
                 .then(function () { toast('تم الحفظ', 'success'); }).catch(function (e) { toast(e.message, 'error'); }).then(function () { save.disabled = false; });
         });
+    }
+    function commText(c) { return c ? (c.mode === 'fixed' ? c.value + ' جنيه ثابتة' : c.value + '٪') : '—'; }
+    // While a payment is open the page asks the server (which asks the hub) every 10 s — a safety net if the hub's callback is late.
+    var payTimer = null, payTicks = 0;
+    function startPayPolling() {
+        if (payTimer) return; payTicks = 0;
+        payTimer = setInterval(function () {
+            if (!document.getElementById('duesPayOnline') || ++payTicks > 180) { clearInterval(payTimer); payTimer = null; return; }
+            if (document.hidden) return;
+            call('checkOnline', {}).then(function (r) {
+                if (r && r.paid > 0) { clearInterval(payTimer); payTimer = null; toast(T('✅ تم تأكيد الدفع وتفعيل متجرك', '✅ Payment confirmed — your store is active again'), 'success'); initDuesPage(); }
+            }).catch(function () {});
+        }, 10000);
     }
     function val(id) { var e = document.getElementById(id); return e ? e.value : ''; }
     function chk(id) { var e = document.getElementById(id); return !!(e && e.checked); }
@@ -250,13 +283,25 @@
     function adminOverviewTab(body, d, box) {
         body.innerHTML = '<div class="dues-grid"><div class="dues-card bad"><span>إجمالي المستحق على التجار</span><b>' + money(d.totals.owed) + '</b></div>' +
             '<div class="dues-card"><span>تجار محجوبة طلباتهم</span><b>' + d.totals.blocked + '</b></div><div class="dues-card"><span>إثباتات تنتظر المراجعة</span><b>' + d.totals.pendingProofs + '</b></div></div>' +
-            '<div class="dues-box"><h3>علامة «تاجر موثّق»</h3><p class="d-muted d-sub">بتظهر تلقائي لكل تاجر اتقبل توثيقه. لو فيه تجار اتوثقوا قبل التحديث ده اضغط مرة واحدة:</p><button class="dues-btn gray" id="duesBackfill">مزامنة علامة التوثيق</button></div><div class="dues-box"><h3>التجار عليهم مستحقات</h3><div class="dues-scroll"><table class="dues-table"><tr><th>التاجر</th><th>المستحق</th><th>الحد</th><th>المبيعات</th><th>المدفوع</th><th></th></tr>' +
-            (d.sellers.length ? d.sellers.map(function (s) { return '<tr><td>' + (s.blocked ? '<span class="dues-pill held">محجوب</span> ' : '') + esc(s.name || s.sellerId.slice(0, 8)) + '</td><td>' + money(s.owed) + '</td><td>' + money(s.limit) + '</td><td>' + money(s.totalSales) + '</td><td>' + money(s.totalPaid) + '</td><td><button class="dues-btn gray" data-zero="' + esc(s.sellerId) + '">تصفير</button> <button class="dues-btn gray" data-lim="' + esc(s.sellerId) + '">حد خاص</button></td></tr>'; }).join('') : '<tr><td colspan="6" class="d-gray">مفيش مستحقات.</td></tr>') + '</table></div></div>';
+            '<div class="dues-box"><h3>علامة «تاجر موثّق»</h3><p class="d-muted d-sub">بتظهر تلقائي لكل تاجر اتقبل توثيقه. لو فيه تجار اتوثقوا قبل التحديث ده اضغط مرة واحدة:</p><button class="dues-btn gray" id="duesBackfill">مزامنة علامة التوثيق</button></div>' +
+            '<div class="dues-box"><h3>نسبة عمولة خاصة لتاجر</h3><p class="d-muted d-sub">النسبة الخاصة بتنطبق على <b>الطلبات الجديدة</b> بس وبتغلب النسبة العامة (منتجات وخدمات). باقي التجار على النسبة العامة.</p>' +
+            (d.rated && d.rated.length ? '<div class="dues-scroll"><table class="dues-table"><tr><th>التاجر</th><th>النسبة</th><th></th></tr>' + d.rated.map(function (r) { return '<tr><td>' + esc(r.name || r.sellerId.slice(0, 10)) + '<br><small class="d-gray">' + esc(r.sellerId) + '</small></td><td>' + commText(r.override) + '</td><td><button class="dues-btn gray" data-commclear="' + esc(r.sellerId) + '">إلغاء</button></td></tr>'; }).join('') + '</table></div>' : '<p class="d-muted d-flat">مفيش تجار بنسبة خاصة.</p>') +
+            '<div class="dues-row d-top"><div><label>معرّف التاجر (UID)</label><input type="text" id="commUid" maxlength="128" dir="ltr"></div><div><label>النوع</label><select id="commMode"><option value="percent">نسبة %</option><option value="fixed">مبلغ ثابت (جنيه)</option></select></div><div><label>القيمة</label><input type="number" id="commVal" min="0" step="0.01"></div></div><button class="dues-btn" id="commSave">حفظ النسبة الخاصة</button></div>' +
+            '<div class="dues-box"><h3>التجار عليهم مستحقات</h3><div class="dues-scroll"><table class="dues-table"><tr><th>التاجر</th><th>المستحق</th><th>الحد</th><th>المبيعات</th><th>المدفوع</th><th></th></tr>' +
+            (d.sellers.length ? d.sellers.map(function (s) { return '<tr><td>' + (s.blocked ? '<span class="dues-pill held">محجوب</span> ' : '') + esc(s.name || s.sellerId.slice(0, 8)) + (s.commissionOverride ? '<br><small class="d-gray">نسبة خاصة: ' + commText(s.commissionOverride) + '</small>' : '') + '</td><td>' + money(s.owed) + '</td><td>' + money(s.limit) + '</td><td>' + money(s.totalSales) + '</td><td>' + money(s.totalPaid) + '</td><td><button class="dues-btn gray" data-zero="' + esc(s.sellerId) + '">تصفير</button> <button class="dues-btn gray" data-lim="' + esc(s.sellerId) + '">حد خاص</button> <button class="dues-btn gray" data-comm="' + esc(s.sellerId) + '">نسبة خاصة</button></td></tr>'; }).join('') : '<tr><td colspan="6" class="d-gray">مفيش مستحقات.</td></tr>') + '</table></div></div>';
         var bf = document.getElementById('duesBackfill');
         if (bf) bf.addEventListener('click', function () { bf.disabled = true; backfillVerified().then(function (r) { toast('تم تعليم ' + r.marked + ' تاجر', 'success'); }).catch(function (e) { toast(e.message || 'تعذّر', 'error'); }).then(function () { bf.disabled = false; }); });
         body.querySelectorAll('[data-zero]').forEach(function (b) { b.addEventListener('click', function () {
             if (!confirm('تصفير رصيد التاجر وتفعيل متجره وإظهار طلباته المحجوبة؟')) return;
             call('adminZero', { sellerId: b.getAttribute('data-zero') }).then(function (r) { toast('تم التصفير' + (r.released ? ' — ظهر ' + r.released + ' طلب' : ''), 'success'); adminView(box); }).catch(function (e) { toast(e.message, 'error'); });
+        }); });
+        function setComm(uid, mode, value) { return call('adminSetCommission', { sellerId: uid, mode: mode, value: value }).then(function () { toast('تم', 'success'); adminView(box); }).catch(function (e) { toast(e.message, 'error'); }); }
+        var cs = document.getElementById('commSave');
+        if (cs) cs.addEventListener('click', function () { var uid = val('commUid').trim(); if (!uid) { toast('اكتب معرّف التاجر', 'error'); return; } setComm(uid, val('commMode'), val('commVal')); });
+        body.querySelectorAll('[data-commclear]').forEach(function (b) { b.addEventListener('click', function () { setComm(b.getAttribute('data-commclear'), 'clear', 0); }); });
+        body.querySelectorAll('[data-comm]').forEach(function (b) { b.addEventListener('click', function () {
+            var v = prompt('نسبة العمولة الخاصة بالتاجر ده (٪ من قيمة الطلب). اكتب 0 للإلغاء والرجوع للنسبة العامة:'); if (v === null) return;
+            if (Number(v) > 0) setComm(b.getAttribute('data-comm'), 'percent', v); else setComm(b.getAttribute('data-comm'), 'clear', 0);
         }); });
         body.querySelectorAll('[data-lim]').forEach(function (b) { b.addEventListener('click', function () {
             var v = prompt('الحد الخاص بالتاجر ده (جنيه). اكتب 0 للرجوع للحد العام:'); if (v === null) return;
@@ -291,7 +336,8 @@
                 '<p><label class="d-inline"><input type="checkbox" id="sOnline"' + (c.ONLINE_PAYMENT_VISIBLE ? ' checked' : '') + '>إظهار الدفع من خلال الموقع (بوابة الدفع)</label></p>' +
                 '<p><label class="d-inline"><input type="checkbox" id="sEscrow"' + (c.ESCROW_BADGE_VISIBLE ? ' checked' : '') + '>إظهار شارة «نظام الضمان / Escrow»</label></p>' +
                 '<div class="dues-row"><div><label>حد إيقاف الطلبات (جنيه)</label><input type="number" min="1" id="sLimit" value="' + c.LIMIT + '"></div><div><label>نص مدة المراجعة</label><input type="text" id="sHours" maxlength="60" value="' + esc(c.REVIEW_HOURS_TEXT) + '"></div></div>' +
-                '<div class="dues-row">' + comm('products', 'المنتجات') + comm('services', 'الخدمات') + '</div></div>' +
+                '<div class="dues-row">' + comm('products', 'المنتجات') + comm('services', 'الخدمات') + '</div>' +
+                '<div class="dues-row"><div><label>عرض الإطلاق: بدون عمولة حتى تاريخ (اتركه فاضي لإيقاف العرض)</label><input type="date" id="sLaunch" value="' + esc(c.LAUNCH_FREE_UNTIL || '') + '"></div></div></div>' +
                 '<div class="dues-box"><h3>طرق سداد التاجر للمنصة (فعّل واخفِ اللي تحبه)</h3>' + METHOD_KEYS.map(function (k) { var x = m[k] || {}; return '<div class="dues-row"><div><label class="d-inline"><input type="checkbox" id="mEn_' + k + '"' + (x.enabled ? ' checked' : '') + '>' + METHOD_LABELS[k] + '</label><input type="text" id="mLb_' + k + '" maxlength="40" value="' + esc(x.label || METHOD_LABELS[k]) + '"></div><div class="d-span2"><label>البيانات (رقم / حساب / اسم المستفيد)</label><input type="text" id="mDt_' + k + '" maxlength="300" value="' + esc(x.details || '') + '"></div></div>'; }).join('') + '</div>' +
                 '<div class="dues-box"><h3>🔔 إشعارات الأجهزة</h3><p class="d-muted d-flat" id="pushStatus">جاري الفحص…</p></div>' +
                 '<button class="dues-btn green" id="sSave">حفظ الإعدادات</button>';
@@ -302,7 +348,7 @@
                 }).catch(function () { document.getElementById('pushStatus').textContent = 'تعذّر الفحص'; });
             document.getElementById('sSave').addEventListener('click', function () {
                 var cfg = { DUES_ENABLED: document.getElementById('sDues').checked, ONLINE_PAYMENT_VISIBLE: document.getElementById('sOnline').checked, ESCROW_BADGE_VISIBLE: document.getElementById('sEscrow').checked,
-                    LIMIT: Number(val('sLimit')) || 100, REVIEW_HOURS_TEXT: val('sHours') || DEFAULT_CFG.REVIEW_HOURS_TEXT,
+                    LIMIT: Number(val('sLimit')) || 100, REVIEW_HOURS_TEXT: val('sHours') || DEFAULT_CFG.REVIEW_HOURS_TEXT, LAUNCH_FREE_UNTIL: val('sLaunch') || '',
                     COMMISSION: { products: { mode: val('cm_products'), value: Number(val('cv_products')) || 0 }, services: { mode: val('cm_services'), value: Number(val('cv_services')) || 0 } } };
                 var methods = {}; METHOD_KEYS.forEach(function (k) { methods[k] = { enabled: document.getElementById('mEn_' + k).checked, label: val('mLb_' + k), details: val('mDt_' + k) }; });
                 Promise.all([window.db.collection('settings').doc('duesConfig').set(cfg, { merge: true }), window.db.collection('settings').doc('duesPayMethods').set(methods, { merge: true })])

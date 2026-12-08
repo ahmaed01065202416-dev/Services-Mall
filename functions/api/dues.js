@@ -8,8 +8,8 @@
  *
  *   buyer:     registerOrder   (called right after the buyer creates an order)
  *              orderPayInfo    (how to pay the merchant directly)
- *   seller:    myDues · submitProof · savePayInfo
- *   admin:     adminOverview · reviewProof · adminZero · adminSetLimit
+ *   seller:    myDues · submitProof · savePayInfo · payOnline · checkOnline   (payOnline = automatic payment through the owner's hub)
+ *   admin:     adminOverview · reviewProof · adminZero · adminSetLimit · adminSetCommission
  *
  * ALL writes use the service account. Orders are "held" by blanking `sellerId` (the merchant's queries
  * `where sellerId == uid` then cannot return them; clients cannot write sellerId — see firestore.rules) and keeping
@@ -19,7 +19,8 @@
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeUpdate, writeCreate } from '../_shared/gcp.js';
 import { planGrant } from '../_shared/affiliate.js';
 import { pushNow } from './push.js';
-import { normalizeConfig, normalizeMethods, kindOf, commissionFor, limitFor, isBlocked, applyPayment, isImageData, nextDirectStatus, METHOD_KEYS } from '../_shared/dues.js';
+import { normalizeConfig, normalizeMethods, kindOf, commissionFor, overrideOf, launchOfferActive, limitFor, isBlocked, applyPayment, isImageData, nextDirectStatus, METHOD_KEYS } from '../_shared/dues.js';
+import { PAY_TTL_MS, normalizePhone, verifyRemote } from '../_shared/dues-online.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
 const safeId = v => { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_\-]{1,128}$/.test(s) ? s : null; };
@@ -80,8 +81,8 @@ async function registerOrder(env, auth, body) {
 
     const kind = kindOf(svc);
     const base = Math.max(0, Number(svc.price) || 0);        // the price comes from the listing, never from the browser
-    const commission = commissionFor(cfg, kind, base);
     const [dues, payInfo] = await Promise.all([getDues(env, sellerId), payOf(sellerId, svc.listingType)]);
+    const commission = commissionFor(cfg, kind, base, overrideOf(dues));   // the merchant's own rate (admin-set) beats the global one
     const limit = limitFor(cfg, dues);
     const owedBefore = Number(dues.owed) || 0;
     const held = isBlocked(owedBefore, limit);               // already over the limit BEFORE this order → hide it
@@ -167,13 +168,14 @@ async function orderPayInfo(env, auth, body) {
 // ── seller: balance, ledger, proofs ───────────────────────────────────────────────────────────────────
 async function myDues(env, auth) {
     const [cfg, methods, dues] = await Promise.all([getCfg(env), getMethods(env), getDues(env, auth.uid)]);
-    const [ledger, proofs, info, heldRows] = await Promise.all([
+    const [ledger, proofs, info, heldRows, onlinePays] = await Promise.all([
         fsQuery(env, { from: [{ collectionId: 'dues_orders' }], where: { fieldFilter: { field: { fieldPath: 'sellerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } }, limit: 100 }),
         fsQuery(env, { from: [{ collectionId: 'dues_proofs' }], where: { fieldFilter: { field: { fieldPath: 'sellerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } }, limit: 50 }),
         fsGet(env, `seller_pay_info/${auth.uid}`).catch(() => null),
         fsQuery(env, { from: [{ collectionId: 'orders' }], where: { compositeFilter: { op: 'AND', filters: [
             { fieldFilter: { field: { fieldPath: 'heldSellerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } },
             { fieldFilter: { field: { fieldPath: 'heldForDues' }, op: 'EQUAL', value: { booleanValue: true } } }] } }, limit: 300 }).catch(() => null),
+        onlineEnabled(env) ? fsQuery(env, { from: [{ collectionId: 'dues_payments' }], where: { fieldFilter: { field: { fieldPath: 'sellerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } }, limit: 30 }).catch(() => []) : Promise.resolve([]),
     ]);
     const limit = limitFor(cfg, dues);
     const owed = r2(Number(dues.owed) || 0);
@@ -181,11 +183,13 @@ async function myDues(env, auth) {
         ok: true, owed, limit, blocked: isBlocked(owed, limit), totalPaid: r2(Number(dues.totalPaid) || 0), totalAccrued: r2(Number(dues.totalAccrued) || 0),
         totalSales: r2(Number(dues.totalSales) || 0), ordersCount: Number(dues.ordersCount) || 0,
         heldCount: heldRows ? heldRows.length : ledger.filter(l => l.held).length,   // real held orders (the ledger flag alone goes stale)
-        commission: cfg.COMMISSION, reviewText: cfg.REVIEW_HOURS_TEXT,
+        commission: cfg.COMMISSION, reviewText: cfg.REVIEW_HOURS_TEXT, launchFreeUntil: launchOfferActive(cfg) ? cfg.LAUNCH_FREE_UNTIL : '',
         methods: Object.fromEntries(METHOD_KEYS.filter(k => methods[k].enabled).map(k => [k, methods[k]])),
         ledger: ledger.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 30).map(l => ({ orderId: l.orderId, title: l.title, base: l.base, commission: l.commission, held: !!l.held, createdAt: toMs(l.createdAt) })),
         proofs: proofs.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 15).map(p => ({ id: p.id, purpose: p.purpose || 'dues', planName: p.planName || '', amount: p.amount, approvedAmount: p.approvedAmount || 0, method: p.method, status: p.status, note: p.note || '', createdAt: toMs(p.createdAt) })),
         payInfo: info ? publicPayInfo(info) : {},
+        myCommission: overrideOf(dues),   // null = the global rates above apply to this merchant
+        online: { enabled: onlineEnabled(env), payerPhone: dues.payerPhone || '', payments: onlinePays.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 8).map(p => payView(p)) },
     };
 }
 
@@ -232,6 +236,132 @@ async function planPayInfo(env, auth, body) {
         methods: Object.fromEntries(METHOD_KEYS.filter(k => methods[k].enabled).map(k => [k, methods[k]])), reviewText: cfg.REVIEW_HOURS_TEXT };
 }
 
+// ── automatic payment through the owner's payment hub (Pay-me) ───────────────────────────────────────
+// Flow: seller presses "pay" → server opens a hub order for his CURRENT debt (amount is read here, never from the browser)
+// → he pays by wallet → the hub rings our callback (/api/dues-callback) → we ASK the hub directly, compare with our own
+// record, then settle atomically + release held orders. The seller's page also polls checkOnline as a safety net.
+const onlineEnabled = env => !!(env.PAYME_URL && env.PAYME_API_KEY && env.PAYME_CALLBACK_SECRET);
+const paymeBase = env => String(env.PAYME_URL || '').replace(/\/+$/, '');
+const payView = p => ({ id: p.id, amount: p.amount, payAmount: p.payAmount || 0, status: p.status, createdAt: toMs(p.createdAt), expiresAt: toMs(p.expiresAt), paidAt: toMs(p.paidAt),
+    url: p.status === 'pending' && toMs(p.expiresAt) > Date.now() ? (p.checkoutUrl || '') : '' });
+
+async function paymeFetch(env, path, init = {}, timeout = 8000) {
+    try {
+        const r = await fetch(paymeBase(env) + path, { ...init, headers: { 'x-api-key': env.PAYME_API_KEY, ...(init.headers || {}) }, signal: AbortSignal.timeout(timeout) });
+        let j = null; try { j = await r.json(); } catch (_) {}
+        return { status: r.status, j };
+    } catch (_) { return { status: 0, j: null }; }
+}
+
+async function payOnline(env, auth, body) {
+    if (!onlineEnabled(env)) throw err(503, 'الدفع التلقائي مش مفعّل حالياً — استخدم السداد برفع الإثبات');
+    const [cfg, dues] = await Promise.all([getCfg(env), getDues(env, auth.uid)]);
+    const owed = r2(Number(dues.owed) || 0);
+    if (!(owed >= 1)) throw err(409, 'مفيش مستحقات عليك تتسدد دلوقتي');
+    let phone = '';
+    if (body.phone != null && String(body.phone).trim() !== '') { phone = normalizePhone(body.phone); if (!phone) throw err(400, 'رقم المحفظة لازم يكون رقم موبايل مصري صحيح'); }
+    else phone = normalizePhone(dues.payerPhone || '');
+    if (phone && phone !== dues.payerPhone) await fsSet(env, `seller_dues/${auth.uid}`, { payerPhone: phone }, true).catch(() => {});
+
+    const now = Date.now();
+    const mine = await fsQuery(env, { from: [{ collectionId: 'dues_payments' }], where: { fieldFilter: { field: { fieldPath: 'sellerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } }, limit: 30 });
+    const open = mine.filter(p => p.status === 'pending' && toMs(p.expiresAt) > now);
+    const same = open.find(p => r2(p.amount) === owed && p.checkoutUrl);
+    if (same) return { ok: true, ...payView(same), owed };
+    if (open.length >= 3) throw err(429, 'عندك طلبات دفع مفتوحة — كمّل واحد منها أو استنى لحد ما تنتهي');
+
+    const user = await fsGet(env, `users/${auth.uid}`).catch(() => null);
+    const name = clean((user && (user.displayName || user.name)) || dues.sellerName || '', 80);
+    const id = crypto.randomUUID();
+    const expiresAt = new Date(now + PAY_TTL_MS);
+    await fsCreate(env, 'dues_payments', { sellerId: auth.uid, sellerName: name, amount: owed, status: 'pending', createdAt: new Date(now), expiresAt }, id);
+
+    const site = String(env.SITE_URL || (env.ALLOWED_ORIGINS || '').split(',')[0] || '').trim().replace(/\/+$/, '');
+    const order = { customer_ref: auth.uid, amount: owed, purpose: 'dues', ref_id: id, merchant: { id: auth.uid, name, phone, wallet: phone, owed, limit: limitFor(cfg, dues) } };
+    const send = o => paymeFetch(env, '/api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': id }, body: JSON.stringify(o) });
+    let r = await send(site ? { ...order, return_url: site + '/' } : order);
+    if (r.j && r.j.error === 'bad_return_url') r = await send(order);   // the hub only accepts a return link on its registered callback origin
+    const fail = async msg => { await fsSet(env, `dues_payments/${id}`, { status: 'failed', failReason: String(msg).slice(0, 80) }, true).catch(() => {}); throw err(502, 'بوابة الدفع مش متاحة دلوقتي — جرّب بعد شوية أو سدّد برفع الإثبات'); };
+    if (r.status !== 200 || !r.j || !r.j.order_id || !r.j.checkout_url) return fail((r.j && r.j.error) || 'gateway_' + r.status);
+    try { if (new URL(r.j.checkout_url).origin !== new URL(paymeBase(env)).origin) return fail('bad_checkout_origin'); } catch (_) { return fail('bad_checkout_url'); }
+
+    const payAmount = Number(r.j.amount);
+    const expMs = Number(r.j.expires_at) || expiresAt.getTime();
+    await fsSet(env, `dues_payments/${id}`, { payOrderId: String(r.j.order_id), checkoutUrl: String(r.j.checkout_url), payAmount, expiresAt: new Date(expMs) }, true);
+    const hb = await paymeFetch(env, '/api/heartbeat', {}, 3000);   // best effort: is the phone that confirms payments alive?
+    return { ok: true, id, owed, amount: owed, payAmount, status: 'pending', createdAt: now, expiresAt: expMs, paidAt: 0, url: String(r.j.checkout_url), phoneOnline: hb.status === 200 ? !!(hb.j && hb.j.online) : null };
+}
+
+// Seller's page polls this while a payment is open (and once on load): asks the hub for every pending payment of his.
+async function checkOnline(env, auth) {
+    if (!onlineEnabled(env)) return { ok: true, enabled: false, paid: 0, pending: 0 };
+    const mine = await fsQuery(env, { from: [{ collectionId: 'dues_payments' }], where: { fieldFilter: { field: { fieldPath: 'sellerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } }, limit: 30 });
+    const now = Date.now();
+    let paid = 0, pending = 0;
+    for (const p of mine.filter(x => (x.status === 'pending' && x.payOrderId && toMs(x.expiresAt) + 3600000 > now) || (x.status === 'paid' && x.releasePending)).slice(0, 5)) {
+        const r = await activateDuesPayment(env, p, 'poll');
+        if (r.ok && !r.already) paid++; else if (!r.ok && p.status === 'pending') pending++;
+    }
+    return { ok: true, enabled: true, paid, pending };
+}
+
+// Re-run the "unblock + release held orders" step of a payment that was committed but did not finish releasing.
+async function finishRelease(env, rec) {
+    const cfg = await getCfg(env), dues = await getDues(env, rec.sellerId);
+    if (isBlocked(Number(dues.owed) || 0, limitFor(cfg, dues))) { await fsSet(env, `dues_payments/${rec.id}`, { releasePending: false }, true).catch(() => {}); return 0; }
+    const released = await releaseHeld(env, rec.sellerId);
+    await fsSet(env, `dues_payments/${rec.id}`, { releasePending: false, released }, true).catch(() => {});
+    return released;
+}
+
+/**
+ * Settle one online payment. Safe to call many times / concurrently (callback + polling + retries):
+ *  1. ask the hub directly and compare with OUR record (verifyRemote)
+ *  2. ONE atomic commit: mark the payment paid + subtract from the merchant's balance, both guarded by updateTime preconditions
+ *  3. release held orders + notify (idempotent; a crash here is retried through `releasePending`)
+ */
+export async function activateDuesPayment(env, rec, via = 'callback') {
+    if (!rec || !rec.payOrderId) return { ok: false, reason: 'no_order' };
+    if (rec.status === 'paid') { if (rec.releasePending) await finishRelease(env, rec).catch(() => {}); return { ok: true, already: true }; }
+    if (rec.status !== 'pending') return { ok: false, reason: 'closed' };
+
+    const st = await paymeFetch(env, '/api/status?id=' + encodeURIComponent(rec.payOrderId));
+    if (st.status !== 200 || !st.j) return { ok: false, reason: 'gateway_unreachable' };
+    const v = verifyRemote(rec, st.j);
+    if (!v.ok) return { ok: false, reason: v.reason };
+
+    const cfg = await getCfg(env);
+    let cur = rec;
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const dues = await fsGet(env, `seller_dues/${cur.sellerId}`);
+        if (!dues) return { ok: false, reason: 'no_dues' };
+        const owedBefore = r2(Number(dues.owed) || 0);
+        const { newOwed, unblocked } = applyPayment(owedBefore, cur.amount, limitFor(cfg, dues));
+        const now = new Date();
+        const duesPatch = { owed: newOwed, totalPaid: r2((Number(dues.totalPaid) || 0) + Number(cur.amount)), updatedAt: now };
+        if (unblocked) duesPatch.blockedSince = null;
+        try {
+            await fsCommit(env, [
+                writeUpdate(env, `dues_payments/${cur.id}`, { status: 'paid', paidAt: now, paidAmount: v.paidEgp, payTxn: st.j.txn_id || '', payer: st.j.payer || '', provider: st.j.provider || '', verified: st.j.verified || '', via,
+                    owedBefore, owedAfter: newOwed, excess: r2(Math.max(0, Number(cur.amount) - owedBefore)), releasePending: unblocked }, { updateTime: cur._updateTime }),
+                writeUpdate(env, `seller_dues/${cur.sellerId}`, duesPatch, { updateTime: dues._updateTime }),
+            ]);
+        } catch (e) {
+            const fresh = await fsGet(env, `dues_payments/${cur.id}`).catch(() => null);
+            if (fresh && fresh.status === 'paid') return { ok: true, already: true };   // a concurrent call won
+            if (fresh) cur = fresh;                                                         // seller_dues changed (a new order) → re-read and retry
+            continue;
+        }
+        let released = 0;
+        if (unblocked) released = await finishRelease(env, cur).catch(e => { console.warn('[dues] release retry later', e.message); return 0; });
+        await fsCreate(env, 'dues_adjustments', { sellerId: cur.sellerId, by: 'system', kind: 'online_payment', before: owedBefore, amount: Number(cur.amount), paymentId: cur.id, createdAt: now }).catch(() => {});
+        await notify(env, cur.sellerId, '✅ تم تأكيد الدفع', released ? `تم تأكيد دفعك وتفعيل متجرك، وظهرت ${released} طلب كانت محجوبة.` : (unblocked ? 'تم تأكيد دفعك وتفعيل متجرك.' : 'تم تأكيد دفعك وتحديث رصيد المستحقات.'), { paymentId: cur.id });
+        await notify(env, 'ADMIN', '💰 تحصيل تلقائي', `${clean(cur.sellerName, 60)} سدّد ${r2(cur.amount)} جنيه تلقائياً (${via}).`, { paymentId: cur.id });
+        return { ok: true, newOwed, released, unblocked };
+    }
+    return { ok: false, reason: 'busy_retry' };
+}
+
 // ── admin ─────────────────────────────────────────────────────────────────────────────────────────────
 async function adminOverview(env) {
     const [sellers, pending] = await Promise.all([
@@ -239,9 +369,11 @@ async function adminOverview(env) {
         fsQuery(env, { from: [{ collectionId: 'dues_proofs' }], where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'pending' } } }, limit: 100 }),
     ]);
     const cfg = await getCfg(env);
+    const rated = (await Promise.all(['percent', 'fixed'].map(m => fsQuery(env, { from: [{ collectionId: 'seller_dues' }], where: { fieldFilter: { field: { fieldPath: 'commissionOverrideMode' }, op: 'EQUAL', value: { stringValue: m } } }, limit: 100 }).catch(() => [])))).flat()
+        .map(s => ({ sellerId: s.id, name: s.sellerName || '', override: overrideOf(s) })).filter(x => x.override);
     const rows = sellers.map(s => ({ sellerId: s.id, name: s.sellerName || '', owed: r2(Number(s.owed) || 0), totalAccrued: r2(Number(s.totalAccrued) || 0), totalPaid: r2(Number(s.totalPaid) || 0),
-        totalSales: r2(Number(s.totalSales) || 0), ordersCount: Number(s.ordersCount) || 0, limit: limitFor(cfg, s), blocked: isBlocked(Number(s.owed) || 0, limitFor(cfg, s)), blockedSince: toMs(s.blockedSince) })).sort((a, b) => b.owed - a.owed);
-    return { ok: true, sellers: rows, totals: { owed: r2(rows.reduce((t, r) => t + r.owed, 0)), blocked: rows.filter(r => r.blocked).length, pendingProofs: pending.length },
+        totalSales: r2(Number(s.totalSales) || 0), ordersCount: Number(s.ordersCount) || 0, limit: limitFor(cfg, s), blocked: isBlocked(Number(s.owed) || 0, limitFor(cfg, s)), blockedSince: toMs(s.blockedSince), commissionOverride: overrideOf(s) })).sort((a, b) => b.owed - a.owed);
+    return { ok: true, sellers: rows, rated, totals: { owed: r2(rows.reduce((t, r) => t + r.owed, 0)), blocked: rows.filter(r => r.blocked).length, pendingProofs: pending.length },
         proofs: pending.sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt)).map(p => ({ id: p.id, purpose: p.purpose || 'dues', planName: p.planName || '', planDays: p.planDays || 0, planClicks: p.planClicks || 0, sellerId: p.sellerId, sellerName: p.sellerName || '', amount: p.amount, method: p.method, ref: p.ref || '', image: p.image, owedAtSubmit: p.owedAtSubmit || 0, createdAt: toMs(p.createdAt) })) };
 }
 
@@ -303,6 +435,19 @@ async function adminZero(env, auth, body) {
     await fsCreate(env, 'dues_adjustments', { sellerId, by: auth.uid, kind: 'zero', before: owed, note: clean(body.note, 200), createdAt: new Date() }).catch(() => {});
     if (res.released) await notify(env, sellerId, '✅ تم تفعيل متجرك', `تم تصفير رصيد المستحقات وظهرت ${res.released} طلب كانت محجوبة.`);
     return { ok: true, released: res.released };
+}
+// Per-merchant commission rate (beats the global rate for ANY kind). mode '' / 'clear' removes it. Affects NEW orders only.
+async function adminSetCommission(env, auth, body) {
+    const sellerId = safeId(body.sellerId);
+    if (!sellerId) throw err(400, 'تاجر غير صالح');
+    if (body.mode === 'percent' || body.mode === 'fixed') {
+        const v = Number(body.value);
+        if (!Number.isFinite(v) || v < 0 || (body.mode === 'percent' ? v > 100 : v > 100000)) throw err(400, 'قيمة العمولة غير صالحة');
+        await fsSet(env, `seller_dues/${sellerId}`, { commissionOverrideMode: body.mode, commissionOverrideValue: r2(v), updatedAt: new Date() }, true);
+        return { ok: true, override: { mode: body.mode, value: r2(v) } };
+    }
+    await fsSet(env, `seller_dues/${sellerId}`, { commissionOverrideMode: '', commissionOverrideValue: 0, updatedAt: new Date() }, true);
+    return { ok: true, override: null };
 }
 async function adminSetLimit(env, auth, body) {
     const sellerId = safeId(body.sellerId);
@@ -387,7 +532,7 @@ export async function onRequest(context) {
         const idToken = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
         const auth = await verifyIdToken(idToken, env);
         if (!auth) return json(401, CORS, { error: 'سجّل دخولك الأول' });
-        const adminActions = ['adminOverview', 'reviewProof', 'adminZero', 'adminSetLimit'];
+        const adminActions = ['adminOverview', 'reviewProof', 'adminZero', 'adminSetLimit', 'adminSetCommission'];
         if (adminActions.includes(body.action) && !(await isAdminUid(env, auth.uid))) return json(403, CORS, { error: 'للإدارة فقط' });
         switch (body.action) {
             case 'registerOrder': return json(200, CORS, await registerOrder(env, auth, body));
@@ -402,6 +547,9 @@ export async function onRequest(context) {
             case 'reviewProof': return json(200, CORS, await reviewProof(env, auth, body));
             case 'adminZero': return json(200, CORS, await adminZero(env, auth, body));
             case 'adminSetLimit': return json(200, CORS, await adminSetLimit(env, auth, body));
+            case 'adminSetCommission': return json(200, CORS, await adminSetCommission(env, auth, body));
+            case 'payOnline': return json(200, CORS, await payOnline(env, auth, body));
+            case 'checkOnline': return json(200, CORS, await checkOnline(env, auth));
             default: return json(400, CORS, { error: 'إجراء غير معروف' });
         }
     } catch (e) {

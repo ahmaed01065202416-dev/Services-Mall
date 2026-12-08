@@ -778,6 +778,10 @@ service cloud.firestore {
       allow read:  if isSignedIn() && (request.auth.uid == resource.data.sellerId || isAdmin());
       allow write: if false;
     }
+    match /dues_payments/{pid} {
+      allow read:  if isSignedIn() && (request.auth.uid == resource.data.sellerId || isAdmin());
+      allow write: if false;
+    }
     match /dues_adjustments/{aid} {
       allow read:  if isAdmin();
       allow write: if false;

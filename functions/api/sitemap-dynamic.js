@@ -24,7 +24,7 @@ const STATIC_ARTICLES = [
   ['digital-marketing-arabic', '2026-11-16'],
   ['escrow-payment-protection', '2026-11-16'],
   ['web-design-trends-2025', '2026-11-16'],
-  ['paymob-instapay-guide', '2026-11-16'],
+  ['online-payment-guide-egypt', '2026-12-07'],
 ];
 
 const toDate = (v) => { const t = Date.parse(v || ''); return Number.isFinite(t) ? new Date(t).toISOString().split('T')[0] : ''; };

@@ -24,7 +24,10 @@
 /blog/digital-marketing-arabic /blog/digital-marketing-arabic/index.html 200
 /blog/escrow-payment-protection /blog/escrow-payment-protection/index.html 200
 /blog/web-design-trends-2025 /blog/web-design-trends-2025/index.html 200
-/blog/paymob-instapay-guide /blog/paymob-instapay-guide/index.html 200
+/blog/online-payment-guide-egypt /blog/online-payment-guide-egypt/index.html 200
+# Renamed (the old slug carried a company name): permanent redirect keeps old links and indexed URLs working.
+/blog/paymob-instapay-guide /blog/online-payment-guide-egypt/ 301
+/blog/paymob-instapay-guide/ /blog/online-payment-guide-egypt/ 301
 
 # Old blog sitemap (replaced by the live sitemap that also lists the hand-written articles): keep old submissions working.
 /blog-sitemap.xml /sitemap-live.xml 301
@@ -46,6 +49,8 @@
 /refund-policy.html /refund-policy/ 301
 
 # Static pages
+/sell /sell/index.html 200
+/sell/ /sell/index.html 200
 /about /about/index.html 200
 /about/ /about/index.html 200
 /contact /contact/index.html 200

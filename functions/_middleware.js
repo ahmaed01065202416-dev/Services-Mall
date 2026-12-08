@@ -38,6 +38,7 @@ function overLimit(key, limit, now = Date.now()) {
 // [pattern, requests per minute per IP; null = not limited here]
 const API_TIERS = [
   [/^\/api\/(fawaterak|kashier)-webhook$/, null],                              // payment-provider callbacks (shared IPs, they verify signatures themselves)
+  [/^\/api\/dues-callback$/, null],                                           // payment hub (Pay-me) callback: HMAC-verified, then re-verified against the hub
   [/^\/api\/(home-feed|ads-feed|home-stats|ad-image|services-list)$/, null],   // already behind the edge cache + its own limiter
   [/^\/api\/analytics$/, null],                                                 // has its own flood guard
   [/^\/api\/(payment|ai-generate)$/, 60],
