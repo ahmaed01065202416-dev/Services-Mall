@@ -171,10 +171,10 @@
                     return `
                     <div class="flex items-center gap-4 py-3 border-b border-gray-50 last:border-0" data-service-id="${s.id}">
                       <img loading="lazy" decoding="async" src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=80'}" class="w-12 h-12 rounded-xl object-contain bg-gray-50 flex-shrink-0">
-                      <div class="flex-1 min-w-0"><p class="font-bold text-gray-900 truncate">${escapeHtml(s.title||'—')}</p><p class="text-sm text-gray-500">${formatCurrency(s.price||0)} · ${s.orderCount||0} ${isAr?'طلب':'orders'}</p></div>
+                      <div class="flex-1 min-w-0"><p class="font-bold text-gray-900 truncate">${escapeHtml(s.title||'—')}</p><p class="text-sm text-gray-500">${formatCurrency(s.price||0)} · ${s.orderCount||0} ${isAr?'طلب':'orders'}</p>${(window.ModerationUI&&ModerationUI.isModerated(s))?`<p class="text-xs text-red-600 font-bold mt-1">${escapeHtml(ModerationUI.noticeFor(s))}</p>`:''}</div>
                       <div class="flex gap-2">
                         <button data-on-click="navigateTo('add-service', ${editData})" class="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center text-gray-600 hover:bg-navy-100 hover:text-navy-600 transition"><i class="fa-solid fa-pen text-xs"></i></button>
-                        <button data-on-click="ServicesManager.deleteService('${s.id}')" class="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center text-gray-600 hover:bg-red-100 hover:text-red-600 transition"><i class="fa-solid fa-trash text-xs"></i></button>
+                        ${(window.ModerationUI&&ModerationUI.isModerated(s))?'':`<button data-on-click="ServicesManager.deleteService('${s.id}')" class="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center text-gray-600 hover:bg-red-100 hover:text-red-600 transition"><i class="fa-solid fa-trash text-xs"></i></button>`}
                       </div>
                     </div>`;
                 }).join('');
@@ -886,7 +886,7 @@
                         class="text-xs px-2 py-1.5 ${s.active===false?'bg-red-100 text-red-700':'bg-green-100 text-green-700'} rounded-lg font-bold hover:opacity-80 transition">
                         ${s.active===false?(isAr?'موقوفة':'Inactive'):(isAr?'نشطة':'Active')}
                       </button>
-                      <button data-on-click="ServicesManager.deleteService('${s.id}')" class="text-xs px-2 py-1.5 bg-red-100 text-red-700 rounded-lg font-bold hover:bg-red-200 transition">${t('general.delete')}</button>
+                      <button data-on-click="ModerationUI.open('${s.id}', ${escapeHtml(JSON.stringify(s.title||''))})" class="text-xs px-2 py-1.5 bg-red-100 text-red-700 rounded-lg font-bold hover:bg-red-200 transition"><i class="fa-solid fa-ban"></i> ${isAr?'إزالة':'Remove'}</button>
                     </div>
                   </div>`).join('')}
                 </div>`;

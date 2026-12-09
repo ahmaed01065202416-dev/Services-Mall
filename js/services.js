@@ -660,7 +660,7 @@
                       return '<button data-on-click="event.stopPropagation();AffiliateUI.order(\'' + window.safeId(s.affiliateProductId || '') + '\')" class="flex-1 bg-turquoise-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-turquoise-700 transition flex items-center justify-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>' + (lang !== 'en' ? 'اشترِ الآن' : 'Buy now') + '</button>';
                     }
                     if (isOwnService || isAdm) {
-                      return '<button data-on-click="event.stopPropagation();ServicesManager.deleteService(\'' + s.id + '\')" class="flex-1 bg-red-50 border-2 border-red-200 text-red-600 rounded-xl py-2.5 text-sm font-bold hover:bg-red-600 hover:text-white transition flex items-center justify-center gap-1"><i class=\"fa-solid fa-trash text-xs\"></i>' + (lang !== 'en' ? 'حذف الإعلان' : 'Delete') + '</button>'
+                      return '<button data-on-click="event.stopPropagation();' + ((isAdm && !isOwnService) ? 'ModerationUI.open' : 'ServicesManager.deleteService') + '(\'' + s.id + '\')" class="flex-1 bg-red-50 border-2 border-red-200 text-red-600 rounded-xl py-2.5 text-sm font-bold hover:bg-red-600 hover:text-white transition flex items-center justify-center gap-1"><i class=\"fa-solid fa-trash text-xs\"></i>' + (lang !== 'en' ? 'حذف الإعلان' : 'Delete') + '</button>'
                            + '<button data-on-click="event.stopPropagation();navigateTo(\'add-service\', ' + editDataStr + ')" class="w-10 h-10 flex-shrink-0 border-2 border-gray-200 text-gray-600 rounded-xl flex items-center justify-center hover:bg-gray-100 transition"><i class=\"fa-solid fa-pen text-xs\"></i></button>';
                     }
                     if (s.dropship) {
@@ -857,7 +857,7 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                           </div>
                         </div>
                       </div>
-                      <div class="px-6 pb-4 -mt-2 text-center"><button type="button" data-on-click="ServicesManager.reportListing('${escapeHtml(s.id)}')" class="text-xs text-red-600 hover:text-red-700 font-bold underline"><i class="fa-solid fa-flag me-1"></i>${AppState.language === 'en' ? 'Report a violation' : 'إبلاغ عن مخالفة'}</button> <a href="/content-policy/" target="_blank" class="text-xs text-gray-400 underline ms-2">${AppState.language === 'en' ? 'Content policy' : 'سياسة المحتوى'}</a></div>
+                      <div class="px-6 pb-4 -mt-2 text-center"><button type="button" data-on-click="ServicesManager.reportListing('${escapeHtml(s.id)}')" class="text-xs text-red-600 hover:text-red-700 font-bold underline"><i class="fa-solid fa-flag me-1"></i>${AppState.language === 'en' ? 'Report a violation' : 'إبلاغ عن مخالفة'}</button> <a href="/content-policy/" target="_blank" class="text-xs text-gray-400 underline ms-2">${AppState.language === 'en' ? 'Content policy' : 'سياسة المحتوى'}</a>${(AppState.currentUser && AppState.currentUser.role === 'admin' && AppState.currentUser.uid !== s.sellerId) ? ` <button type="button" data-on-click="ModerationUI.open('${escapeHtml(s.id)}', ${escapeHtml(JSON.stringify(s.title || ''))})" class="text-xs text-red-700 font-bold underline ms-2"><i class="fa-solid fa-ban me-1"></i>${AppState.language === 'en' ? 'Remove listing' : 'إزالة الإعلان'}</button>` : ''}</div>
                     </div>`;
                     modal.insertAdjacentHTML('beforeend', '<div id="serviceReviewsHost"></div>');
                     openModal('serviceModal');
@@ -1289,6 +1289,7 @@ ${[0,3,7,14,30].map(v => `<button type="button" data-on-click="document.getEleme
 
                 </div>
 
+                <p class="text-xs text-gray-500 text-center mb-3">${isAr ? 'بنشرك الإعلان فأنت توافق على <a href="/content-policy/" target="_blank" class="underline">سياسة المحتوى</a>. الإعلانات المخالفة تُخفى أو تُزال مع إشعارك بالسبب.' : 'By publishing you agree to the <a href="/content-policy/" target="_blank" class="underline">Content Policy</a>. Violating listings are hidden or removed and you are told why.'}</p>
                 <button type="submit" class="btn-primary w-full py-5 text-lg">
                   <i class="fa-solid fa-plus me-2"></i>${isEdit ? (isAr?'حفظ التعديلات':'Save Changes') : (isAr?'نشر الإعلان':'Publish Listing')}
                 </button>

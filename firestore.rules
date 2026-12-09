@@ -124,6 +124,9 @@ service cloud.firestore {
       allow update: if isAdmin() || (
                       isSellerOwner(resource.data.sellerId) && isSeller() && !sellerBlocked()
                       && !resource.data.get('isAffiliate', false) &&   // link listings are managed by the server only
+                      // a listing the admin hid/removed (functions/api/moderation.js) can be edited to fix it, but the owner cannot switch it back on
+                      (!(resource.data.get('moderation', {}).get('state', '') in ['hidden', 'removed'])
+                          || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['active', 'status'])) &&
                       request.resource.data.diff(resource.data).affectedKeys()
                         .hasOnly(['title','description','category','price','deliveryDays',
                                   'revisions','image','images','tags','active','status','recurring','updatedAt',
@@ -145,7 +148,16 @@ service cloud.firestore {
                       // a dropship listing can never be priced below wholesale + minimum margin (floor kept in sync by the server)
                       && (!resource.data.get('dropship', false) || request.resource.data.price >= resource.data.get('dropshipFloorPrice', 0))
                     );
-      allow delete: if (isSellerOwner(resource.data.sellerId) && !resource.data.get('isAffiliate', false)) || isAdmin();
+      // the owner cannot delete a listing the admin removed: the record must stay (evidence); only the admin can
+      allow delete: if (isSellerOwner(resource.data.sellerId) && !resource.data.get('isAffiliate', false)
+                        && !(resource.data.get('moderation', {}).get('state', '') in ['hidden', 'removed'])) || isAdmin();
+    }
+
+    // ── moderation_actions: why a listing was hidden / removed (written ONLY by functions/api/moderation.js) ──
+    // The merchant can read the records about his own listings (to see the reasons); nobody can write from a browser.
+    match /moderation_actions/{actionId} {
+      allow read:  if isAdmin() || (isSignedIn() && resource.data.sellerId == request.auth.uid);
+      allow write: if false;
     }
 
     // ── orders ────────────────────────────────────────────────────────────────

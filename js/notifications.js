@@ -74,6 +74,7 @@
                     dispute:          { icon: 'fa-triangle-exclamation', bg: 'bg-red-100',   color: 'text-red-600'   },
                     review:           { icon: 'fa-star',                bg: 'bg-yellow-100', color: 'text-yellow-600' },
                     message:          { icon: 'fa-message',             bg: 'bg-navy-100',  color: 'text-navy-600' },
+                    moderation:       { icon: 'fa-shield-halved',       bg: 'bg-red-100',    color: 'text-red-600'   },
                     default:          { icon: 'fa-bell',                bg: 'bg-gray-100',   color: 'text-gray-600'  },
                 };
                 const style = iconMap[n.type] || iconMap.default;
@@ -85,8 +86,8 @@
                     <i class="fa-solid ${style.icon} ${style.color} text-sm"></i>
                   </div>
                   <div class="flex-1 min-w-0">
-                    <p class="text-sm font-bold text-gray-900 leading-snug">${escapeHtml(n.title || '')}</p>
-                    <p class="text-xs text-gray-500 mt-0.5 leading-relaxed">${escapeHtml(n.message || '')}</p>
+                    <p class="text-sm font-bold text-gray-900 leading-snug">${escapeHtml((!isAr && n.titleEn) || n.title || '')}</p>
+                    <p class="text-xs text-gray-500 mt-0.5 leading-relaxed whitespace-pre-line">${escapeHtml((!isAr && n.messageEn) || n.message || '')}</p>
                     <p class="text-xs text-gray-400 mt-1">${formatTimeAgo(n.createdAt)}</p>
                   </div>
                   ${!n.read ? '<div class="w-2 h-2 bg-navy-500 rounded-full flex-shrink-0 mt-2"></div>' : ''}
