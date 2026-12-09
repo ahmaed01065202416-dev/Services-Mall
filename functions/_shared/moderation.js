@@ -129,3 +129,63 @@ export function buildNotice({ action, reasons, note, title, ref }) {
     const en = `Your listing "${t}" was ${verbEn} for violating the content policy.\nReason: ${listEn}.${note ? `\nAdmin note: ${note}` : ''}\nReference: ${refOf(ref)} — Details: ${policy}`;
     return { title: `تم ${verbAr} أحد إعلاناتك`, message: ar, titleEn: `One of your listings was ${verbEn}`, messageEn: en, link: policy, severity: first.severity };
 }
+
+// ───────────────────────── appeals & strikes (phase 3) ─────────────────────────
+export const APPEAL_DAYS = 14;              // the window stated in /content-policy/ (#notice)
+export const APPEAL_MIN = 10, APPEAL_MAX = 500;
+export const STRIKE_WINDOW_DAYS = 180;
+const POINTS = { minor: 1, major: 2, severe: 4 };
+const toMs = (v) => (v && typeof v.toMillis === 'function') ? v.toMillis() : (v && typeof v.seconds === 'number') ? v.seconds * 1000 : typeof v === 'number' ? v : Date.parse(v);
+
+/** Strike points of one merchant: active (not restored) actions inside the window. history = moderation_actions records. */
+export function strikePoints(history, now = Date.now(), windowDays = STRIKE_WINDOW_DAYS) {
+    let total = 0;
+    for (const h of history || []) {
+        if (!h || !['hidden', 'removed', 'deleted'].includes(h.state)) continue;      // restored / accepted appeals do not count
+        const t = toMs(h.createdAt);
+        if (Number.isFinite(t) && now - t > windowDays * 86400000) continue;
+        total += POINTS[h.severity] || 0;
+    }
+    return total;
+}
+
+export const SUGGESTIONS = {
+    warn:            'تنبيه كتابي للتاجر (هذه مخالفة أولى أو بسيطة).',
+    remove:          'إزالة الإعلان + إنذار كتابي: تكررت المخالفات.',
+    suspend_store:   'إيقاف مؤقت للمتجر أو منع نشر إعلانات جديدة: مخالفات متكررة.',
+    suspend_account: 'مراجعة إيقاف الحساب وحجز المستحقات المرتبطة بالمخالفة: مخالفة جسيمة أو تكرار شديد.',
+};
+
+/** What the admin is SUGGESTED to do after this violation (a suggestion only — the admin decides). */
+export function suggestAction(history, newSeverity, now = Date.now()) {
+    const points = strikePoints(history, now) + (POINTS[newSeverity] || 0);
+    const code = (newSeverity === 'severe' || points >= 8) ? 'suspend_account' : points >= 5 ? 'suspend_store' : points >= 3 ? 'remove' : 'warn';
+    return { points, code, text: SUGGESTIONS[code] };
+}
+
+/** May the merchant appeal this record now? → { ok } | { ok:false, error } */
+export function canAppeal(rec, now = Date.now()) {
+    if (!rec) return { ok: false, error: 'المرجع غير موجود' };
+    if (rec.state === 'deleted') return { ok: false, error: 'الحذف النهائي لا يُستأنف من هنا، راسلنا من صفحة التواصل بالرقم المرجعي' };
+    if (rec.state !== 'hidden' && rec.state !== 'removed') return { ok: false, error: 'لا يوجد ما يُعترض عليه' };
+    if (rec.appeal) return { ok: false, error: 'سبق أن قدّمت اعتراضًا على هذا الإجراء' };
+    const t = toMs(rec.createdAt);
+    if (Number.isFinite(t) && now - t > APPEAL_DAYS * 86400000) return { ok: false, error: `انتهت مهلة الاعتراض (${APPEAL_DAYS} يومًا)، راسلنا من صفحة التواصل` };
+    return { ok: true };
+}
+
+export function validateAppeal(message) {
+    const m = String(message == null ? '' : message).trim();
+    if (m.length < APPEAL_MIN) return { ok: false, error: `اكتب اعتراضك بوضوح (${APPEAL_MIN} أحرف على الأقل)` };
+    return { ok: true, message: m.slice(0, APPEAL_MAX) };
+}
+
+export function buildDecisionNotice({ decision, note, ref, title }) {
+    const t = String(title || '').slice(0, 60);
+    if (decision === 'accept') return {
+        title: 'تم قبول اعتراضك', message: `قبلنا اعتراضك وأعدنا نشر إعلانك «${t}». الرقم المرجعي: ${refOf(ref)}.${note ? `\nملاحظة: ${note}` : ''}`,
+        titleEn: 'Your appeal was accepted', messageEn: `We accepted your appeal and restored "${t}". Reference: ${refOf(ref)}.`, link: '/content-policy/#notice' };
+    return {
+        title: 'تم رفض اعتراضك', message: `راجعنا اعتراضك على إزالة إعلانك «${t}» وأبقينا القرار.\nالسبب: ${note}\nالرقم المرجعي: ${refOf(ref)}. يمكنك مراسلتنا من صفحة التواصل إن كانت لديك معلومات جديدة.`,
+        titleEn: 'Your appeal was declined', messageEn: `We reviewed your appeal for "${t}" and kept the decision.\nReason: ${note}\nReference: ${refOf(ref)}.`, link: '/content-policy/#notice' };
+}

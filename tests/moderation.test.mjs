@@ -130,3 +130,65 @@ test('rules: moderated listings cannot be re-enabled or deleted by the owner; re
     assert.match(del, /moderation/);
     for (const [o, c] of [['(', ')'], ['[', ']'], ['{', '}']]) assert.equal(rules.split(o).length, rules.split(c).length, 'balanced ' + o);
 });
+
+// ───────────────── phase 3: appeals, decisions, strikes ─────────────────
+import { strikePoints, suggestAction, canAppeal, validateAppeal, APPEAL_DAYS } from '../functions/_shared/moderation.js';
+const DAY = 86400000;
+
+test('strikes: only active actions inside the window count; suggestion climbs with points', () => {
+    const now = Date.now(), at = (d) => new Date(now - d * DAY).toISOString();
+    const h = [{ state: 'removed', severity: 'minor', createdAt: at(5) }, { state: 'hidden', severity: 'major', createdAt: at(30) }, { state: 'restored', severity: 'severe', createdAt: at(2) }, { state: 'removed', severity: 'severe', createdAt: at(400) }];
+    assert.equal(strikePoints(h, now), 3, 'minor 1 + major 2; restored and >180-day ones ignored');
+    assert.equal(suggestAction([], 'minor', now).code, 'warn');
+    assert.equal(suggestAction(h, 'minor', now).code, 'remove', '3+1 = 4 points → remove + written warning');
+    assert.equal(suggestAction(h, 'major', now).code, 'suspend_store', '3+2 = 5 points');
+    assert.equal(suggestAction([], 'severe', now).code, 'suspend_account', 'a severe violation always escalates');
+});
+
+test('canAppeal / validateAppeal', () => {
+    const now = Date.now();
+    assert.equal(canAppeal({ state: 'removed', createdAt: new Date(now - 3 * DAY).toISOString() }, now).ok, true);
+    assert.equal(canAppeal({ state: 'removed', createdAt: new Date(now - (APPEAL_DAYS + 1) * DAY).toISOString() }, now).ok, false, 'window over');
+    assert.equal(canAppeal({ state: 'deleted', createdAt: new Date(now).toISOString() }, now).ok, false, 'permanent deletes are not appealed here');
+    assert.equal(canAppeal({ state: 'removed', createdAt: new Date(now).toISOString(), appeal: { state: 'pending' } }, now).ok, false, 'one appeal only');
+    assert.equal(validateAppeal('قصير').ok, false);
+    assert.equal(validateAppeal('غيّرت الصور لصور حقيقية للمنتج').ok, true);
+});
+
+test('API: appeal → admins notified → accept restores the listing and tells the merchant', async () => {
+    seedSvc('a1');
+    const rm = await call('admin1', { action: 'remove', serviceId: 'a1', reasons: ['images_mismatch'], mode: 'hide' });
+    const id = rm.body.actionId;
+    assert.equal((await call('seller2', { action: 'appeal', actionId: id, message: 'اعتراض من تاجر آخر لا يملك الإعلان' })).status, 404, "another merchant cannot touch it (and learns nothing)");
+    assert.equal((await call('seller1', { action: 'appeal', actionId: id, message: 'قصير' })).status, 400);
+    const ap = await call('seller1', { action: 'appeal', actionId: id, message: 'استبدلت الصور بصور حقيقية للمنتج' });
+    assert.equal(ap.status, 200, JSON.stringify(ap.body));
+    assert.equal((await call('seller1', { action: 'appeal', actionId: id, message: 'اعتراض ثانٍ على نفس الإجراء' })).status, 409, 'once only');
+    assert.ok(notes('admin1').some(n => n.actionId === id && /اعتراض/.test(n.title)), 'admin is told');
+    assert.equal((await call('seller1', { action: 'decide', actionId: id, decision: 'accept' })).status, 403, 'a merchant cannot decide');
+    assert.equal((await call('admin1', { action: 'decide', actionId: id, decision: 'reject', note: '' })).status, 400, 'a rejection needs a reason');
+    const ok = await call('admin1', { action: 'decide', actionId: id, decision: 'accept', note: 'الصور الجديدة مطابقة' });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(fx.get('services/a1').active, true);
+    assert.equal(fx.get(`moderation_actions/${id}`).state, 'restored');
+    assert.ok(notes('seller1').some(n => /قبول اعتراضك/.test(n.title) && n.actionId === id));
+    assert.equal((await call('admin1', { action: 'decide', actionId: id, decision: 'accept' })).status, 409, 'already decided');
+});
+
+test('API: a declined appeal keeps the listing off and tells the merchant why', async () => {
+    seedSvc('a2');
+    const rm = await call('admin1', { action: 'remove', serviceId: 'a2', reasons: ['ip'], mode: 'remove' });
+    await call('seller1', { action: 'appeal', actionId: rm.body.actionId, message: 'الصورة من تصويري الشخصي وأملك الأصل' });
+    const r = await call('admin1', { action: 'decide', actionId: rm.body.actionId, decision: 'reject', note: 'لم نجد ما يثبت ملكية الصورة' });
+    assert.equal(r.status, 200);
+    assert.equal(fx.get('services/a2').active, false);
+    const n = notes('seller1').find(x => /رفض اعتراضك/.test(x.title) && x.actionId === rm.body.actionId);
+    assert.ok(n && n.message.includes('لم نجد ما يثبت ملكية الصورة'));
+});
+
+test('API: a deleted listing cannot be appealed through the API', async () => {
+    seedSvc('a3');
+    const rm = await call('admin1', { action: 'remove', serviceId: 'a3', reasons: ['illegal'], mode: 'delete' });
+    const r = await call('seller1', { action: 'appeal', actionId: rm.body.actionId, message: 'أرجو إعادة النظر في هذا القرار' });
+    assert.equal(r.status, 409);
+});

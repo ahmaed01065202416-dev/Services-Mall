@@ -7,7 +7,9 @@
  *       hide    → listing is switched off until fixed (the owner can still edit it, but cannot switch it back on)
  *       remove  → listing is switched off and kept as evidence (default)
  *       delete  → permanent delete — only with a SEVERE reason; a text snapshot is saved first
- *   { action:'restore', actionId }          → re-publish a hidden/removed listing (admin changed his mind / appeal accepted)
+ *   { action:'restore', actionId }          → re-publish a hidden/removed listing (admin changed his mind)
+ *   { action:'appeal',  actionId, message } → the MERCHANT who owns the record objects (once, within the policy's window)
+ *   { action:'decide',  actionId, decision:'accept'|'reject', note? } → admin answers the appeal (accept re-publishes; reject needs a reason)
  *
  * Every removal writes a record to `moderation_actions` (who, when, why, snapshot) and notifies the merchant in-app with the
  * reasons, what to fix and a reference number. The browser can read its own records but never write them (firestore.rules).
@@ -15,7 +17,7 @@
  * ============================================================================
  */
 import { verifyIdToken, fsGet, fsSet, fsCreate, fsDelete } from '../_shared/gcp.js';
-import { validateRemoval, newActionId, refOf, buildNotice } from '../_shared/moderation.js';
+import { validateRemoval, newActionId, refOf, buildNotice, canAppeal, validateAppeal, buildDecisionNotice } from '../_shared/moderation.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
 const SAFE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -40,6 +42,15 @@ async function notify(env, userId, n, actionId) {
     } catch (e) { console.warn('[moderation] notify failed:', e && e.message); }
 }
 
+/** Re-publish a hidden/removed listing and mark the record. Throws a {status,message} when it cannot. */
+async function restoreListing(env, rec, actionId, adminUid, extra = {}) {
+    if (rec.state !== 'hidden' && rec.state !== 'removed') throw Object.assign(new Error('لا يمكن استعادة هذا الإجراء (محذوف نهائيًا أو مستعاد بالفعل)'), { status: 409 });
+    const svc = await fsGet(env, `services/${rec.serviceId}`);
+    if (!svc) throw Object.assign(new Error('الإعلان لم يعد موجودًا'), { status: 404 });
+    await fsSet(env, `services/${rec.serviceId}`, { active: true, status: 'active', updatedAt: new Date(), moderation: { state: 'restored', actionId, at: new Date() } }, true);
+    await fsSet(env, `moderation_actions/${actionId}`, { state: 'restored', restoredBy: adminUid, restoredAt: new Date(), ...extra }, true);
+}
+
 export async function onRequest(context) {
     const { request, env } = context;
     const CORS = {
@@ -53,9 +64,29 @@ export async function onRequest(context) {
         const auth = idToken ? await verifyIdToken(idToken, env) : null;
         if (!auth) return json(401, CORS, { error: 'سجّل دخولك الأول' });
         const admins = (env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
-        if (!admins.includes(auth.uid)) return json(403, CORS, { error: 'للإدارة فقط' });
         let body; try { body = await request.json(); } catch (_) { return json(400, CORS, { error: 'Invalid JSON' }); }
         const action = String(body.action || '');
+
+        // ── appeal (the merchant) ─────────────────────────────────────────
+        if (action === 'appeal') {
+            const actionId = String(body.actionId || '');
+            if (!SAFE.test(actionId)) return json(400, CORS, { error: 'رقم المرجع غير صحيح' });
+            const rec = await fsGet(env, `moderation_actions/${actionId}`);
+            if (!rec || rec.sellerId !== auth.uid) return json(404, CORS, { error: 'المرجع غير موجود' });      // never reveal other merchants' records
+            const can = canAppeal(rec);
+            if (!can.ok) return json(409, CORS, { error: can.error });
+            const v = validateAppeal(body.message);
+            if (!v.ok) return json(400, CORS, { error: v.error });
+            await fsSet(env, `moderation_actions/${actionId}`, { appeal: { message: v.message, state: 'pending', at: new Date() } }, true);
+            const t = String((rec.snapshot && rec.snapshot.title) || '').slice(0, 60);
+            for (const adminUid of admins) {
+                await notify(env, adminUid, { title: 'اعتراض جديد على إزالة إعلان', message: `اعترض تاجر على إزالة «${t}». الرقم المرجعي: ${refOf(actionId)}. راجعه من تبويب «الإشراف».`,
+                    titleEn: 'New content appeal', messageEn: `A merchant appealed the removal of "${t}". Reference: ${refOf(actionId)}.`, link: '#admin' }, actionId);
+            }
+            return json(200, CORS, { success: true, state: 'pending' });
+        }
+
+        if (!admins.includes(auth.uid)) return json(403, CORS, { error: 'للإدارة فقط' });
 
         // ── remove ─────────────────────────────────────────────────────────
         if (action === 'remove') {
@@ -94,11 +125,7 @@ export async function onRequest(context) {
             if (!SAFE.test(actionId)) return json(400, CORS, { error: 'رقم المرجع غير صحيح' });
             const rec = await fsGet(env, `moderation_actions/${actionId}`);
             if (!rec) return json(404, CORS, { error: 'المرجع غير موجود' });
-            if (rec.state !== 'hidden' && rec.state !== 'removed') return json(409, CORS, { error: 'لا يمكن استعادة هذا الإجراء (محذوف نهائيًا أو مستعاد بالفعل)' });
-            const svc = await fsGet(env, `services/${rec.serviceId}`);
-            if (!svc) return json(404, CORS, { error: 'الإعلان لم يعد موجودًا' });
-            await fsSet(env, `services/${rec.serviceId}`, { active: true, status: 'active', updatedAt: new Date(), moderation: { state: 'restored', actionId, at: new Date() } }, true);
-            await fsSet(env, `moderation_actions/${actionId}`, { state: 'restored', restoredBy: auth.uid, restoredAt: new Date() }, true);
+            await restoreListing(env, rec, actionId, auth.uid);
             await notify(env, rec.sellerId, {
                 title: 'تمت إعادة نشر إعلانك', message: `تمت إعادة نشر إعلانك «${String((rec.snapshot && rec.snapshot.title) || '').slice(0, 60)}». الرقم المرجعي: ${refOf(actionId)}.`,
                 titleEn: 'Your listing was restored', messageEn: `Your listing was restored. Reference: ${refOf(actionId)}.`, link: '/content-policy/',
@@ -106,8 +133,27 @@ export async function onRequest(context) {
             return json(200, CORS, { success: true, state: 'restored' });
         }
 
+        // ── decide (admin answers an appeal) ──────────────────────────────
+        if (action === 'decide') {
+            const actionId = String(body.actionId || '');
+            if (!SAFE.test(actionId)) return json(400, CORS, { error: 'رقم المرجع غير صحيح' });
+            const decision = String(body.decision || '');
+            if (decision !== 'accept' && decision !== 'reject') return json(400, CORS, { error: 'القرار غير صحيح' });
+            const note = String(body.note == null ? '' : body.note).trim().slice(0, 500);
+            if (decision === 'reject' && note.length < 5) return json(400, CORS, { error: 'اكتب سبب رفض الاعتراض' });
+            const rec = await fsGet(env, `moderation_actions/${actionId}`);
+            if (!rec) return json(404, CORS, { error: 'المرجع غير موجود' });
+            if (!rec.appeal || rec.appeal.state !== 'pending') return json(409, CORS, { error: 'لا يوجد اعتراض معلّق على هذا الإجراء' });
+            const appeal = { message: rec.appeal.message, at: rec.appeal.at, state: decision === 'accept' ? 'accepted' : 'rejected', decidedBy: auth.uid, decidedAt: new Date(), note };
+            if (decision === 'accept') await restoreListing(env, rec, actionId, auth.uid, { appeal });
+            else await fsSet(env, `moderation_actions/${actionId}`, { appeal }, true);
+            await notify(env, rec.sellerId, buildDecisionNotice({ decision, note, ref: actionId, title: rec.snapshot && rec.snapshot.title }), actionId);
+            return json(200, CORS, { success: true, appeal: appeal.state });
+        }
+
         return json(400, CORS, { error: 'Unknown action' });
     } catch (err) {
+        if (err && err.status) return json(err.status, CORS, { error: err.message });
         console.error('[moderation]', err && err.message ? err.message : err);
         return json(500, CORS, { error: 'حصل خطأ في السيرفر — حاول تاني' });
     }

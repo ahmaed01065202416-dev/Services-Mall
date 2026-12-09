@@ -551,6 +551,9 @@
             // ── DUES & COMMISSION (js/dues.js → /api/dues): direct-sale commission, payment proofs, limits, payment methods ──
             if (tab === 'dues') { window.DuesClient.renderAdminTab(container); return; }
 
+            // ── CONTENT MODERATION: appeals queue + removal log (js/moderation.js → /api/moderation) ──
+            if (tab === 'moderation') { window.ModerationUI.renderAdminTab(container); return; }
+
             // ── SITE DESIGN (js/design.js) ────────────────────────────────────
             if (tab === 'design') { window.MallDesign.renderAdminTab(container, isAr); return; }
 
@@ -2077,6 +2080,7 @@
                 <button data-on-click="adminTab('users')"      class="tab-btn admin-pill-tab" id="adminTab_users"><i class="fa-solid fa-users"></i>${isAr?'المستخدمون':'Users'}</button>
                 <button data-on-click="adminTab('stores')"     class="tab-btn admin-pill-tab" id="adminTab_stores"><i class="fa-solid fa-store text-amber-500"></i>${isAr?'المتاجر':'Stores'}</button>
                 <button data-on-click="adminTab('services')"   class="tab-btn admin-pill-tab" id="adminTab_services"><i class="fa-solid fa-layer-group"></i>${isAr?'الخدمات والمنتجات':'Services'}</button>
+                <button data-on-click="adminTab('moderation')" class="tab-btn admin-pill-tab" id="adminTab_moderation"><i class="fa-solid fa-shield-halved text-red-500"></i>${isAr?'الإشراف':'Moderation'}</button>
                 <button data-on-click="adminTab('affiliate')"  class="tab-btn admin-pill-tab" id="adminTab_affiliate"><i class="fa-solid fa-link text-turquoise-500"></i>${isAr?'التسويق بالرابط':'Link marketing'}</button>
                 <button data-on-click="adminTab('dropship')"   class="tab-btn admin-pill-tab" id="adminTab_dropship"><i class="fa-solid fa-boxes-packing text-turquoise-500"></i>${isAr?'دروبشيبنج':'Dropshipping'}</button>
                 <button data-on-click="adminTab('reviews')"    class="tab-btn admin-pill-tab" id="adminTab_reviews"><i class="fa-solid fa-star text-amber-400"></i>${isAr?'التقييمات':'Reviews'}</button>

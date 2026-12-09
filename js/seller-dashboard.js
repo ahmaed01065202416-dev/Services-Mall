@@ -516,6 +516,13 @@
                     container.innerHTML = `<p class="text-red-500 text-center py-8">${escapeHtml(err.message)}</p>`;
                 }
             }
+            // What the admin removed from this seller, with the reasons and the appeal button (js/moderation.js)
+            try {
+                if (window.ModerationUI && container.isConnected) {
+                    container.insertAdjacentHTML('afterbegin', '<div id="modNotices"></div>');
+                    await ModerationUI.renderSellerNotices(container.querySelector('#modNotices'), kind);
+                }
+            } catch (_) { /* the list itself is already on screen */ }
         },
 
         _serviceRow(s, isAr) {
@@ -524,8 +531,11 @@
                 paused:   { label: isAr?'معلقة':'Paused',   cls: 'bg-amber-100 text-amber-700' },
                 pending:  { label: isAr?'قيد المراجعة':'Pending', cls: 'bg-blue-100 text-blue-700' },
                 rejected: { label: isAr?'مرفوضة':'Rejected', cls: 'bg-red-100 text-red-700' },
+                hidden:   { label: isAr?'مخفي بواسطة الإدارة':'Hidden by admin', cls: 'bg-red-100 text-red-700' },
+                removed:  { label: isAr?'أزالته الإدارة':'Removed by admin', cls: 'bg-red-100 text-red-700' },
             };
             const isPaused = s.status === 'paused' || s.active === false;
+            const mod = !!(window.ModerationUI && ModerationUI.isModerated(s));   // hidden/removed by the admin: the owner can edit it, but not switch it on, promote or delete it
             const statusKey = s.status || (s.active === false ? 'paused' : 'active');
             const { label: statusLabel, cls: statusCls } = statusConfig[statusKey] || statusConfig.active;
             const editData = JSON.stringify({
@@ -559,11 +569,13 @@
                     <span><i class="fa-solid fa-calendar text-gray-400 me-1"></i>${createdStr}</span>
                     ${s.listingType !== 'product' ? `<span><i class="fa-solid ${s.orderMode==='instant'?'fa-lock':'fa-paper-plane'} text-teal-500 me-1"></i>${s.orderMode==='instant'?(isAr?'دفع مباشر':'Instant pay'):(isAr?'طلب ثم موافقة':'Request first')}</span>` : ''}
                   </div>
+                  ${mod ? `<p class="text-xs text-red-600 font-bold mb-3">${escapeHtml(ModerationUI.noticeFor(s))}</p>` : ''}
                   <div class="flex flex-wrap gap-2">
                     <button data-on-click="navigateTo('add-service', ${editData})"
                       class="flex items-center gap-1.5 text-xs px-3 py-2 bg-navy-50 text-navy-700 rounded-xl font-bold hover:bg-navy-100 transition">
                       <i class="fa-solid fa-pen"></i>${isAr?'تعديل':'Edit'}
                     </button>
+                    ${mod ? '' : `
                     <button data-on-click="SellerDash.toggleServiceStatus('${s.id}', ${isPaused})"
                       class="flex items-center gap-1.5 text-xs px-3 py-2 ${isPaused ? 'bg-green-50 text-green-700 hover:bg-green-100' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'} rounded-xl font-bold transition">
                       <i class="fa-solid ${isPaused ? 'fa-play' : 'fa-pause'}"></i>
@@ -581,6 +593,7 @@
                       class="flex items-center gap-1.5 text-xs px-3 py-2 bg-red-50 text-red-600 rounded-xl font-bold hover:bg-red-100 transition">
                       <i class="fa-solid fa-trash"></i>${isAr?'حذف':'Delete'}
                     </button>
+                    `}
                   </div>
                 </div>
               </div>
