@@ -61,7 +61,7 @@
     '.sa-tools button{border:1px solid #e5e7eb;background:#f9fafb;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}',
     '.sa-prev{border:1px dashed #d1d5db;border-radius:14px;padding:18px;margin-top:10px;max-height:460px;overflow:auto;line-height:1.9;font-size:15px}',
     '.sa-prev h2{font-size:20px;font-weight:900;margin:20px 0 10px}.sa-prev h3{font-size:17px;font-weight:800;margin:16px 0 8px}',
-    '.sa-prev img{max-width:100%;border-radius:12px}.sa-prev .mall-cap{display:block;font-size:11px;color:#9ca3af}',
+    '.sa-prev img{max-width:100%;border-radius:12px}.sa-prev .mall-cap{display:block;font-size:11px;color:#6b7280}',
     '.sa-imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:10px}',
     '.sa-imgs img{width:100%;height:84px;object-fit:cover;border-radius:10px;cursor:pointer;border:2px solid transparent}',
     '.sa-imgs img:hover{border-color:#1B2A4A}',

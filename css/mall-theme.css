@@ -7,7 +7,7 @@
    ══════════════════════════════════════════════════════════════ */
 :root{
   --m-bg:#FBF8F2;--m-bg2:#F4EEE1;--m-surface:#FFFFFF;--m-surface2:#F7F1E4;--m-surface3:#EDE4D0;
-  --m-ink:#0E1A33;--m-mute:#586179;--m-mute2:#8A91A3;--m-rule:rgba(14,26,51,.12);
+  --m-ink:#0E1A33;--m-mute:#46506A;--m-mute2:#5E6883;--m-rule:rgba(14,26,51,.18);
   --m-navy:#0E1A33;--m-navy2:#16254A;--m-cream:#F4EEE1;
   --m-teal:#0F766E;--m-teal2:#14B8A6;--m-gold:#B8935A;--m-cta:#E0B872;--m-on-cta:#0E1A33;
   --m-glass:rgba(251,248,242,.84);--m-shadow:0 24px 60px -30px rgba(14,26,51,.28);
@@ -18,7 +18,7 @@
 }
 html.dark{
   --m-bg:#0E1A33;--m-bg2:#0A1329;--m-surface:#16254A;--m-surface2:#1B2D58;--m-surface3:#223665;
-  --m-ink:#F4EEE1;--m-mute:#9AA6BF;--m-mute2:#7480A0;--m-rule:rgba(244,238,225,.14);
+  --m-ink:#F4EEE1;--m-mute:#B6C0D6;--m-mute2:#98A4C2;--m-rule:rgba(244,238,225,.2);
   --m-teal:#14B8A6;--m-gold:#E0B872;
   --m-glass:rgba(14,26,51,.84);--m-shadow:0 28px 64px -30px rgba(0,0,0,.75);
   --brand-dark:#5EEAD4;
@@ -154,3 +154,30 @@ html:not(.m0) .blog-hero .gradient-text,html:not(.m0) .about-hero .gradient-text
 .m-vis{display:grid;place-items:center}
 .m-badge{--bs:clamp(210px,25vw,340px);position:relative;top:auto;inset:auto;width:var(--bs);height:var(--bs);aspect-ratio:auto}
 .m-badge::before{content:"";position:absolute;inset:-22%;border-radius:50%;background:radial-gradient(closest-side,rgba(224,184,114,.30),rgba(20,184,166,.10) 60%,transparent 72%);z-index:-1}
+
+
+/* ═════ Contrast layer (Dec 2026) — fixes the washed-out look ═════
+   Root cause: Tailwind gray utilities are remapped above to cream/soft-gray tokens, so cream rows sat on cream cards
+   with tiny light-gray text. Tokens above were darkened; this block gives cards, rows, inputs and labels real edges. */
+html:not(.m0) .bg-gray-50{border:1px solid var(--m-rule)}
+html:not(.m0) .text-xs.text-gray-400,html:not(.m0) .text-\[11px\].text-gray-400{color:var(--m-mute)!important}
+html:not(.m0) .border-gray-100{border-color:var(--m-rule)!important}
+html:not(.m0) input[type=checkbox],html:not(.m0) input[type=radio]{accent-color:var(--m-teal);width:1.05rem;height:1.05rem;cursor:pointer}
+html:not(.m0) input,html:not(.m0) select,html:not(.m0) textarea{border:1.5px solid color-mix(in srgb,var(--m-ink) 28%,transparent)!important}
+html:not(.m0) input::placeholder,html:not(.m0) textarea::placeholder{color:var(--m-mute2)!important;opacity:1}
+html.dark:not(.m0) input,html.dark:not(.m0) select,html.dark:not(.m0) textarea{border-color:rgba(244,238,225,.32)!important}
+
+/* Admin panel */
+#adminContent .adm-glabel{color:var(--m-ink);font-size:12px;font-weight:900;opacity:.85}
+#adminContent .adm-groups{background:var(--m-surface2);border-bottom:1.5px solid var(--m-rule)}
+#adminContent .admin-pill-tab{background:var(--m-surface)!important;color:var(--m-ink)!important;border:1.5px solid var(--m-rule);font-weight:800}
+#adminContent .admin-pill-tab:hover{border-color:var(--m-gold)}
+#adminContent .admin-pill-tab.active{background:var(--m-navy)!important;color:#fff!important;border-color:var(--m-navy)}
+html.dark #adminContent .admin-pill-tab.active{background:var(--m-teal)!important;color:#0E1A33!important;border-color:var(--m-teal)}
+#adminTabContent .bg-gray-50,#adminTabContent .bg-white{border:1.5px solid var(--m-rule)}
+#adminTabContent .bg-gray-50{background-color:var(--m-surface2)!important}
+#adminTabContent h3,#adminTabContent .font-bold{color:var(--m-ink)}
+#adminTabContent .text-gray-400,#adminTabContent .text-gray-500{color:var(--m-mute)!important}
+#adminTabContent select{color:var(--m-ink)!important;font-weight:700}
+#adminTabContent label{color:var(--m-ink);font-weight:700}
+#adminTabContent button.bg-amber-500,#adminTabContent .btn-primary{color:#0E1A33!important;font-weight:900}

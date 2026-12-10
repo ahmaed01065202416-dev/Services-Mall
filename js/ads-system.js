@@ -377,7 +377,7 @@
         var host = document.getElementById('acCard'), wire = document.getElementById('acWire'); if (!host) return;
         var ad = draftAd(), ok = ad.mediaType === 'video' ? !!(ad.embedUrl || ad.videoUrl) : !!ad.imageUrl;
         host.innerHTML = '';
-        if (!ok) { host.innerHTML = '<div data-style="border:2px dashed #d1d5db;border-radius:16px;padding:34px 12px;text-align:center;color:#9ca3af;font-size:13px">' + (ar() ? 'ارفع صورة أو حط رابط الفيديو وهتشوف الإعلان هنا' : 'Add an image or a video link to preview it') + '</div>'; }
+        if (!ok) { host.innerHTML = '<div data-style="border:2px dashed #d1d5db;border-radius:16px;padding:34px 12px;text-align:center;color:#6b7280;font-size:13px">' + (ar() ? 'ارفع صورة أو حط رابط الفيديو وهتشوف الإعلان هنا' : 'Add an image or a video link to preview it') + '</div>'; }
         else if (window.AdsEmbed && window.AdsEmbed.mediaCard) { var card = window.AdsEmbed.mediaCard(ad, ar()); card.style.maxWidth = '100%'; host.appendChild(card); }
         var p = C.placements.filter(function (x) { return x.key === C.pl; })[0];
         if (wire) wire.innerHTML = wireHtml(p);
