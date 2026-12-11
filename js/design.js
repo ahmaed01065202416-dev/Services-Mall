@@ -1,5 +1,5 @@
 /* Mall Services — site design switch (admin-controlled).
-   Two designs: 'navy' (كحلي وذهبي, default) and 'mint' (نعناع وذهب).
+   Designs: 'navy' (كحلي وذهبي, default), 'mint' (نعناع وذهب) and 'v4' (كريمي سينمائي).
    • The admin picks one in the "تصميم الموقع" tab → saved to settings/platform.SITE_DESIGN.
    • Every visitor gets <html data-design="…"> before first paint from localStorage; constants.js
      calls MallDesign.sync() after it loads settings/platform, so a new choice reaches everyone on
@@ -7,8 +7,8 @@
    Loaded in <head> (sync) on index.html and the static pages. */
 (function () {
   'use strict';
-  var d = document.documentElement, K = 'mallDesign', OK = { navy: 1, mint: 1 };
-  var TC = { navy: ['#FBF8F2', '#0E1A33'], mint: ['#E6F0EA', '#08191A'] };
+  var d = document.documentElement, K = 'mallDesign', OK = { navy: 1, mint: 1, v4: 1 };
+  var TC = { navy: ['#FBF8F2', '#0E1A33'], mint: ['#E6F0EA', '#08191A'], v4: ['#F4EEE1', '#0C1830'] };
   function cur() { try { var v = localStorage.getItem(K); if (OK[v]) return v; } catch (e) {} return 'navy'; }
   function meta() {
     var v = d.getAttribute('data-design') || 'navy', m = document.querySelector('meta[name="theme-color"]');
@@ -24,9 +24,17 @@
     if (d.getAttribute('data-design') === 'mint' && slot) { if (ms.parentNode !== slot) slot.appendChild(ms); }
     else if (ms.parentNode !== orig.p) orig.p.insertBefore(ms, orig.n && orig.n.parentNode === orig.p ? orig.n : null);
   }
+  // v4 uses Reem Kufi (headings) + Readex Pro (body): fetched only when that design is active (CSP allows fonts.googleapis.com / gstatic)
+  function v4Fonts() {
+    if (document.getElementById('v4-fonts')) return;
+    var l = document.createElement('link'); l.id = 'v4-fonts'; l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap';
+    (document.head || d).appendChild(l);
+  }
   function apply(v) {
     if (!OK[v]) v = 'navy';
     d.setAttribute('data-design', v);
+    if (v === 'v4') v4Fonts();
     meta(); place();
   }
   apply(cur());
@@ -160,14 +168,15 @@
       var active = cur();
       var defs = [
         { id: 'navy', t: isAr ? 'كحلي وذهبي' : 'Navy & gold', d: isAr ? 'التصميم الأساسي: خلفية كريمي، كحلي عميق، ولمسات ذهبية.' : 'Base design: cream, deep navy, gold accents.', c: ['#FBF8F2', '#0E1A33', '#E0B872', '#0F766E'] },
-        { id: 'mint', t: isAr ? 'نعناع وذهب (هوية البراند)' : 'Mint & gold (brand identity)', d: isAr ? 'مستوحى من الشعار: قوس، زمردي، ذهبي، وخلفية نعناعية متحركة.' : 'From the logo: arch, emerald, gold, animated mint background.', c: ['#E6F0EA', '#0C1830', '#B8935A', '#0F7A6C'] }
+        { id: 'mint', t: isAr ? 'نعناع وذهب (هوية البراند)' : 'Mint & gold (brand identity)', d: isAr ? 'مستوحى من الشعار: قوس، زمردي، ذهبي، وخلفية نعناعية متحركة.' : 'From the logo: arch, emerald, gold, animated mint background.', c: ['#E6F0EA', '#0C1830', '#B8935A', '#0F7A6C'] },
+        { id: 'v4', t: isAr ? 'كريمي سينمائي (الإصدار 4)' : 'Cinematic cream (v4)', d: isAr ? 'رئيسية بحركة سكرول: أقواس الشعار، بوابة تنفتح، رحلة البيع خطوة بخطوة. وباقي الصفحات بنفس الألوان والخطوط.' : 'Scroll-driven home: logo arches, opening door, step-by-step journey. Other pages share its colours and type.', c: ['#F4EEE1', '#0C1830', '#B8935A', '#0F7A6C'] }
       ];
       var sel = active;
       function draw() {
         box.innerHTML =
           '<div class="mb-4"><h3 class="font-black text-gray-900 flex items-center gap-2"><i class="fa-solid fa-palette text-amber-500"></i>' + (isAr ? 'تصميم الموقع' : 'Site design') + '</h3>' +
           '<p class="text-sm text-gray-500 mt-1">' + (isAr ? 'اختار التصميم وهيتطبق على الموقع كله لكل الزوّار (الرئيسية والهيدر والفوتر والصفحات والألوان والخطوط).' : 'Pick a design — it applies site-wide for every visitor.') + '</p></div>' +
-          '<div class="grid sm:grid-cols-2 gap-4" id="designCards">' + defs.map(function (x) {
+          '<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" id="designCards">' + defs.map(function (x) {
             var on = sel === x.id;
             return '<button type="button" data-d="' + x.id + '" class="text-start rounded-2xl border-2 p-4 transition ' + (on ? 'border-amber-500 bg-amber-50' : 'border-gray-200 bg-white hover:border-gray-300') + '">' +
               '<div class="flex gap-1.5 mb-3">' + x.c.map(function (c) { return '<span data-style="background:' + c + ';width:34px;height:34px;border-radius:50%;border:1px solid rgba(0,0,0,.12);display:inline-block"></span>'; }).join('') + '</div>' +

@@ -1,0 +1,205 @@
+/* Site design "v4" (كريمي سينمائي) — loaded on every page, only does anything when <html data-design="v4">
+   (set by js/design.js from settings/platform.SITE_DESIGN). Home markup is scoped under #mallDesignV4. */
+#mallDesignV4,#mallDesignV4End{display:none}
+html[data-design="v4"] #mallDesignV4{display:block}
+html[data-design="v4"] #mallDesign,html[data-design="v4"] #mallDesignEnd,
+html[data-design="v4"] #mallDesignB,html[data-design="v4"] #mallDesignBEnd{display:none!important}
+
+/* ── Site-wide: palette + typography for every page (same token names the other designs override) ── */
+html[data-design="v4"]{
+  --m-bg:#F4EEE1;--m-bg2:#EAE0CA;--m-surface:#FBF8F2;--m-surface2:#EFE6D2;--m-surface3:#E4D8BD;
+  --m-ink:#0C1830;--m-mute:#445068;--m-mute2:#5B6680;--m-rule:rgba(12,24,48,.2);
+  --m-navy:#0C1830;--m-navy2:#13264A;--m-cream:#F4EEE1;
+  --m-teal:#0F7A6C;--m-teal2:#14B8A6;--m-gold:#B8935A;--m-cta:#B8935A;--m-on-cta:#0C1830;
+  --m-glass:rgba(244,238,225,.92);--m-shadow:0 24px 60px -30px rgba(12,24,48,.3);
+  --m-disp:'Reem Kufi','Readex Pro',system-ui,sans-serif;
+  --brand-dark:#0A5248;
+}
+html[data-design="v4"].dark{
+  --m-bg:#0C1830;--m-bg2:#08122A;--m-surface:#13264A;--m-surface2:#1A3058;--m-surface3:#223C6A;
+  --m-ink:#F4EEE1;--m-mute:#B6C0D6;--m-mute2:#98A4C2;--m-rule:rgba(244,238,225,.2);
+  --m-teal:#14B8A6;--m-gold:#D2AE72;--m-cta:#D2AE72;
+  --m-glass:rgba(12,24,48,.9);--m-shadow:0 28px 64px -30px rgba(0,0,0,.75);
+  --brand-dark:#5EEAD4;
+}
+html[data-design="v4"] h1,html[data-design="v4"] h2,html[data-design="v4"] .font-display{font-family:var(--m-disp)}
+html[data-design="v4"] .btn-primary{border-radius:4px}
+html[data-design="v4"]:not(.m0) .rounded-xl{border-radius:6px!important}
+html[data-design="v4"]:not(.m0) .rounded-2xl{border-radius:10px!important}
+html[data-design="v4"]:not(.m0) .rounded-3xl{border-radius:14px!important}
+
+/* ── Home (scoped) ── */
+#mallDesignV4{
+  --paper:#F4EEE1;
+  --sand:#EAE0CA;
+  --ink:#0C1830;
+  --teal:#0F7A6C;
+  --mint:#E6F0EA;
+  --gold:#B8935A;
+  --mute:#556075;
+  --rule:rgba(12,24,48,.16);
+  
+  
+  
+  }
+#mallDesignV4 *{box-sizing:border-box;margin:0}
+#mallDesignV4{background:var(--paper);color:var(--ink);font-family:'Readex Pro',system-ui,sans-serif;line-height:1.8;overflow-x:clip}
+#mallDesignV4::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.05;mix-blend-mode:normal;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+#mallDesignV4 a{color:inherit;text-decoration:none}
+#mallDesignV4 .k{font-family:'Reem Kufi','Readex Pro',sans-serif;font-weight:700}
+#mallDesignV4 .pad{padding-inline:clamp(20px,5vw,72px)}
+#mallDesignV4 .kick{font-size:.82rem;font-weight:500;color:var(--mute);display:flex;align-items:center;gap:12px}
+#mallDesignV4 .kick::before{content:"";width:34px;height:1px;background:var(--gold)}
+#mallDesignV4 .end footer{display:none}
+#mallDesignV4 .hero{padding-top:64px}
+#mallDesignV4 .brand{display:flex;gap:10px;align-items:center;font-size:1.3rem}
+#mallDesignV4 .brand .logo-box{width:52px;height:52px;display:grid;place-items:center;border-radius:8px;overflow:hidden}
+#mallDesignV4 .brand img{width:100%;height:100%;object-fit:contain;mix-blend-mode:normal}
+#mallDesignV4 .btn{display:inline-block;background:var(--ink);color:var(--paper);padding:12px 26px;border-radius:4px;font-weight:700;font-size:.92rem;transition:background .3s,transform .25s}
+#mallDesignV4 .btn:hover{background:var(--teal);transform:translateY(-1px)}
+#mallDesignV4 .btn-alt{background:var(--teal);color:#fff}
+#mallDesignV4 .btn-alt:hover{background:var(--ink)}
+#mallDesignV4 .lnk{font-weight:700;border-bottom:1px solid var(--gold);padding-bottom:2px;transition:color .25s}
+#mallDesignV4 .lnk:hover{color:var(--teal)}
+#mallDesignV4 .hero{min-height:100svh;display:grid;grid-template-columns:1.15fr .85fr;gap:44px;align-items:center;padding-top:120px;padding-bottom:76px}
+#mallDesignV4 .hero h1{font-size:clamp(2.4rem,6vw,5.4rem);line-height:1.28;margin:20px 0 22px}
+#mallDesignV4 .w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.18em}
+#mallDesignV4 .w>i{display:inline-block;font-style:normal}
+#mallDesignV4 .u{box-shadow:inset 0 -.14em 0 var(--gold)}
+#mallDesignV4 .hero p.lead{max-width:540px;color:var(--mute);font-size:1.05rem}
+#mallDesignV4 .pills{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+#mallDesignV4 .pill{font-size:.8rem;font-weight:500;color:var(--ink);background:var(--mint);border:1px solid rgba(15,122,108,.24);padding:5px 13px;border-radius:999px}
+#mallDesignV4 .pill.strong{background:rgba(184,147,90,.2);border-color:rgba(184,147,90,.48);font-weight:700}
+#mallDesignV4 .acts{display:flex;gap:22px;align-items:center;margin-top:28px;flex-wrap:wrap}
+#mallDesignV4 .arches{position:relative;width:min(100%,420px);aspect-ratio:4/5;margin-inline:auto}
+#mallDesignV4 .arches svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#mallDesignV4 .arches path{fill:none;stroke-width:2.5;stroke-dasharray:1;stroke-dashoffset:1}
+#mallDesignV4 .arches .hero-logo-wrap{position:absolute;width:52%;left:24%;bottom:5%;aspect-ratio:1/1;display:grid;place-items:center;pointer-events:none}
+#mallDesignV4 .arches .hero-logo-wrap img{width:100%;height:100%;object-fit:contain;mix-blend-mode:normal}
+#mallDesignV4 .cap{position:absolute;bottom:-36px;inset-inline:0;text-align:center;font-size:.78rem;color:var(--mute)}
+@media(max-width:860px){#mallDesignV4 .hero{grid-template-columns:1fr;padding-top:100px}#mallDesignV4 .arches{width:min(78%,340px);margin-top:20px}}
+#mallDesignV4 .tick{overflow:hidden;border-block:1px solid var(--rule);padding:15px 0;direction:ltr;background:var(--sand)}
+#mallDesignV4 .tick div{display:flex;width:max-content;white-space:nowrap;direction:rtl;font-size:1.18rem}
+#mallDesignV4 .tick span{padding-inline:24px}
+#mallDesignV4 .tick b{color:var(--gold);font-size:.7em}
+#mallDesignV4 .door{height:100svh;position:relative;background:var(--paper);overflow:hidden}
+#mallDesignV4 .clip{position:absolute;inset:0;background:var(--ink);color:var(--paper);display:grid;place-items:center;text-align:center;clip-path:inset(16% 36% 0% 36% round 999px 999px 0px 0px)}
+#mallDesignV4 .clip h2{font-size:clamp(2rem,6vw,5.4rem);line-height:1.3;opacity:0;padding:0 20px}
+#mallDesignV4 .clip small{display:block;color:var(--gold);font-size:.9rem;font-weight:500;margin-bottom:14px}
+#mallDesignV4 .clip p.sub{max-width:560px;margin:14px auto 0;color:#CBD3E3;font-size:1rem;opacity:0}
+#mallDesignV4 .dh{position:absolute;bottom:26px;inset-inline:0;text-align:center;font-size:.82rem;color:var(--mute)}
+@media(max-width:700px){#mallDesignV4 .clip{clip-path:inset(18% 14% 0% 14% round 999px 999px 0px 0px)}}
+#mallDesignV4 .cats{background:var(--ink);color:var(--paper);padding-block:40px 120px}
+#mallDesignV4 .cats-head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;padding-bottom:28px}
+#mallDesignV4 .cats-head h2{font-size:clamp(1.8rem,4vw,3.1rem);line-height:1.25}
+#mallDesignV4 .cats-head a{color:#F3D9A4;border-bottom:1px solid var(--gold);padding-bottom:2px;font-size:.92rem;font-weight:500}
+#mallDesignV4 .rl{display:grid;grid-template-columns:84px 64px 1fr auto;align-items:center;gap:20px;padding:28px 0;border-top:1px solid rgba(184,147,90,.42);transition:padding .35s}
+#mallDesignV4 .rl:last-child{border-bottom:1px solid rgba(184,147,90,.42)}
+#mallDesignV4 .rl .n{color:var(--gold);font-size:1.1rem}
+#mallDesignV4 .rl h3{font-size:clamp(1.75rem,4.4vw,3.7rem);line-height:1.22;transition:transform .4s,color .4s}
+#mallDesignV4 .rl .d{color:#B7BED0;font-size:.92rem;max-width:360px;text-align:left}
+#mallDesignV4 .rl:hover h3{transform:translateX(-14px);color:#F3D9A4}
+@media(max-width:760px){#mallDesignV4 .rl{grid-template-columns:46px 52px 1fr;gap:12px}#mallDesignV4 .rl .d{display:none}}
+#mallDesignV4 .plate{border-radius:999px 999px 8px 8px;display:grid;place-items:center;position:relative}
+#mallDesignV4 .plate::before{content:"";position:absolute;inset:7px;border:1px solid currentColor;opacity:.45;border-radius:inherit}
+#mallDesignV4 .plate svg{width:46%;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#mallDesignV4 .cat-plate{width:58px;height:76px;flex-shrink:0}
+@media(max-width:760px){#mallDesignV4 .cat-plate{width:48px;height:62px}}
+#mallDesignV4 .tracks{background:var(--sand);padding-block:105px;border-bottom:1px solid var(--rule)}
+#mallDesignV4 .tracks-top{max-width:760px;margin-bottom:44px}
+#mallDesignV4 .tracks-top h2{font-size:clamp(1.9rem,4.2vw,3.4rem);line-height:1.25;margin-top:14px}
+#mallDesignV4 .tracks-grid{display:grid;grid-template-columns:1.45fr .55fr;gap:28px;align-items:stretch}
+#mallDesignV4 .tcard{background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:32px;display:flex;flex-direction:column;justify-content:space-between;gap:22px}
+#mallDesignV4 .tcard.featured{border-color:var(--teal);border-width:1.5px;background:#FBF8F1;box-shadow:0 14px 32px rgba(12,24,48,.07)}
+#mallDesignV4 .tbadge{display:inline-block;font-size:.78rem;font-weight:700;padding:4px 12px;border-radius:999px;background:var(--mint);color:var(--teal);margin-bottom:12px}
+#mallDesignV4 .tcard.featured .tbadge{background:rgba(15,122,108,.14);color:var(--teal)}
+#mallDesignV4 .tcard.secondary{opacity:.92}
+#mallDesignV4 .tcard h3{font-size:1.65rem;margin-bottom:10px}
+#mallDesignV4 .tcard.featured h3{font-size:2.05rem}
+#mallDesignV4 .tcard p{color:var(--mute);font-size:.96rem;margin-bottom:16px}
+#mallDesignV4 .tlist{list-style:none;padding:0;display:grid;gap:8px;font-size:.9rem;color:var(--ink)}
+#mallDesignV4 .tlist li::before{content:"◆ ";color:var(--gold);font-size:.75rem}
+@media(max-width:900px){#mallDesignV4 .tracks-grid{grid-template-columns:1fr}#mallDesignV4 .tracks{padding-block:75px}#mallDesignV4 .tcard.featured h3{font-size:1.7rem}}
+#mallDesignV4 .story{position:relative;background:var(--paper)}
+#mallDesignV4 .stage{min-height:100svh;display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center;padding-top:90px;padding-bottom:30px}
+#mallDesignV4 .sx{position:relative;z-index:2;min-width:0}
+#mallDesignV4 .chs{position:relative;min-height:290px;margin-top:24px}
+#mallDesignV4 .ch{
+  position:absolute;
+  inset:0;
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  background:var(--paper);
+}
+#mallDesignV4 .ch.is-active{
+  opacity:1;
+  visibility:visible;
+  pointer-events:auto;
+}
+#mallDesignV4 .ch b{display:block;color:var(--gold);font-size:1.3rem;margin-bottom:8px}
+#mallDesignV4 .ch h2{font-size:clamp(2rem,4.6vw,4rem);line-height:1.25;margin-bottom:14px}
+#mallDesignV4 .ch p{color:var(--mute);max-width:460px;font-size:1.05rem}
+#mallDesignV4 .sp{width:min(100%,360px);height:2px;background:var(--rule);margin-top:24px}
+#mallDesignV4 .sp i{display:block;height:100%;background:var(--teal);transform:scaleX(0);transform-origin:right}
+#mallDesignV4 .fwrap{display:grid;place-items:center}
+#mallDesignV4 .frame{position:relative;width:min(100%,440px);height:min(74vh,580px);border-radius:999px 999px 14px 14px;overflow:hidden;border:1.5px solid var(--gold);box-shadow:0 0 0 12px var(--paper),0 0 0 13.5px rgba(184,147,90,.55)}
+#mallDesignV4 .fr{position:absolute;inset:0;clip-path:inset(100% 0 0 0);display:grid;place-items:center;padding:24px}
+#mallDesignV4 .fr:first-child{clip-path:inset(0)}
+#mallDesignV4 .fr svg{width:100%;height:72%;overflow:visible}
+@keyframes floatSlow{
+  0%,100%{transform:translateY(0px)}
+  50%{transform:translateY(-8px)}
+}
+@keyframes pulseSoft{
+  0%,100%{transform:scale(1);opacity:.95}
+  50%{transform:scale(1.04);opacity:1}
+}
+@keyframes dashMove{
+  to{stroke-dashoffset:-28}
+}
+#mallDesignV4 .anim-float{animation:floatSlow 4.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+#mallDesignV4 .anim-float-delay{animation:floatSlow 4.8s ease-in-out 1.1s infinite;transform-box:fill-box;transform-origin:center}
+#mallDesignV4 .anim-pulse{animation:pulseSoft 3.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+#mallDesignV4 .anim-dash{stroke-dasharray:6 8;animation:dashMove 1.8s linear infinite}
+@media(max-width:820px){#mallDesignV4 .stage{grid-template-columns:1fr;gap:18px;padding-top:80px}#mallDesignV4 .fwrap{order:-1}#mallDesignV4 .frame{height:38vh;width:min(68%,280px)}#mallDesignV4 .chs{min-height:240px}}
+#mallDesignV4 .story.static .stage{height:auto;padding-block:100px}
+#mallDesignV4 .story.static .chs{min-height:auto}
+#mallDesignV4 .story.static .ch{position:static;opacity:1;visibility:visible;pointer-events:auto;margin-bottom:34px}
+#mallDesignV4 .sand{background:var(--sand);padding-block:125px 100px}
+#mallDesignV4 .sand p.big{font-size:clamp(1.75rem,4.3vw,3.6rem);line-height:1.55;max-width:1040px}
+#mallDesignV4 .sand .t{opacity:.2}
+#mallDesignV4 .magnet-note{margin-top:26px;padding:18px 22px;border-radius:8px;background:var(--ink);color:var(--paper);border-inline-start:4px solid var(--gold);max-width:860px;font-size:1.05rem;line-height:1.7}
+#mallDesignV4 .magnet-note strong{color:#F3D9A4}
+#mallDesignV4 .pay-strip{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+#mallDesignV4 .pay-chip{font-size:.82rem;font-weight:500;padding:6px 14px;border-radius:4px;background:var(--paper);border:1px solid var(--rule);color:var(--ink)}
+#mallDesignV4 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:84px;border-top:1px solid var(--ink)}
+#mallDesignV4 .stat{padding:26px 0 0;padding-inline-start:20px;border-inline-start:1px solid var(--rule)}
+#mallDesignV4 .stat:first-child{border-inline-start:0;padding-inline-start:0}
+#mallDesignV4 .stat b{display:block;font-size:clamp(2.4rem,5vw,4rem);line-height:1.2;color:var(--teal)}
+#mallDesignV4 .stat span{color:var(--mute);font-size:.95rem}
+#mallDesignV4 .end{position:relative;background:var(--ink);color:var(--paper);text-align:center;padding-block:130px 0;overflow:hidden}
+#mallDesignV4 .end svg.pat{position:absolute;inset:0;width:100%;height:100%;opacity:.16}
+#mallDesignV4 .end .in{position:relative}
+#mallDesignV4 .seal{width:176px;height:216px;margin:0 auto 30px;background:var(--paper);color:var(--gold);border-radius:999px 999px 8px 8px;border:1px solid rgba(184,147,90,.45)}
+#mallDesignV4 .seal img{width:78%;height:78%;object-fit:contain;mix-blend-mode:normal}
+#mallDesignV4 .end h2{font-size:clamp(2.2rem,6vw,5rem);line-height:1.25;margin-bottom:30px}
+#mallDesignV4 .end .btn{background:var(--paper);color:var(--ink)}
+#mallDesignV4 .end .btn:hover{background:var(--gold)}
+#mallDesignV4 .end .lnk{color:var(--paper)}
+#mallDesignV4 .end footer{position:relative;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:110px;padding-block:22px;border-top:1px solid rgba(184,147,90,.45);font-size:.82rem;color:#B7BED0}
+@media(prefers-reduced-motion:reduce){#mallDesignV4 *{animation:none!important}}
+#mallDesignV4 .hero{padding-top:64px}
+#mallDesignV4 .end footer{display:none}
+
+/* css/mall-theme.css paints every ".hero" navy (!important) — the v4 hero lives on the cream page, so undo it here */
+#mallDesignV4 .hero{background:none!important;color:var(--ink)}
+
+/* dark mode: same canvas flipped to the navy palette */
+html.dark #mallDesignV4{--paper:#0C1830;--sand:#13264A;--ink:#F4EEE1;--mint:#16294F;--mute:#B6C0D6;--rule:rgba(244,238,225,.22);--teal:#14B8A6;--gold:#D2AE72}
+html.dark #mallDesignV4 .tcard,html.dark #mallDesignV4 .tcard.main{background:#13264A}
+html.dark #mallDesignV4 .hero .btn.dark,html.dark #mallDesignV4 .btn.p{background:#D2AE72;color:#0C1830}
+html.dark #mallDesignV4 .arches path:nth-child(3){stroke:#F4EEE1}

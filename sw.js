@@ -19,7 +19,7 @@
  *  6. Runtime cache is capped (it used to grow without limit); Range requests (audio/video) are not touched.
  *  7. A 5xx from the origin falls back to the cached copy when we have one (stale-if-error).
  */
-const LOCAL_CACHE = 'mall-local-v3.58-v35'; // bump on every release: old caches are deleted on activate
+const LOCAL_CACHE = 'mall-local-v3.59-v36'; // bump on every release: old caches are deleted on activate
 
 const LOCAL_ASSETS = [
   '/index.html',
@@ -44,6 +44,7 @@ const LOCAL_ASSETS = [
   '/css/mall-home-sections.css',
   '/css/mall-design-mint.css',
   '/js/mall-home.js',
+  '/js/design-v4.js?v=1',
   '/js/mall-home-b.js',
   '/js/design.js',
   '/js/mall-charts.js',
@@ -53,6 +54,7 @@ const LOCAL_ASSETS = [
   '/js/csp-shim.js',
   '/css/csp.css',
   '/css/dues.css?v=3',
+  '/css/design-v4.css?v=1',
 ];
 
 const NAV_TIMEOUT_MS = 5000;     // page request: after this we prefer a cached copy
