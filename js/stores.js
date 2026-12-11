@@ -119,27 +119,12 @@
         _cacheBust() { try { Object.keys(sessionStorage).filter(k => k.startsWith('stc_')).forEach(k => sessionStorage.removeItem(k)); } catch (_) {} },
 
         // ── Home: featured stores at the very top ───────────────────────────
+        // Home stores strip disabled by request
         async loadHomeStrip() {
-            const sec = document.getElementById('homeStoresSection'), grid = document.getElementById('homeStoresGrid');
-            if (!sec || !grid || PLATFORM.STORES_ENABLED === false) return;
-            try {
-                let raw = this._cacheGet('home');
-                if (!raw) {
-                    const feed = window.fetchHomeFeed ? await window.fetchHomeFeed('stores') : null;   // small JSON, logos served as cacheable images
-                    if (feed && Array.isArray(feed.items) && feed.items.length) raw = feed.items;
-                    else if (window.db) { const snap = await window.db.collection(COLLECTIONS.STORES).orderBy('createdAt', 'desc').limit(24).get(); raw = snap.docs.map(d => ({ id: d.id, ...d.data() })); }
-                    else return;
-                    this._cacheSet('home', raw);
-                }
-                const list = raw.filter(s => s.status !== 'paused').sort(sortStores).slice(0, 8);
-                if (!list.length) { sec.classList.add('hidden'); return; }
-                grid.innerHTML = list.map(storeCard).join('');
-                const h = sec.querySelector('h2');   // "متاجر مميزة" only when a store is really featured; otherwise an honest title
-                if (h) { const hasFeatured = list.some(isFeatured); h.lastChild.textContent = hasFeatured ? ' متاجر مميزة' : ' متاجر على مول الخدمات'; }
-                sec.classList.remove('hidden');
-            } catch (e) { console.warn('[Stores] home strip:', e.message); sec.classList.add('hidden'); }
+            const sec = document.getElementById('homeStoresSection');
+            if (sec) sec.classList.add('hidden');
+            return;
         },
-
         // ── Stores directory ────────────────────────────────────────────────
         async initStoresPage() {
             const grid = document.getElementById('storesGrid');
@@ -153,8 +138,10 @@
             const si = document.getElementById('storesSearch');
             if (si) si.placeholder = isAr() ? 'ابحث باسم المتجر أو نوعه (ملابس، رياضة، إكسسوارات...)' : 'Search by store name or type (clothing, sports, accessories...)';
             try {
-                let raw = this._cacheGet('all');
-                if (!raw) { const snap = await window.db.collection(COLLECTIONS.STORES).limit(200).get(); raw = snap.docs.map(d => ({ id: d.id, ...d.data() })); this._cacheSet('all', raw); }
+                // Always fetch fresh to avoid showing deleted/stale stores.
+                const snap = await window.db.collection(COLLECTIONS.STORES).limit(200).get();
+                const raw = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                this._cacheSet('all', raw);
                 this._all = raw.filter(s => s.status !== 'paused');
             } catch (e) { grid.innerHTML = `<p class="col-span-full text-center text-red-500 py-8">${esc(e.message)}</p>`; return; }
             this._renderCats();
@@ -438,6 +425,15 @@
             this._renderDashInner();
             const box = document.getElementById('myStoreContent'), st = this._store();
             if (box && st && isDefaultStoreName(st.name)) box.insertAdjacentHTML('afterbegin', `<div class="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><b>${isAr() ? 'سمِّ متجرك' : 'Name your store'}</b> — ${isAr() ? 'متجرك لسه بالاسم الافتراضي «متجري». العملاء بيشوفوا اسم المتجر على كل منتج وخدمة، فاختار له اسماً مميزاً من تبويب «الإعدادات» عشان تقدر تفعّله وتنشر منتجاتك.' : 'Your store still has the placeholder name. Visitors see the store name on every listing — choose a real one in Settings to activate it.'}</div>`);
+            // Warn when store name matches the owner's personal account name (privacy).
+            try {
+                const norm = (v) => String(v || '').replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+                const ownerName = norm(AppState.currentUser && (AppState.currentUser.name || AppState.currentUser.displayName));
+                const storeName = norm(st && st.name);
+                if (box && st && ownerName && storeName && ownerName === storeName && !isDefaultStoreName(st.name)) {
+                    box.insertAdjacentHTML('afterbegin', `<div class="mb-4 rounded-2xl border border-orange-300 bg-orange-50 p-4 text-sm text-orange-900"><b>${isAr() ? 'اسم المتجر يطابق اسم حسابك الشخصي' : 'Store name matches your personal account name'}</b> — ${isAr() ? 'لخصوصيتك، استخدم اسم متجر/علامة تجارية بدل اسمك الشخصي حتى لا يظهر اسمك للعامة. غيّره من تبويب «الإعدادات».' : 'For your privacy, use a store/brand name instead of your personal account name. Change it in Settings.'}</div>`);
+                }
+            } catch (_) {}
         },
         _renderDashInner() {
             const box = document.getElementById('myStoreContent'); if (!box) return;

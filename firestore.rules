@@ -124,9 +124,6 @@ service cloud.firestore {
       allow update: if isAdmin() || (
                       isSellerOwner(resource.data.sellerId) && isSeller() && !sellerBlocked()
                       && !resource.data.get('isAffiliate', false) &&   // link listings are managed by the server only
-                      // a listing the admin hid/removed (functions/api/moderation.js) can be edited to fix it, but the owner cannot switch it back on
-                      (!(resource.data.get('moderation', {}).get('state', '') in ['hidden', 'removed'])
-                          || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['active', 'status'])) &&
                       request.resource.data.diff(resource.data).affectedKeys()
                         .hasOnly(['title','description','category','price','deliveryDays',
                                   'revisions','image','images','tags','active','status','recurring','updatedAt',
@@ -148,16 +145,7 @@ service cloud.firestore {
                       // a dropship listing can never be priced below wholesale + minimum margin (floor kept in sync by the server)
                       && (!resource.data.get('dropship', false) || request.resource.data.price >= resource.data.get('dropshipFloorPrice', 0))
                     );
-      // the owner cannot delete a listing the admin removed: the record must stay (evidence); only the admin can
-      allow delete: if (isSellerOwner(resource.data.sellerId) && !resource.data.get('isAffiliate', false)
-                        && !(resource.data.get('moderation', {}).get('state', '') in ['hidden', 'removed'])) || isAdmin();
-    }
-
-    // ── moderation_actions: why a listing was hidden / removed (written ONLY by functions/api/moderation.js) ──
-    // The merchant can read the records about his own listings (to see the reasons); nobody can write from a browser.
-    match /moderation_actions/{actionId} {
-      allow read:  if isAdmin() || (isSignedIn() && resource.data.sellerId == request.auth.uid);
-      allow write: if false;
+      allow delete: if (isSellerOwner(resource.data.sellerId) && !resource.data.get('isAffiliate', false)) || isAdmin();
     }
 
     // ── orders ────────────────────────────────────────────────────────────────
@@ -718,10 +706,6 @@ service cloud.firestore {
     // ── stores: one per seller, doc id == seller uid ───────────────────────────
     // The seller edits the storefront fields only. featuredUntil / planId / planName / planRank / verified / rating
     // are written by functions/api/stores.js (service account) or the admin.
-    // A store still carrying the placeholder name cannot be ACTIVE (mirror of js/constants.js isDefaultStoreName / _shared/store-identity.js).
-    function defaultStoreName(n) {
-      return n.trim().lower() in ['متجري','متجرى','متجر','متجر جديد','my store','mystore','my shop','store','new store','shop'];
-    }
     match /stores/{storeId} {
       allow read: if true;
       // A seller may own up to 5 stores: ids are  <uid>  (first store)  and  <uid>_2 … <uid>_5.
@@ -733,7 +717,6 @@ service cloud.firestore {
                     && request.resource.data.keys().hasAll(['ownerId','name','createdAt'])
                     && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
                     && request.resource.data.get('status', 'active') in ['active','paused']
-                    && !(request.resource.data.get('status', 'active') == 'active' && defaultStoreName(request.resource.data.name))
                     && request.resource.data.get('layout', 'grid3') in ['grid3','grid4','list']
                       && request.resource.data.get('theme', 'classic') in ['classic','midnight','minimal','bold','elegant','playful','modern','neon','royal','market','hero','organic','vintage','hud','kids','sport','oled','magazine']
                     && (!('themeColor' in request.resource.data) || request.resource.data.themeColor.matches('^#[0-9a-fA-F]{6}$'))
@@ -754,7 +737,6 @@ service cloud.firestore {
                           && request.resource.data.categories.hasOnly(['fashion','accessories','shoes_bags','sports','electronics','mobiles','home','beauty','food','kids','books','digital','services','auto','health','handmade','other'])))
                       && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
                       && request.resource.data.get('status', 'active') in ['active','paused']
-                      && !(request.resource.data.get('status', 'active') == 'active' && defaultStoreName(request.resource.data.name))
                       && request.resource.data.get('layout', 'grid3') in ['grid3','grid4','list']
                       && request.resource.data.get('theme', 'classic') in ['classic','midnight','minimal','bold','elegant','playful','modern','neon','royal','market','hero','organic','vintage','hud','kids','sport','oled','magazine']
                       && (!('themeColor' in request.resource.data) || request.resource.data.themeColor.matches('^#[0-9a-fA-F]{6}$')));
@@ -801,6 +783,9 @@ service cloud.firestore {
     match /dues_proofs/{pid} {
       allow read:  if isSignedIn() && (request.auth.uid == resource.data.sellerId || isAdmin());
       allow write: if false;
+    }
+    match /dues_links/{lid} {
+      allow read, write: if false;   // server only (secret pay-link tokens)
     }
     match /dues_payments/{pid} {
       allow read:  if isSignedIn() && (request.auth.uid == resource.data.sellerId || isAdmin());

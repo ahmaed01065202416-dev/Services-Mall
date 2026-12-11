@@ -61,8 +61,8 @@ html.dark .dues-tab.on{background:#E2E8F0;color:#0F172A}
 html.dark .dues-wrap .d-text,html.dark .dues-modal .d-text{color:#CBD5E1}
 
 /* admin switches (settings/duesConfig): html classes are set by js/dues.js — defaults are "hidden" so nothing flashes */
-html.trust-off .if-escrow{display:none!important}
-html:not(.trust-off) .if-no-escrow{display:none!important}
+html.escrow-badge-hidden .if-escrow{display:none!important}
+html:not(.escrow-badge-hidden) .if-no-escrow{display:none!important}
 html.pay-online-hidden .if-online{display:none!important}
 html:not(.pay-online-hidden) .if-no-online{display:none!important}
 
@@ -125,3 +125,10 @@ html.dark .sd-ord-details{background:#0B1F1E;border-color:#115E59;color:#99F6E4}
   .svc-searchbar #servicesSort{flex:0 0 auto;width:auto}
 }
 
+/* pay link / QR */
+.dues-qr{display:inline-block;width:180px;height:180px;background:#fff;padding:8px;border:1px solid #E2E8F0;border-radius:12px;vertical-align:top}
+.dues-qr svg{width:100%;height:100%;display:block}
+.dues-linkrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.dues-linkrow input{flex:1;min-width:200px;direction:ltr}
+.dues-paytbl{width:100%;border-collapse:collapse;font-size:13px}
+.dues-paytbl td,.dues-paytbl th{padding:6px 8px;border-bottom:1px solid #E2E8F0;text-align:right}

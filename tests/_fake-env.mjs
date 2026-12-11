@@ -18,6 +18,8 @@ export async function installFake(payme) {
         const ff = f.fieldFilter, cur = d.fields[ff.field.fieldPath]; const want = raw(ff.value), have = cur ? raw(cur) : undefined;
         if (ff.op === 'EQUAL') return have === want;
         if (ff.op === 'GREATER_THAN') return Number(have) > Number(want);
+        if (ff.op === 'GREATER_THAN_OR_EQUAL') return have !== undefined && String(have) >= String(want);
+        if (ff.op === 'LESS_THAN_OR_EQUAL') return have !== undefined && String(have) <= String(want);
         return false;
     };
     const applyWrite = (w, pre) => {

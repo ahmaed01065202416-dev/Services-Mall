@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { installFake } from './_fake-env.mjs';
 import { onRequest as duesApi, activateDuesPayment } from '../functions/api/dues.js';
 import { onRequestPost as callback } from '../functions/api/dues-callback.js';
+import { onRequestPost as linkApi } from '../functions/api/dues-link.js';
 import { hmacHex, verifyRemote, verifySignature, normalizePhone } from '../functions/_shared/dues-online.js';
 import { commissionFor, overrideOf, normalizeConfig } from '../functions/_shared/dues.js';
 
@@ -58,9 +59,12 @@ test('per-merchant commission override beats the global rate', () => {
     assert.equal(commissionFor(cfg, 'products', 200, overrideOf({ commissionOverrideMode: 'percent', commissionOverrideValue: 50 })), 100);
 });
 
-test('payOnline: amount comes from the DB debt, never from the client', async () => {
+test('payOnline: the amount is bounded by the DB debt (never more, partial allowed)', async () => {
     seedSeller('s1', 150);
-    const r = await api('s1', 'payOnline', { phone: '+201099887766', amount: 1 });   // a forged amount is ignored
+    assert.equal((await api('s1', 'payOnline', { amount: 999 })).s, 400);      // can't pay more than the debt (and can't forge a bigger one)
+    assert.equal((await api('s1', 'payOnline', { amount: 0.5 })).s, 400);
+    assert.equal((await api('s1', 'payOnline', { amount: 'abc' })).s, 400);
+    const r = await api('s1', 'payOnline', { phone: '+201099887766' });         // default = the whole debt, read from the DB
     assert.equal(r.s, 200); assert.equal(r.owed, 150); assert.equal(r.payAmount, 150.37); assert.equal(r.url.startsWith('https://pay.example/pay.html?id='), true); assert.equal(r.phoneOnline, true);
     const sent = fx.hooks.paymeCalls.find(c => c.url.endsWith('/api/orders')).body;
     assert.equal(sent.amount, 150); assert.equal(sent.customer_ref, 's1'); assert.equal(sent.merchant.wallet, '01099887766'); assert.equal(sent.merchant.limit, 100); assert.equal(sent.ref_id, r.id); assert.equal(sent.return_url, 'https://mall.example/');
@@ -69,6 +73,17 @@ test('payOnline: amount comes from the DB debt, never from the client', async ()
     const again = await api('s1', 'payOnline', {});   // same debt → same open payment, no second hub order
     assert.equal(again.id, r.id); assert.equal(payRecs('s1').length, 1);
 });
+test('partial payment: pays part, debt drops, store stays blocked until under the limit', async () => {
+    seedSeller('p1', 250);                                   // limit 100: blocked
+    const r = await api('p1', 'payOnline', { amount: 100 }); assert.equal(r.s, 200); assert.equal(r.amount, 100); assert.equal(fx.get('dues_payments/' + r.id).amount, 100);
+    const ord = [...hub.orders.values()].find(o => o.ref_id === r.id); assert.equal(ord.amount, 100); markPaid(ord.id);
+    let x = await cbCall({ event: 'payment.confirmed', kind: 'custom', order_id: ord.id, ref_id: r.id });
+    assert.equal(x.ok, true); assert.equal(x.unblocked, false); assert.equal(fx.get('seller_dues/p1').owed, 150); assert.equal(fx.get('orders/h-p1-1').heldForDues, true);   // 150 ≥ 100 → still blocked
+    const r2 = await api('p1', 'payOnline', { amount: 60 }); const o2 = [...hub.orders.values()].find(o => o.ref_id === r2.id); markPaid(o2.id);
+    x = await cbCall({ event: 'payment.confirmed', kind: 'custom', order_id: o2.id, ref_id: r2.id });
+    assert.equal(x.unblocked, true); assert.equal(fx.get('seller_dues/p1').owed, 90); assert.equal(fx.get('orders/h-p1-1').heldForDues, false);                          // 90 < 100 → active again
+});
+
 test('payOnline: validation + failures', async () => {
     seedSeller('s2', 0.5); assert.equal((await api('s2', 'payOnline', {})).s, 409);
     seedSeller('s3', 200); assert.equal((await api('s3', 'payOnline', { phone: '123' })).s, 400);
@@ -157,6 +172,58 @@ test('admin: set / clear a per-merchant commission; non-admin refused', async ()
     const ov = await api('admin1', 'adminOverview'); assert.deepEqual(ov.sellers.find(x => x.sellerId === 's12').commissionOverride, { mode: 'percent', value: 9 });
     assert.deepEqual((await api('s12', 'myDues')).myCommission, { mode: 'percent', value: 9 });
     await api('admin1', 'adminSetCommission', { sellerId: 's12', mode: 'clear' }); assert.equal((await api('s12', 'myDues')).myCommission, null);
+});
+
+test('revoke: a payment the hub cancelled puts the debt back and re-blocks', async () => {
+    seedSeller('v1', 150); const r = await api('v1', 'payOnline', {}); const ord = [...hub.orders.values()].find(o => o.ref_id === r.id); markPaid(ord.id);
+    await cbCall({ event: 'payment.confirmed', kind: 'custom', order_id: ord.id, ref_id: r.id });
+    assert.equal(fx.get('seller_dues/v1').owed, 0); assert.equal(fx.get('seller_dues/v1').blockedSince, null);
+    const payload = { event: 'payment.revoked', kind: 'custom', order_id: ord.id, ref_id: r.id };
+    const early = await cbCall(payload); assert.equal(early.s, 409); assert.equal(early.reason, 'not_revoked');     // hub still says "paid" → refused
+    assert.equal(fx.get('seller_dues/v1').owed, 0);
+    ord.status = 'revoked';
+    const ok = await cbCall(payload); assert.equal(ok.s, 200); assert.equal(ok.reblocked, true);
+    const d = fx.get('seller_dues/v1'); assert.equal(d.owed, 150); assert.equal(d.totalPaid, 0); assert.ok(d.blockedSince);
+    assert.equal(fx.get('dues_payments/' + r.id).status, 'revoked');
+    assert.equal((await cbCall(payload)).already, true); assert.equal(fx.get('seller_dues/v1').owed, 150);          // replay does not double-add
+    const m = await api('v1', 'myDues'); assert.equal(m.blocked, true);
+});
+test('sandbox payments never settle real debt', async () => {
+    seedSeller('sb1', 150); const r = await api('sb1', 'payOnline', {}); const ord = [...hub.orders.values()].find(o => o.ref_id === r.id); markPaid(ord.id); ord.overrides = { verified: 'sandbox' };
+    assert.equal((await cbCall({ event: 'payment.confirmed', kind: 'custom', order_id: ord.id, ref_id: r.id })).reason, 'sandbox'); assert.equal(fx.get('seller_dues/sb1').owed, 150);
+    env.PAYME_ALLOW_SANDBOX = '1'; assert.equal((await cbCall({ event: 'payment.confirmed', kind: 'custom', order_id: ord.id, ref_id: r.id })).ok, true); delete env.PAYME_ALLOW_SANDBOX;
+});
+test('pay link: secret token → hub payment for the CURRENT debt; revocable', async () => {
+    seedSeller('l1', 150, { sellerName: 'متجر الاختبار' });
+    const lk = await api('l1', 'payLink'); assert.match(lk.url, /^https:\/\/mall\.example\/pay-dues\.html\?t=[A-Za-z0-9_-]{24,}$/);
+    const token = new URL(lk.url).searchParams.get('t'); assert.equal((await api('l1', 'payLink')).url, lk.url);                 // stable
+    const call = t => linkApi({ request: new Request('http://x/api/dues-link', { method: 'POST', body: JSON.stringify({ token: t }) }), env }).then(async x => ({ s: x.status, ...(await x.json()) }));
+    const a = await call(token); assert.equal(a.s, 200); assert.equal(a.owed, 150); assert.equal(a.payAmount, 150.37); assert.equal(a.sellerName, 'متجر الاختبار'); assert.ok(a.url.startsWith('https://pay.example/'));
+    assert.equal((await call('x'.repeat(30))).s, 404); assert.equal((await call('short')).s, 404);
+    const rot = await api('l1', 'payLink', { rotate: true }); assert.notEqual(rot.url, lk.url);
+    assert.equal((await call(token)).s, 404);                                                                                   // old link dead
+    assert.equal((await call(new URL(rot.url).searchParams.get('t'))).s, 200);
+    seedSeller('l2', 0); const lk2 = await api('l2', 'payLink'); assert.equal((await call(new URL(lk2.url).searchParams.get('t'))).clear, true);   // nothing owed
+    const adm = await api('admin1', 'adminPayLink', { sellerId: 'l1' }); assert.equal(adm.url, rot.url); assert.equal((await api('s1', 'adminPayLink', { sellerId: 'l1' })).s, 403);
+});
+test('admin: find a merchant by name', async () => {
+    fx.seed('users/fx1', { displayName: 'محمد التاجر', email: 'm@x' }); fx.seed('users/fx2', { displayName: 'محمود', email: 'k@x' }); fx.seed('users/fx3', { displayName: 'سارة', email: 's@x' });
+    const r = await api('admin1', 'adminFindSeller', { q: 'محم' }); assert.deepEqual(r.users.map(u => u.uid).sort(), ['fx1', 'fx2']);
+    assert.equal((await api('admin1', 'adminFindSeller', { q: 'م' })).s, 400); assert.equal((await api('s1', 'adminFindSeller', { q: 'محم' })).s, 403);
+});
+
+test('registerOrder: personal rate applies + warning when crossing 80% of the limit (once)', async () => {
+    fx.seed('seller_dues/w1', { owed: 55, totalAccrued: 55, totalSales: 550, sellerName: 'متجر', commissionOverrideMode: 'percent', commissionOverrideValue: 10 });
+    fx.seed('services/svc1', { sellerId: 'w1', price: 300, title: 'خدمة', listingType: 'service', sellerName: 'متجر' });
+    for (const id of ['o1', 'o2']) fx.seed('orders/' + id, { buyerId: 'b1', serviceId: 'svc1', listingType: 'service' });
+    const notes = () => [...fx.docs.keys()].filter(k => k.startsWith('notifications/')).map(k => fx.get(k)).filter(n => n.title && n.title.includes('اقتربت'));
+    const r1 = await api('b1', 'registerOrder', { orderId: 'o1' }); assert.equal(r1.ok, true);
+    assert.equal(fx.get('seller_dues/w1').owed, 85);                      // 55 + 10% of 300 = 30 (his own rate, not the global one)
+    assert.equal(notes().length, 1);                                       // 85 ≥ 80% of 100 and 55 was below → warned
+    assert.equal(fx.get('seller_dues/w1').blockedSince, undefined);        // still under the limit → not blocked
+    fx.seed('orders/o3', { buyerId: 'b1', serviceId: 'svc1', listingType: 'service' });
+    await api('b1', 'registerOrder', { orderId: 'o3' });                   // 85 → 115: blocks (the block notice, not another warning)
+    assert.equal(notes().length, 1); assert.ok(fx.get('seller_dues/w1').blockedSince);
 });
 
 test('disabled when the hub is not configured', async () => {

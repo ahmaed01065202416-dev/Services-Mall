@@ -6,7 +6,7 @@
  */
 import { fsGet } from '../_shared/gcp.js';
 import { verifySignature } from '../_shared/dues-online.js';
-import { activateDuesPayment } from './dues.js';
+import { activateDuesPayment, revokeDuesPayment } from './dues.js';
 
 const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const safeId = v => { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_\-]{1,128}$/.test(s) ? s : null; };
@@ -17,12 +17,12 @@ export async function onRequestPost({ request, env }) {
     if (raw.length > 20000) return json(413, { error: 'too_large' });
     if (!await verifySignature(env.PAYME_CALLBACK_SECRET, raw, request.headers.get('x-signature'))) return json(401, { error: 'bad_signature' });
     let b; try { b = JSON.parse(raw); } catch (_) { return json(400, { error: 'bad_json' }); }
-    if (b.event !== 'payment.confirmed' || b.kind !== 'custom') return json(200, { ok: true, ignored: true });
+    if ((b.event !== 'payment.confirmed' && b.event !== 'payment.revoked') || b.kind !== 'custom') return json(200, { ok: true, ignored: true });
     const id = safeId(b.ref_id);
     const rec = id && await fsGet(env, `dues_payments/${id}`).catch(() => null);
     if (!rec || rec.payOrderId !== String(b.order_id)) return json(404, { error: 'unknown_payment' });
     try {
-        const r = await activateDuesPayment(env, rec, 'callback');
+        const r = b.event === 'payment.revoked' ? await revokeDuesPayment(env, rec) : await activateDuesPayment(env, rec, 'callback');
         return json(r.ok ? 200 : 409, r);   // non-2xx ⇒ the hub marks the callback failed and the owner can resend it
     } catch (e) {
         console.error('[dues-callback]', e.message);

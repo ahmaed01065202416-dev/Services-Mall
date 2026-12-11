@@ -40,9 +40,10 @@ export async function verifySignature(secret, rawBody, sig) {
  *  - the base amount equals what the server asked for
  *  - the paid amount = base + 1..99 piasters (the identifier cents the hub adds)
  */
-export function verifyRemote(rec, remote) {
+export function verifyRemote(rec, remote, opts = {}) {
     if (!rec || !remote) return { ok: false, reason: 'no_data' };
     if (remote.status !== 'paid') return { ok: false, reason: 'not_paid' };
+    if (remote.verified === 'sandbox' && !opts.allowSandbox) return { ok: false, reason: 'sandbox' };   // test payments never settle real debt
     if (remote.kind !== 'custom') return { ok: false, reason: 'wrong_kind' };
     if (String(remote.customer_ref) !== String(rec.sellerId)) return { ok: false, reason: 'wrong_merchant' };
     if (String(remote.ref_id || '') !== String(rec.id)) return { ok: false, reason: 'wrong_record' };
