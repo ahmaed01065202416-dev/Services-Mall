@@ -159,6 +159,15 @@
     // Homepage data comes from /api/home-feed via the global fetchHomeFeed() (js/constants.js): same public listings without the
     // multi-MB base64 photos; it returns null on failure so each loader falls back to its previous direct-Firestore path.
 
+    // A load that FAILED must never look like "nothing here": show a neutral message + retry. "لا توجد ..." is only drawn after a
+    // load that finished and really returned zero listings.
+    function _homeLoadFailed(container, retryFn, cols) {
+        if (!container) return;
+        container.innerHTML = `<div class="${cols || 'col-span-full'} text-center py-8"><p class="text-gray-500 text-sm mb-3">تعذّر تحميل القائمة الآن.</p><button type="button" class="px-4 py-2 rounded-xl bg-navy-600 text-white text-sm font-bold" data-home-retry>إعادة المحاولة</button></div>`;
+        const b = container.querySelector('[data-home-retry]'); if (b) b.addEventListener('click', () => { retryFn(); });
+    }
+    const _visibleListing = (d) => !(window.Taxonomy && Taxonomy.isHiddenListing(d));
+
     async function loadFeaturedServices() {
         try {
             const container = document.getElementById('featuredServices');
@@ -177,11 +186,12 @@
             // Filter out product listings client-side (no extra composite
             // index needed) — this section is "custom services" only, real
             // digital products get their own dedicated grid (loadHomeProducts).
-            docs = snap.docs.filter(d => (d.data().listingType||'service') !== 'product');
+            docs = snap.docs.filter(d => (d.data().listingType||'service') !== 'product' && _visibleListing(d.data()));
 
             if (docs.length === 0) {
-                const allSnap = await db.collection(COLLECTIONS.SERVICES).where('active','==',true).limit(20).get();
-                docs = allSnap.docs.filter(d => (d.data().listingType||'service') !== 'product');
+                // newest active listings (same index as the browse page); products are filtered here, not by the query
+                const allSnap = await db.collection(COLLECTIONS.SERVICES).where('active','==',true).orderBy('createdAt','desc').limit(60).get();
+                docs = allSnap.docs.filter(d => (d.data().listingType||'service') !== 'product' && _visibleListing(d.data()));
             }
             }
 
@@ -189,6 +199,7 @@
             _renderFeaturedCards(docs.slice(0,6), container);
         } catch (err) {
             console.warn('[Featured] Error:', err.message);
+            _homeLoadFailed(document.getElementById('featuredServices'), loadFeaturedServices, 'col-span-3');
         }
     }
 
@@ -198,22 +209,21 @@
             const s = { id: doc.id, ...doc.data() };
             const stars = Math.round(s.rating || 0);
             const isInstant = s.orderMode === 'instant';
-            const requestData = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;');
+            const requestData = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;');
             return `
             <div class="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-lg transition-all overflow-hidden flex flex-col cursor-pointer" data-on-click="ServicesManager.openServiceDetail('${s.id}')">
               <div class="relative aspect-video bg-gray-100">
-                <img src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500'}"
+                <img loading="lazy" decoding="async" width="400" height="300" src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500'}"
                   class="w-full h-full object-cover" loading="lazy"
                   data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500'">
-                <span class="absolute top-3 start-3 bg-turquoise-50 text-turquoise-700 text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1">
+${window.ESCROW_ENABLED === true ? `<span class="absolute top-3 start-3 bg-turquoise-50 text-turquoise-700 text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1">
                   <i class="fa-solid fa-shield text-[10px]"></i> ضمان مالي Escrow
-                </span>
+                </span>` : ''}
               </div>
               <div class="p-4 flex flex-col gap-3 flex-1">
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-2">
-                    <img src="${window.safeUrl(s.sellerAvatar) || 'https://ui-avatars.com/api/?name=' + window.encName(s.sellerName||'U')}" class="w-8 h-8 rounded-full object-cover">
-                    <span class="text-xs font-bold text-gray-700">${escapeHtml(s.sellerName || '—')}</span>
+                    ${storeBadgeHtml(s)}
                   </div>
                   <div class="flex items-center gap-1 text-amber-500 text-xs font-bold">
                     ${(s.reviewCount||0) > 0 ? `<i class="fa-solid fa-star"></i><span class="text-gray-900">${Number(s.rating||0).toFixed(1)}</span><span class="text-gray-400 font-normal">(${s.reviewCount})</span>` : `<span class="text-gray-400 font-bold">${AppState.language !== 'en' ? 'جديد' : 'New'}</span>`}
@@ -228,7 +238,7 @@
               <div class="p-4 bg-gray-50/70 flex items-center justify-between border-t border-gray-100">
                 <div>
                   <p class="text-[11px] text-gray-400 leading-none mb-1">يبدأ من</p>
-                  <p class="font-black text-navy-900" data-price-egp="${s.price||0}">${formatCurrency(s.price||0)}</p>
+                  <p class="font-black text-navy-900"${priceAttr(s)}>${priceText(s)}</p>
                 </div>
                 <button data-on-click="event.stopPropagation();${isInstant?'RequestSystem.openInstantModal':'RequestSystem.openRequestModal'}(${requestData})"
                   class="bg-secondary text-white text-xs font-bold px-4 py-2.5 rounded-lg hover:bg-secondary-600 transition flex items-center gap-1.5">
@@ -253,19 +263,19 @@
             } else {
                 const snap = await db.collection(COLLECTIONS.SERVICES)
                     .where('active', '==', true)
-                    .where('listingType', '==', 'product')
-                    .limit(8).get();
-                pdocs = snap.docs;
+                    .orderBy('createdAt', 'desc')
+                    .limit(60).get();
+                pdocs = snap.docs.filter(d => d.data().listingType === 'product' && _visibleListing(d.data())).slice(0, 8);
             }
-            if (!pdocs.length) { container.innerHTML = `<p class="text-gray-400 col-span-4 text-center py-8">لا توجد منتجات بعد</p>`; return; }
+            if (!pdocs.length) { container.innerHTML = `<p class="text-gray-400 col-span-4 text-center py-8">لم تُضَف منتجات بعد — كن أول من يعرض منتجه هنا.</p>`; return; }
             const isAr = AppState.language !== 'en';
             container.innerHTML = pdocs.map(doc => {
                 const s = { id: doc.id, ...doc.data() };
-                const cartData = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||0,orderRules:s.orderRules||'',structuredFields:s.structuredFields||[]}).replace(/"/g,'&quot;');
+                const cartData = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0,orderRules:s.orderRules||'',structuredFields:s.structuredFields||[]}).replace(/"/g,'&quot;');
                 return `
                 <div class="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-lg transition-all overflow-hidden flex flex-col cursor-pointer" data-on-click="ServicesManager.openServiceDetail('${s.id}')">
                   <div class="relative aspect-video bg-gray-100">
-                    <img src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500'}"
+                    <img loading="lazy" decoding="async" width="400" height="300" src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500'}"
                       class="w-full h-full object-cover" loading="lazy"
                       data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500'">
                     <span class="absolute top-3 start-3 bg-turquoise-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1">
@@ -274,13 +284,13 @@
                   </div>
                   <div class="p-4 flex flex-col gap-2 flex-1">
                     <div class="flex items-center justify-between">
-                      <span class="text-xs text-gray-400 font-bold">${escapeHtml(s.sellerName||'—')}</span>
+                      ${storeBadgeHtml(s)}
                       <div class="flex items-center gap-1 text-amber-500 text-xs font-bold">${(s.reviewCount||0) > 0 ? `<i class="fa-solid fa-star"></i><span class="text-gray-900">${Number(s.rating||0).toFixed(1)}</span><span class="text-gray-400 font-normal">(${s.reviewCount})</span>` : `<span class="text-gray-400 font-bold">${AppState.language !== 'en' ? 'جديد' : 'New'}</span>`}</div>
                     </div>
                     <h3 class="font-black text-gray-900 text-sm leading-snug line-clamp-2">${escapeHtml(s.title||'—')}</h3>
                   </div>
                   <div class="p-4 bg-gray-50/70 flex items-center justify-between border-t border-gray-100">
-                    <span class="font-black text-navy-900" data-price-egp="${s.price||0}">${formatCurrency(s.price||0)}</span>
+                    <span class="font-black text-navy-900"${priceAttr(s)}>${priceText(s)}</span>
                     <button data-on-click="event.stopPropagation();RequestSystem.openProductOrderModal(${cartData})"
                       class="bg-turquoise-600 text-white text-xs font-bold px-4 py-2.5 rounded-lg hover:bg-turquoise-700 transition flex items-center gap-1.5">
                       <i class="fa-solid fa-cart-shopping"></i>${isAr?'شراء فوري':'Buy now'}
@@ -290,6 +300,7 @@
             }).join('');
         } catch (err) {
             console.warn('[loadHomeProducts] Error:', err.message);
+            _homeLoadFailed(document.getElementById('homeProductsGrid'), loadHomeProducts, 'col-span-4');
         }
     }
 
@@ -435,8 +446,8 @@
                 const actionBtn = s.dropship
                     ? `<button data-on-click="ServicesManager.openServiceDetail('${s.id}')" class="w-full bg-turquoise-600 text-white text-xs font-bold py-2 rounded-xl hover:bg-turquoise-700 transition">${AppState.language !== 'en' ? 'اشترِ الآن' : 'Buy now'}</button>`
                     : isProduct
-                    ? `<button data-on-click="addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})" class="w-full bg-turquoise-600 text-white text-xs font-bold py-2 rounded-xl hover:bg-turquoise-700 transition">أضف للسلة</button>`
-                    : `<button data-on-click="RequestSystem.openRequestModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;')})" class="w-full bg-secondary text-white text-xs font-bold py-2 rounded-xl hover:bg-secondary-600 transition">اطلب الآن</button>`;
+                    ? `<button data-on-click="addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})" class="w-full bg-turquoise-600 text-white text-xs font-bold py-2 rounded-xl hover:bg-turquoise-700 transition">أضف للسلة</button>`
+                    : `<button data-on-click="RequestSystem.openRequestModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;')})" class="w-full bg-secondary text-white text-xs font-bold py-2 rounded-xl hover:bg-secondary-600 transition">اطلب الآن</button>`;
                 return `
                 <div class="flex-shrink-0 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden hover:shadow-lg transition-shadow" data-style="width:220px">
                   <div class="relative h-32 bg-gray-100">
@@ -642,7 +653,7 @@
                   <i class="fa-solid fa-credit-card"></i> ${isAr ? 'سياسة الدفع والاسترداد' : 'Payment & Refund Policy'}
                 </h3>
                 <ul class="space-y-2 list-none">
-                  <li class="flex items-start gap-2"><i class="fa-solid fa-circle-check text-green-500 mt-0.5 flex-shrink-0"></i><span>${isAr ? 'يتم تحويل المبلغ لحساب الضمان (Escrow) فور الدفع.' : 'Payment is transferred to escrow immediately upon checkout.'}</span></li>
+                  <li class="flex items-start gap-2"><i class="fa-solid fa-circle-check text-green-500 mt-0.5 flex-shrink-0"></i><span>${window.ESCROW_ENABLED === true ? (isAr ? 'يتم تحويل المبلغ لحساب الضمان (Escrow) فور الدفع.' : 'Payment is transferred to escrow immediately upon checkout.') : (isAr ? 'الدفع مباشرة بينك وبين التاجر بالوسيلة التي يحددها، والمنصة ليست طرفاً فيه.' : 'You pay the merchant directly by the method they set; the platform is not a party to the payment.')}</span></li>
                   <li class="flex items-start gap-2"><i class="fa-solid fa-circle-check text-green-500 mt-0.5 flex-shrink-0"></i><span>${isAr ? 'يمكن طلب الاسترداد قبل بدء تنفيذ الخدمة.' : 'Refunds can be requested before service delivery begins.'}</span></li>
                   <li class="flex items-start gap-2"><i class="fa-solid fa-circle-xmark text-red-500 mt-0.5 flex-shrink-0"></i><span>${isAr ? 'لا يمكن الاسترداد بعد تسليم الخدمة واعتماد المشتري للتسليم.' : 'No refunds after service delivery is confirmed by the buyer.'}</span></li>
                   <li class="flex items-start gap-2"><i class="fa-solid fa-circle-check text-green-500 mt-0.5 flex-shrink-0"></i><span>${isAr ? 'يحق للمشتري رفع نزاع خلال 7 أيام من التسليم.' : 'Buyers may raise a dispute within 7 days of delivery.'}</span></li>
@@ -788,257 +799,51 @@
             setTimeout(() => BlogEngine.renderBlogList('home-blog-grid', { limit: 3 }), 300);
           }
           if (page === 'admin' && AppState.currentUser && AppState.currentUser.role === 'admin') {
-            setTimeout(() => { if(window.AdminAI) AdminAI.loadPosts(); }, 200);
+            AdminTools.ensure().then(() => { if (window.AdminAI) AdminAI.loadPosts(); }).catch(() => {});
           }
         };
 
-        // ── Admin AI Module ──────────────────────────────────────────────────
-        window.AdminAI = (function() {
-          var self = {
-            _activeTab: 'posts',
-
-            // ── Admin token fetch helper ────────────────────────────────────
-            _fetchAI: async function(body) {
-              // The ADMIN_SECRET header is optional — Function skips the check if ADMIN_SECRET env is not set
-              var headers = { 'Content-Type': 'application/json' };
-              // Send the real Firebase ID token — the server verifies it and checks
-              // the account is an admin (a bare uid is public and is NOT accepted).
-              try {
-                if (window.auth && window.auth.currentUser) {
-                  headers['Authorization'] = 'Bearer ' + (await window.auth.currentUser.getIdToken());
-                }
-              } catch (e) { console.warn('[AdminAI] could not get ID token', e); }
-              var res = await fetch('/api/ai-generate', {
-                method: 'POST',
-                headers: headers,
-                body: JSON.stringify(body),
-              });
-              return res.json();
+        // ── Admin tools (AI articles · topic bank · auto-publish · SEO tools · checklist · articles panel) ──
+        // None of it is in the public HTML/JS. It is fetched on demand from /api/admin-tool, which re-verifies the admin on the server.
+        window.AdminTools = (function () {
+          var pBlog = null, pDash = null;
+          function isAdmin() { var u = window.AppState && AppState.currentUser; return !!(u && u.role === 'admin' && window.auth && window.auth.currentUser); }
+          function ticket() {
+            return window.auth.currentUser.getIdToken().then(function (tok) {
+              return fetch('/api/admin-tool', { method: 'POST', headers: { Authorization: 'Bearer ' + tok } });
+            }).then(function (r) { if (!r.ok) throw new Error('forbidden'); return r.json(); });
+          }
+          function load(name, tk) { return fetch('/api/admin-tool?name=' + name + '&ticket=' + encodeURIComponent(tk), { cache: 'no-store' }); }
+          function script(name, tk) {
+            return new Promise(function (ok, bad) {
+              var s = document.createElement('script'); s.src = '/api/admin-tool?name=' + name + '&ticket=' + encodeURIComponent(tk);
+              s.onload = ok; s.onerror = function () { bad(new Error('load ' + name)); }; document.head.appendChild(s);
+            });
+          }
+          return {
+            // blog / AI articles / SEO tools page
+            ensure: function () {
+              if (!isAdmin()) return Promise.reject(new Error('not admin'));
+              if (pBlog) return pBlog;
+              pBlog = ticket().then(function (t) {
+                return load('blog-admin.html', t.ticket).then(function (r) { if (!r.ok) throw new Error('forbidden'); return r.text(); }).then(function (html) {
+                  var host = document.getElementById('page-admin'); if (host) host.innerHTML = html;
+                  return script('admin-ai.js', t.ticket);
+                }).then(function () { return script('seo-admin.js', t.ticket); });
+              }).catch(function (e) { pBlog = null; console.warn('[AdminTools]', e && e.message); throw e; });
+              return pBlog;
             },
-
-            tab: function(name, btn) {
-              ['posts','ai','seo'].forEach(function(t) {
-                var panel = document.getElementById('admin-tab-'+t);
-                var b     = document.getElementById('tab-'+t+'-btn');
-                if (panel) panel.classList.toggle('hidden', t !== name);
-                if (b) {
-                  b.classList.toggle('bg-navy-600',   t === name);
-                  b.classList.toggle('text-white',     t === name);
-                  b.classList.toggle('shadow-glow',    t === name);
-                  b.classList.toggle('bg-white',       t !== name);
-                  b.classList.toggle('text-gray-600',  t !== name);
-                  b.classList.toggle('border',         t !== name);
-                  b.classList.toggle('border-gray-200',t !== name);
-                }
-              });
-              self._activeTab = name;
-              if (name === 'posts') self.loadPosts();
-              if (name === 'ai')    self.loadTopics();
-              if (name === 'seo')   self.renderSEOChecklist();
-            },
-
-            loadPosts: async function() {
-              if (!window.db) return;
-              var tbody = document.getElementById('admin-posts-tbody');
-              var label = document.getElementById('posts-count-label');
-              if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-gray-400"><i class="fa-solid fa-spinner fa-spin"></i> جاري التحميل...</td></tr>';
-              try {
-                var snap = await window.db.collection('blog_posts').orderBy('createdAt','desc').limit(60).get();
-                var all  = snap.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); });
-                var statPosts = document.getElementById('stat-posts');
-                var statAi    = document.getElementById('stat-ai');
-                var statViews = document.getElementById('stat-views');
-                var statPub   = document.getElementById('stat-pub');
-                if (statPosts) statPosts.textContent = all.length;
-                if (statAi)    statAi.textContent    = all.filter(function(p){ return p.aiGenerated; }).length;
-                if (statViews) statViews.textContent = all.reduce(function(s,p){ return s+(p.views||0); },0).toLocaleString('ar-EG');
-                if (statPub)   statPub.textContent   = all.filter(function(p){ return p.published; }).length;
-                if (label) label.textContent = all.length + ' مقال';
-                if (!tbody) return;
-                if (all.length === 0) {
-                  tbody.innerHTML = '<tr><td colspan="5" class="text-center py-12 text-gray-400">لا توجد مقالات — ولّد أول مقال من تبويب AI</td></tr>';
-                  return;
-                }
-                // rows built via DOM
-                all.forEach(function(p) {
-                  var pubClass = p.published
-                    ? 'bg-green-100 text-green-700 hover:bg-red-100 hover:text-red-600'
-                    : 'bg-gray-100 text-gray-600 hover:bg-green-100 hover:text-green-700';
-                  var pubLabel = p.published ? '✅ منشور' : '⏸ موقوف';
-                  var safeTitle = (p.title||'').slice(0,20).replace(/'/g,'');
-                  // Use data attributes to avoid quote nesting issues
-                  var tr = document.createElement('tr');
-                  tr.className = 'hover:bg-gray-50 transition border-b border-gray-50';
-                  tr.innerHTML = '<td class="px-4 py-3 max-w-xs"><p class="font-bold text-gray-900 text-sm truncate">' + (p.title||'') + '</p><p class="text-xs text-gray-400 font-mono">' + (p.slug||'').slice(0,28) + '</p></td>'
-                    + '<td class="px-4 py-3 hidden sm:table-cell"><span class="bg-navy-100 text-navy-700 text-xs font-bold px-2 py-0.5 rounded-full">' + (p.category||'').replace(/-/g,' ') + '</span></td>'
-                    + '<td class="px-4 py-3"><button data-id="' + p.id + '" data-pub="' + (!p.published) + '" data-title="' + safeTitle + '" class="admin-toggle-pub text-xs font-bold px-3 py-1 rounded-full transition ' + pubClass + '">' + pubLabel + '</button></td>'
-                    + '<td class="px-4 py-3 hidden md:table-cell text-gray-500 font-mono text-sm">' + ((p.views||0).toLocaleString()) + '</td>'
-                    + '<td class="px-4 py-3"><div class="flex gap-2"><a href="/blog/' + p.slug + '" target="_blank" class="w-8 h-8 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center hover:bg-blue-100 transition" title="عرض"><i class="fa-solid fa-eye text-xs"></i></a>'
-                    + '<button data-del-id="' + p.id + '" class="admin-del-post w-8 h-8 bg-red-50 text-red-500 rounded-lg flex items-center justify-center hover:bg-red-100 transition" title="حذف"><i class="fa-solid fa-trash text-xs"></i></button></div></td>';
-                  tbody.appendChild(tr);
-                });
-                // Event delegation for toggle/delete buttons
-                tbody.addEventListener('click', function(e) {
-                  var toggleBtn = e.target.closest('.admin-toggle-pub');
-                  var deleteBtn = e.target.closest('.admin-del-post');
-                  if (toggleBtn) {
-                    window.AdminAI.togglePublish(toggleBtn.dataset.id, toggleBtn.dataset.pub === 'true', toggleBtn.dataset.title);
-                  }
-                  if (deleteBtn) {
-                    window.AdminAI.deletePost(deleteBtn.dataset.delId);
-                  }
-                });
-              } catch(err) {
-                if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-red-400">خطأ: '+err.message+'</td></tr>';
-              }
-            },
-
-            togglePublish: async function(id, newVal, title) {
-              try {
-                await window.db.collection('blog_posts').doc(id).update({
-                  published: newVal,
-                  updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
-                showToast((newVal ? '✅ تم نشر ' : '⏸ تم إيقاف ') + '"' + title + '"', newVal ? 'success' : 'info');
-                self.loadPosts();
-              } catch(e) { showToast('خطأ: ' + e.message, 'error'); }
-            },
-
-            deletePost: async function(id) {
-              if (!confirm('حذف هذا المقال نهائياً؟')) return;
-              try {
-                await window.db.collection('blog_posts').doc(id).delete();
-                showToast('🗑️ تم حذف المقال', 'success');
-                self.loadPosts();
-              } catch(e) { showToast('خطأ: ' + e.message, 'error'); }
-            },
-
-            loadTopics: async function() {
-              var container = document.getElementById('topics-bank');
-              if (!container) return;
-              try {
-                var data   = await self._fetchAI({action:'topics'});
-                var topics = data.topics || [];
-                var frag = document.createDocumentFragment();
-                topics.forEach(function(t) {
-                  var btn = document.createElement('button');
-                  btn.className = 'text-xs bg-gray-100 hover:bg-navy-100 hover:text-navy-700 text-gray-600 px-3 py-1.5 rounded-full font-medium transition cursor-pointer border border-transparent hover:border-navy-300';
-                  btn.textContent = t;
-                  btn.addEventListener('click', function() {
-                    var inp = document.getElementById('ai-topic-input');
-                    if (inp) inp.value = t;
-                  });
-                  frag.appendChild(btn);
-                });
-                container.innerHTML = '';
-                container.appendChild(frag);
-              } catch(e) {
-                container.innerHTML = '<p class="text-xs text-gray-400">أضف GEMINI_API_KEY في Cloudflare Pages Environment Variables</p>';
-              }
-            },
-
-            generate: async function() {
-              // ── Admin-only guard ──────────────────────────────────────────
-              if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
-                showToast('🚫 ' + (AppState.language !== 'en' ? 'توليد المقالات للمسؤولين فقط' : 'Article generation is admin-only'), 'error');
-                return;
-              }
-              var btn     = document.getElementById('ai-gen-btn');
-              var btnText = document.getElementById('ai-gen-btn-text');
-              var result  = document.getElementById('ai-result');
-              var topicEl = document.getElementById('ai-topic-input');
-              var countEl = document.getElementById('ai-count-select');
-              var topic   = topicEl ? topicEl.value.trim() : '';
-              var count   = countEl ? parseInt(countEl.value) || 1 : 1;
-              if (btn) btn.disabled = true;
-              if (btnText) btnText.textContent = 'جاري التوليد...';
-              if (result) {
-                result.classList.remove('hidden');
-                result.className = 'rounded-xl p-4 text-sm font-medium bg-yellow-50 border border-yellow-200 text-yellow-800';
-                result.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>يتم توليد المقال... قد يستغرق 20-40 ثانية';
-              }
-              try {
-                var body = topic ? {action:'generate', topic:topic} : {action:'bulk', count:count};
-                var data = await self._fetchAI(body);
-                if (data.success) {
-                  var n = (data.results && data.results.length) || 1;
-                  if (result) {
-                    result.className = 'rounded-xl p-4 text-sm font-medium bg-green-50 border border-green-200 text-green-800';
-                    result.innerHTML = '✅ تم توليد ' + n + ' مقال بنجاح! سيظهر في قائمة المقالات.';
-                  }
-                  self.loadPosts();
-                  if (window.trackEvent) trackEvent('ai_generate', 'admin', 'count_' + n);
-                } else {
-                  if (result) {
-                    result.className = 'rounded-xl p-4 text-sm font-medium bg-red-50 border border-red-200 text-red-700';
-                    result.innerHTML = '❌ خطأ: ' + (data.error || 'مجهول') + '<br><small>تأكد من إضافة GEMINI_API_KEY في Cloudflare Pages Environment Variables</small>';
-                  }
-                }
-              } catch(e) {
-                if (result) {
-                  result.className = 'rounded-xl p-4 text-sm font-medium bg-red-50 border border-red-200 text-red-700';
-                  result.innerHTML = '❌ ' + e.message;
-                }
-              } finally {
-                if (btn) btn.disabled = false;
-                if (btnText) btnText.textContent = 'ابدأ التوليد';
-              }
-            },
-
-            generateOne: async function() {
-              // ── Admin-only guard ──────────────────────────────────────────
-              if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
-                showToast('🚫 ' + (AppState.language !== 'en' ? 'توليد المقالات للمسؤولين فقط' : 'Article generation is admin-only'), 'error');
-                return;
-              }
-              var btn = document.getElementById('admin-gen-btn');
-              if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جاري التوليد...'; }
-              try {
-                var data = await self._fetchAI({action:'generate'});
-                if (data.success) {
-                  showToast('✅ تم توليد: ' + (data.title||'').slice(0,40) + '…', 'success');
-                  self.loadPosts();
-                } else {
-                  showToast('❌ ' + (data.error||'خطأ'), 'error');
-                }
-              } catch(e) {
-                showToast('❌ ' + e.message, 'error');
-              } finally {
-                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> توليد مقال AI الآن'; }
-              }
-            },
-
-            renderSEOChecklist: function() {
-              var el = document.getElementById('seo-checklist');
-              if (!el) return;
-              var checks = [
-                {done:true,  label:'Google Site Verification مضاف'},
-                {done:true,  label:'Sitemap.xml ثابت موجود'},
-                {done:true,  label:'Sitemap ديناميكي من Firestore'},
-                {done:true,  label:'robots.txt محسن'},
-                {done:true,  label:'Meta tags ديناميكية لكل مقال'},
-                {done:true,  label:'Open Graph + Twitter Cards'},
-                {done:true,  label:'JSON-LD Structured Data'},
-                {done:true,  label:'توليد محتوى تلقائي يومي'},
-                {done:true,  label:'نظام مدونة ديناميكي من Firestore'},
-                {done:false, label:'أضف GEMINI_API_KEY في Cloudflare Env Vars'},
-                {done:false, label:'أضف UNSPLASH_ACCESS_KEY للصور'},
-                {done:false, label:'ربط Google Analytics'},
-                {done:false, label:'تقديم طلب Google AdSense'}
-              ];
-              var html = '';
-              checks.forEach(function(c) {
-                var iconClass = c.done ? 'fa-circle-check text-green-500' : 'fa-circle-xmark text-red-400';
-                var textClass = c.done ? 'text-gray-700' : 'text-gray-400';
-                html += '<div class="flex items-start gap-3 py-2 border-b border-gray-50 last:border-0">'
-                  + '<i class="fa-solid '+iconClass+' mt-0.5 flex-shrink-0"></i>'
-                  + '<span class="text-sm '+textClass+'">'+c.label+'</span></div>';
-              });
-              el.innerHTML = html;
+            // the admin console (adminTab + all admin screens)
+            ensureDashboard: function () {
+              if (!isAdmin()) return Promise.reject(new Error('not admin'));
+              if (pDash) return pDash;
+              pDash = ticket().then(function (t) { return script('admin-dashboard.js', t.ticket); })
+                .catch(function (e) { pDash = null; console.warn('[AdminTools]', e && e.message); throw e; });
+              return pDash;
             }
           };
-          return self;
         })();
+
         // Init admin when navigating to admin page (handled above)
         
 

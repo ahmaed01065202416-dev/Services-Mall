@@ -1,0 +1,200 @@
+
+  <div class="max-w-7xl mx-auto px-4 py-8">
+
+    <!-- Header -->
+    <div class="flex items-center justify-between mb-8 flex-wrap gap-4">
+      <div>
+        <h2 class="text-2xl font-black text-gray-900 flex items-center gap-3">
+          <div class="w-10 h-10 bg-gradient-to-br from-navy-600 to-purple-600 rounded-xl flex items-center justify-center">
+            <i class="fa-solid fa-gauge text-white text-sm"></i>
+          </div>
+          لوحة التحكم
+        </h2>
+        <p class="text-gray-500 text-sm mt-1">إدارة المحتوى والـ SEO والذكاء الاصطناعي</p>
+      </div>
+      <button data-on-click="AdminAI.generateOne()" id="admin-gen-btn"
+        class="btn-primary text-sm flex items-center gap-2 px-5 py-3">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        توليد مقال AI الآن
+      </button>
+    </div>
+
+    <!-- Free-sale panel switch (admin) -->
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-card p-5 mb-6 flex items-center justify-between flex-wrap gap-3">
+      <div>
+        <p class="font-black text-gray-900">لوحة البيع الحر</p>
+        <p class="text-xs text-gray-500 mt-0.5">الحالة: <span id="legacySwitchState" class="font-bold">—</span></p>
+      </div>
+      <div class="flex gap-2 flex-wrap">
+        <button id="legacySwitchBtn" data-on-click="LegacyPanelSwitch.toggle()" class="btn-primary text-sm px-5 py-2.5">—</button>
+        <button data-on-click="navigateTo('dashboard')" class="text-sm px-5 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-700 font-bold hover:bg-gray-50">فتح لوحة الأدمن الكاملة</button>
+      </div>
+    </div>
+
+    <!-- Stats Row -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8" id="admin-stats">
+      <div class="bg-white rounded-2xl p-5 border border-gray-100 shadow-card">
+        <div class="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center mb-3"><i class="fa-solid fa-newspaper text-blue-600"></i></div>
+        <p class="text-2xl font-black text-gray-900" id="stat-posts">—</p>
+        <p class="text-xs text-gray-500 mt-0.5">إجمالي المقالات</p>
+      </div>
+      <div class="bg-white rounded-2xl p-5 border border-gray-100 shadow-card">
+        <div class="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center mb-3"><i class="fa-solid fa-robot text-purple-600"></i></div>
+        <p class="text-2xl font-black text-gray-900" id="stat-ai">—</p>
+        <p class="text-xs text-gray-500 mt-0.5">مُنشأة بـ AI</p>
+      </div>
+      <div class="bg-white rounded-2xl p-5 border border-gray-100 shadow-card">
+        <div class="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center mb-3"><i class="fa-solid fa-eye text-green-600"></i></div>
+        <p class="text-2xl font-black text-gray-900" id="stat-views">—</p>
+        <p class="text-xs text-gray-500 mt-0.5">إجمالي المشاهدات</p>
+      </div>
+      <div class="bg-white rounded-2xl p-5 border border-gray-100 shadow-card">
+        <div class="w-10 h-10 bg-amber-100 rounded-xl flex items-center justify-center mb-3"><i class="fa-solid fa-check-circle text-amber-600"></i></div>
+        <p class="text-2xl font-black text-gray-900" id="stat-pub">—</p>
+        <p class="text-xs text-gray-500 mt-0.5">منشورة</p>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex gap-2 mb-6 overflow-x-auto pb-1">
+      <button data-on-click="AdminAI.tab('posts',this)"  id="tab-posts-btn"  class="admin-tab-btn active flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap bg-navy-600 text-white shadow-glow">
+        <i class="fa-solid fa-newspaper"></i> المقالات
+      </button>
+      <button data-on-click="AdminAI.tab('ai',this)"     id="tab-ai-btn"     class="admin-tab-btn flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap bg-white text-gray-600 border border-gray-200 hover:border-navy-400 transition">
+        <i class="fa-solid fa-robot"></i> <span class="flex items-center gap-1.5">توليد AI <span class="bg-purple-100 text-purple-700 text-xs px-1.5 py-0.5 rounded-full">Admin</span></span>
+      </button>
+      <button data-on-click="AdminAI.tab('seo',this)"    id="tab-seo-btn"    class="admin-tab-btn flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap bg-white text-gray-600 border border-gray-200 hover:border-navy-400 transition">
+        <i class="fa-solid fa-magnifying-glass"></i> SEO
+      </button>
+    </div>
+
+    <!-- Tab: Posts -->
+    <div id="admin-tab-posts">
+      <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-card">
+        <div class="p-4 border-b border-gray-100 flex items-center justify-between">
+          <h3 class="font-black text-gray-900">المقالات</h3>
+          <span class="text-xs text-gray-400" id="posts-count-label">تحميل...</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm" id="admin-posts-table">
+            <thead class="bg-gray-50">
+              <tr>
+                <th class="text-right px-4 py-3 font-bold text-gray-600">العنوان</th>
+                <th class="text-right px-4 py-3 font-bold text-gray-600 hidden sm:table-cell">التصنيف</th>
+                <th class="text-right px-4 py-3 font-bold text-gray-600">الحالة</th>
+                <th class="text-right px-4 py-3 font-bold text-gray-600 hidden md:table-cell">مشاهدات</th>
+                <th class="text-right px-4 py-3 font-bold text-gray-600">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="admin-posts-tbody">
+              <tr><td colspan="5" class="text-center py-10 text-gray-400">جاري التحميل...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: AI Generator -->
+    <div id="admin-tab-ai" class="hidden">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl border border-gray-100 p-6 shadow-card">
+          <h3 class="font-black text-lg text-gray-900 mb-2 flex items-center gap-2">
+            <i class="fa-solid fa-wand-magic-sparkles text-purple-600"></i>
+            توليد مقال بالذكاء الاصطناعي
+          </h3>
+          <p class="text-sm text-gray-500 mb-5">يستخدم Gemini Flash أو GPT-4o-mini — مقال SEO كامل 1500-2000 كلمة</p>
+
+          <div class="mb-4">
+            <label class="block text-xs font-bold text-gray-600 mb-1.5">موضوع مخصص (اختياري)</label>
+            <input type="text" id="ai-topic-input" placeholder="مثال: أفضل أدوات التسويق 2025"
+              class="form-input text-sm" />
+            <p class="text-xs text-gray-400 mt-1">اتركه فارغاً لاختيار موضوع تلقائي</p>
+          </div>
+
+          <div class="mb-5">
+            <label class="block text-xs font-bold text-gray-600 mb-1.5">عدد المقالات (للتوليد الجماعي)</label>
+            <select id="ai-count-select" class="form-input text-sm">
+              <option value="1">مقال واحد</option>
+              <option value="2">2 مقالات</option>
+              <option value="3">3 مقالات</option>
+              <option value="5">5 مقالات</option>
+            </select>
+          </div>
+
+          <button data-on-click="AdminAI.generate()" id="ai-gen-btn"
+            class="btn-primary w-full py-3.5 text-sm mb-3">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span id="ai-gen-btn-text">ابدأ التوليد</span>
+          </button>
+
+          <div id="ai-result" class="hidden rounded-xl p-4 text-sm font-medium"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-gray-100 p-6 shadow-card">
+          <h3 class="font-black text-lg text-gray-900 mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-list text-navy-600"></i>
+            بنك المواضيع
+          </h3>
+          <p class="text-xs text-gray-500 mb-4">انقر على أي موضوع لاستخدامه:</p>
+          <div class="flex flex-wrap gap-2" id="topics-bank">
+            <div class="text-gray-400 text-sm">جاري التحميل...</div>
+          </div>
+
+          <div class="mt-5 p-4 bg-purple-50 border border-purple-100 rounded-xl">
+            <p class="text-sm font-bold text-purple-800 flex items-center gap-2 mb-1">
+              <i class="fa-solid fa-clock"></i> نشر تلقائي يومي
+            </p>
+            <p class="text-xs text-purple-600">يتم توليد 2 مقالات تلقائياً كل يوم الساعة 9 صباحاً (القاهرة) ونشرها مباشرة.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: SEO -->
+    <div id="admin-tab-seo" class="hidden">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl border border-gray-100 p-6 shadow-card">
+          <h3 class="font-black text-lg text-gray-900 mb-5 flex items-center gap-2">
+            <i class="fa-solid fa-sitemap text-navy-600"></i> أدوات SEO
+          </h3>
+          <div class="space-y-3">
+            <a href="/sitemap.xml" target="_blank"
+              class="flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 transition border border-gray-100">
+              <i class="fa-solid fa-sitemap text-navy-500 w-5"></i>
+              <span class="text-sm font-medium flex-1">Sitemap XML ثابت</span>
+              <i class="fa-solid fa-external-link text-gray-300 text-xs"></i>
+            </a>
+            <a href="/sitemap-live.xml" target="_blank"
+              class="flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 transition border border-gray-100">
+              <i class="fa-solid fa-bolt text-purple-500 w-5"></i>
+              <span class="text-sm font-medium flex-1">Sitemap ديناميكي (Firestore)</span>
+              <i class="fa-solid fa-external-link text-gray-300 text-xs"></i>
+            </a>
+            <a href="/robots.txt" target="_blank"
+              class="flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 transition border border-gray-100">
+              <i class="fa-solid fa-robot text-gray-500 w-5"></i>
+              <span class="text-sm font-medium flex-1">robots.txt</span>
+              <i class="fa-solid fa-external-link text-gray-300 text-xs"></i>
+            </a>
+            <a href="https://search.google.com/search-console" target="_blank" rel="noopener"
+              class="flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 transition border border-gray-100">
+              <i class="fa-brands fa-google text-red-500 w-5"></i>
+              <span class="text-sm font-medium flex-1">Google Search Console</span>
+              <i class="fa-solid fa-external-link text-gray-300 text-xs"></i>
+            </a>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-gray-100 p-6 shadow-card">
+          <h3 class="font-black text-lg text-gray-900 mb-5 flex items-center gap-2">
+            <i class="fa-solid fa-check-circle text-green-500"></i> قائمة تدقيق SEO
+          </h3>
+          <div class="space-y-2" id="seo-checklist">
+            <div class="text-gray-400 text-sm">جاري التحميل...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminContent"></div>
+  </div>

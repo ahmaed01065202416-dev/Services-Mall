@@ -19,6 +19,7 @@
  *  slaSweep              cron (X-Admin-Token)→ late-to-ship reminders
  * ============================================================================
  */
+import { isDefaultStoreName } from '../_shared/store-identity.js';
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, rtdbUpdate } from '../_shared/gcp.js';
 import { getDropshipSettings, minAllowedPrice, syncListings } from '../_shared/dropship.js';
 import { timingSafeEqual } from './payment.js';
@@ -210,10 +211,11 @@ async function startMarketer(body, env, auth) {
     // First store lives at stores/{uid} (same id scheme as StoresManager.createStore). Never overwrite an existing one.
     let storeCreated = false;
     if (!(await fsGet(env, `stores/${auth.uid}`))) {
-        const name = clean(body.storeName, 60) || clean(user.name || user.displayName, 40) || 'متجري';
+        // never fall back to the account owner's personal name: a store the owner has not named stays PAUSED under the placeholder
+        const name = clean(body.storeName, 60) || 'متجري';
         if (name.length < 2) throw err(400, 'اكتب اسم المتجر');
         if (LEAK.test(name)) throw err(400, 'ممنوع وضع بيانات تواصل في اسم المتجر');
-        await fsSet(env, `stores/${auth.uid}`, { ownerId: auth.uid, name, description: '', logo: '', country: 'EG', city: '', status: 'active', themeColor: '#0f172a', layout: 'grid3', theme: 'classic', isMarketerStore: true, createdAt: now, updatedAt: now });
+        await fsSet(env, `stores/${auth.uid}`, { ownerId: auth.uid, name, description: '', logo: '', country: 'EG', city: '', status: isDefaultStoreName(name) ? 'paused' : 'active', themeColor: '#0f172a', layout: 'grid3', theme: 'classic', isMarketerStore: true, createdAt: now, updatedAt: now });
         storeCreated = true;
     }
     return { role: 'seller', storeCreated };

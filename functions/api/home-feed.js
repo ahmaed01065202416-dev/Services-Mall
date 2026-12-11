@@ -14,7 +14,9 @@
  * whitelist of public profile fields, platform = the `settings/platform` doc that firestore.rules already makes
  * publicly readable.
  */
-import { fsQuery, fsGet } from '../_shared/gcp.js';
+import { fsGet } from '../_shared/gcp.js';
+import { activeListings, listStores, pickHomeSections } from '../_shared/public-listings.js';
+import { applyStoreIdentity } from '../_shared/store-identity.js';
 import { edgeCached } from '../_shared/edge-cache.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' };
@@ -47,15 +49,19 @@ export function serviceCover(doc) {
     return SAFE_HTTPS.test(first) ? first : '';
 }
 
+// Owner / account personal data that must never be part of a public listing payload (the public identity is the STORE: see _shared/store-identity.js).
+const OWNER_PRIVATE = ['sellerEmail', 'sellerPhone', 'sellerUsername', 'sellerDisplayName', 'sellerPhoto', 'sellerPhotoURL', 'ownerName', 'ownerEmail', 'ownerPhone', 'email', 'phone', 'displayName', 'photoURL', 'userName'];
+
 export function shapeService(doc) {
     const { _updateTime, ...rest } = doc;
     const out = stripData(rest);
+    for (const k of OWNER_PRIVATE) delete out[k];
     delete out.images;
     out.image = serviceCover(doc);
     return out;
 }
 
-const STORE_FIELDS = ['name', 'description', 'tagline', 'country', 'city', 'categories', 'storeType', 'status', 'featuredUntil', 'planRank'];
+const STORE_FIELDS = ['name', 'description', 'tagline', 'country', 'city', 'categories', 'storeType', 'status', 'featuredUntil', 'planRank', 'slug'];
 export function shapeStore(doc) {
     const out = { id: doc.id };
     for (const k of STORE_FIELDS) if (doc[k] !== undefined && doc[k] !== null) out[k] = stripData(doc[k]);
@@ -65,31 +71,21 @@ export function shapeStore(doc) {
     return out;
 }
 
-const eq = (field, value) => ({ fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value } });
-const bool = (b) => ({ booleanValue: b });
-const str = (s) => ({ stringValue: s });
-const and = (...filters) => ({ compositeFilter: { op: 'AND', filters } });
-const isProduct = (d) => (d.listingType || 'service') === 'product';
+const isEmptyBody = (b) => b && Array.isArray(b.items) && b.items.length === 0;
 
-/** One section of the public feed → { body, maxAge } (null for an unknown section). Throws on Firestore errors. */
+/** One section of the public feed → { body, maxAge } (null for an unknown section). Throws on Firestore errors (never answers an
+ *  error as "no listings"). */
 async function sectionBody(env, section) {
-    if (section === 'services') {
-        // Same logic the browser had: featured+active first (excluding product listings), else any active listing.
-        let docs = (await fsQuery(env, { from: [{ collectionId: 'services' }], where: and(eq('active', bool(true)), eq('featured', bool(true))), limit: 12 })).filter(d => !isProduct(d));
-        if (!docs.length) docs = (await fsQuery(env, { from: [{ collectionId: 'services' }], where: eq('active', bool(true)), limit: 20 })).filter(d => !isProduct(d));
-        return { body: { items: docs.slice(0, 6).map(shapeService) }, maxAge: 60 };
-    }
-    if (section === 'products') {
-        const docs = await fsQuery(env, { from: [{ collectionId: 'services' }], where: and(eq('active', bool(true)), eq('listingType', str('product'))), limit: 8 });
-        return { body: { items: docs.map(shapeService) }, maxAge: 60 };
+    if (section === 'services' || section === 'products') {
+        const picked = pickHomeSections(await activeListings(env, 120));
+        const items = await applyStoreIdentity(env, (section === 'services' ? picked.services : picked.products).map(shapeService));
+        return { body: { items }, maxAge: items.length ? 60 : 10 };
     }
     if (section === 'stores') {
-        const docs = await fsQuery(env, {
-            from: [{ collectionId: 'stores' }],
-            where: { fieldFilter: { field: { fieldPath: 'featuredUntil' }, op: 'GREATER_THAN', value: { timestampValue: new Date().toISOString() } } },
-            limit: 24,
-        });
-        return { body: { items: docs.map(shapeStore) }, maxAge: 60 };
+        const { featured, rest } = await listStores(env, 60);
+        // featured (paid) stores first, then the newest stores — the homepage always shows real stores when any exist
+        const items = [...featured, ...rest].slice(0, 8).map(shapeStore);
+        return { body: { items, featuredCount: Math.min(featured.length, 8) }, maxAge: items.length ? 60 : 10 };
     }
     if (section === 'platform') {
         const doc = await fsGet(env, 'settings/platform');
@@ -120,7 +116,9 @@ async function handle(context) {
             // a failing section is simply left out: the browser asks for that one on its own
             const entries = await Promise.all(BUNDLE_SECTIONS.map(n => sectionBody(env, n).then(r => [n, r], err => { console.error('[home-feed]', n, err && err.message); return [n, null]; })));
             const sections = assembleBundle(entries);
-            return sections ? ok({ sections }, 120) : fail(500, 'feed unavailable');
+            if (!sections) return fail(500, 'feed unavailable');
+            const allEmpty = Object.values(sections).every(isEmptyBody);
+            return ok({ sections }, allEmpty ? 10 : 120);
         }
         const r = await sectionBody(env, section);
         if (!r) return fail(400, 'unknown section');

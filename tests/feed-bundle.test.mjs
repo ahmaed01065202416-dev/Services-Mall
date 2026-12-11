@@ -27,7 +27,7 @@ test('services-list page: no embedded photos, cover URL, createdAt.seconds, curs
 
 test('client: bundle with per-section fallback; listing from the API with Firestore fallback and no restart at page 1', () => {
     const c = read('js/constants.js');
-    assert.ok(/section=bundle/.test(c) && /if \(b && b\[section\]\) return \{ success: true, \.\.\.b\[section\] \}/.test(c));
+    assert.ok(/section=bundle/.test(c) && /b && b\[section\] && !\(Array\.isArray\(b\[section\]\.items\) && b\[section\]\.items\.length === 0\)/.test(c));   // an EMPTY section is never trusted: ask Firestore directly
     assert.ok(/'stores' \|\| section === 'services' \|\| section === 'products'/.test(c) && !/'platform'[^\n]*bundle/.test(c));
     const s = read('js/services.js');
     assert.ok(/fetch\('\/api\/services-list'/.test(s) && /_apiMode = false/.test(s) && /collection\(COLLECTIONS\.SERVICES\)\s*\.where\('active', '==', true\)\s*\.orderBy\('createdAt', 'desc'\)/.test(s));

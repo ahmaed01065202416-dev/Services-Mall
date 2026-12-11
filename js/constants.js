@@ -23,6 +23,7 @@ const COLLECTIONS = {
     TRANSACTIONS:  'transactions',
     PAYMENTS:      'payments',
     REPORTS:       'reports',
+    SUPPORT_TICKETS: 'support_tickets',
     CATEGORIES:    'categories',
     CATEGORY_REQUESTS: 'category_requests', // ⚠️ ADDED: seller-suggested new categories awaiting admin review
     ESCROW:        'escrow',
@@ -43,6 +44,7 @@ const PLATFORM = {
     // ── Old escrow system ("حجز الفلوس": merchant registration + online payment held by the platform) ──
     // OFF by default. Admin switches it on in the admin panel → settings/platform.LEGACY_ESCROW_ENABLED
     LEGACY_ESCROW_ENABLED: false,
+    escrow_enabled: false,     // THE escrow switch (admin only, default OFF) — LEGACY_ESCROW_ENABLED is kept in sync for older code
     // ── Commission ─────────────────────────────────────────────────────
     FEE_TYPE:         'percent',   // 'percent' | 'fixed' | 'both'
     FEE_PERCENT:      5,           // percentage (used when type=percent or both)
@@ -128,13 +130,16 @@ function _fetchBundle() {
 async function _fetchHomeFeedRaw(section) {
     if (section === 'stores' || section === 'services' || section === 'products') {
         const b = await _fetchBundle();
-        if (b && b[section]) return { success: true, ...b[section] };
+        // An EMPTY list is never trusted on its own: a cached/failed empty answer used to hide every listing ("لا توجد خدمات").
+        // Treat it as "unknown" so the caller asks Firestore directly (the rules allow public reads of active listings).
+        if (b && b[section] && !(Array.isArray(b[section].items) && b[section].items.length === 0)) return { success: true, ...b[section] };
     }
     try {
         const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
         const r = await fetch('/api/home-feed?section=' + encodeURIComponent(section), { signal: ctl.signal });
         clearTimeout(to);
         const j = await r.json();
+        if (j && j.success && Array.isArray(j.items) && j.items.length === 0 && section !== 'platform') return null;   // empty ≠ proven empty: ask Firestore directly
         return j && j.success ? j : null;
     } catch (e) { return null; }
 }
@@ -151,12 +156,22 @@ function fetchHomeFeed(section) {
 }
 window.fetchHomeFeed = fetchHomeFeed;
 
+/** Keeps the flag, the legacy key and the html class (which hides client-rendered escrow bits) in sync. */
+function applyEscrowState(on) {
+    on = on === true;
+    PLATFORM.escrow_enabled = on; PLATFORM.LEGACY_ESCROW_ENABLED = on; window.ESCROW_ENABLED = on;
+    document.documentElement.classList.toggle('trust-off', !on);
+}
+window.applyEscrowState = applyEscrowState;
+
 function applyPlatformSettings(data) {
     Object.keys(data).forEach(k => { if (k in PLATFORM) PLATFORM[k] = data[k]; });
     if (data.SITE_DESIGN && window.MallDesign) window.MallDesign.sync(data.SITE_DESIGN);
     if (data.HOME_SECTIONS && window.MallDesign) window.MallDesign.syncSections(data.HOME_SECTIONS);
     // Remember the maintenance flag so the NEXT visit knows, before the settings arrive, whether the loading screen has
     // to stay up until the maintenance gate can be decided (see the auth-state handler in index.html).
+    // One escrow switch: escrow_enabled (falls back to the old key only while the new one was never saved)
+    applyEscrowState(typeof data.escrow_enabled === 'boolean' ? data.escrow_enabled : data.LEGACY_ESCROW_ENABLED === true);
     try { localStorage.setItem('mall_maint', PLATFORM.MAINTENANCE ? '1' : '0'); } catch (_) {}
     console.log('[Settings] Platform config loaded | type:', PLATFORM.FEE_TYPE, '| %:', PLATFORM.FEE_PERCENT, '| fixed:', PLATFORM.FEE_FIXED);
 }
@@ -507,6 +522,73 @@ function formatTimeAgo(timestamp) {
     return isAr ? `منذ ${day} يوم` : `${day}d ago`;
 }
 
+// ── Public seller identity = the STORE (name + logo + link), never the account owner's name/photo ─────────────────────────────
+// Server payloads already carry storeName/storeLogo. For listings read straight from Firestore (fallback paths) the store document is
+// fetched here (stores are public) and the card is filled in AFTER render — the owner's name is never drawn, not even for a moment.
+const DEFAULT_STORE_NAMES = ['متجري', 'متجرى', 'متجر', 'متجر جديد', 'my store', 'mystore', 'my shop', 'store', 'new store', 'shop'];
+function isDefaultStoreName(n) {
+    const v = String(n == null ? '' : n).replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    return !v || DEFAULT_STORE_NAMES.indexOf(v) >= 0;
+}
+window.isDefaultStoreName = isDefaultStoreName;
+const StoreIdentity = (function () {
+    const cache = {};   // storeId -> {name, logo} | null (store missing)
+    const idOf = (s) => String((s && (s.storeId || s.sellerId)) || '');
+    const httpsLogo = (u) => (typeof u === 'string' && /^https:\/\//i.test(u)) ? u : '';
+    async function prime(ids) {
+        const need = Array.from(new Set(ids.filter(Boolean))).filter((id) => !(id in cache)).slice(0, 40);
+        if (!need.length || !window.db) return;
+        await Promise.all(need.map((id) => window.db.collection('stores').doc(id).get().then((d) => {
+            cache[id] = d.exists ? { name: String(d.data().name || ''), logo: httpsLogo(d.data().logo) } : null;
+        }).catch(() => {})));
+    }
+    function get(id) { return cache[id] || null; }
+    /** name/logo to draw for a listing right now ('' until known — never the owner's name) */
+    function nameOf(s) { if (s && s.storeName !== undefined) return s.storeName || ''; const c = get(idOf(s)); return c ? c.name : ''; }
+    function logoOf(s) { if (s && s.storeName !== undefined) return httpsLogo(s.storeLogo); const c = get(idOf(s)); return c ? c.logo : ''; }
+    let timer = null;
+    function hydrate() {
+        const els = Array.from(document.querySelectorAll('a[data-store-id]:not([data-sn-done])'));
+        if (!els.length) return;
+        prime(els.map((e) => e.getAttribute('data-store-id'))).then(() => els.forEach((a) => {
+            const c = get(a.getAttribute('data-store-id')); if (!c) return;
+            const nm = a.querySelector('[data-store-name]'); if (nm) nm.textContent = c.name;
+            const av = a.querySelector('[data-store-avatar]');
+            if (av && c.logo) { const im = document.createElement('img'); im.src = c.logo; im.alt = ''; im.className = av.className.replace(/bg-\S+|text-\S+|flex\b|items-center|justify-center/g, ''); im.setAttribute('data-store-avatar', ''); im.loading = 'lazy'; av.replaceWith(im); }
+            else if (av && !av.firstChild.nodeValue.trim()) av.textContent = (c.name.trim().charAt(0) || '•');
+            a.setAttribute('data-sn-done', '1');
+        }));
+    }
+    function start() {
+        if (!document.body || window.__snObs) return; window.__snObs = true;
+        new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(hydrate, 120); }).observe(document.body, { childList: true, subtree: true });
+        hydrate();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+    return { prime, get, nameOf, logoOf, idOf, hydrate };
+})();
+window.StoreIdentity = StoreIdentity;
+/** Store badge: real link to the store page + store logo (or the store's first letter) + store name. */
+function storeBadgeHtml(s, size) {
+    const id = StoreIdentity.idOf(s), name = StoreIdentity.nameOf(s), logo = StoreIdentity.logoOf(s);
+    const sz = size === 'lg' ? 'w-12 h-12 rounded-xl text-lg' : 'w-7 h-7 rounded-full text-xs';
+    const letter = (name || '').trim().charAt(0);
+    const av = logo ? `<img data-store-avatar src="${escapeHtml(logo)}" alt="" loading="lazy" class="${sz} object-cover flex-shrink-0">`
+        : `<span data-store-avatar class="${sz} bg-navy-600 text-white flex items-center justify-center font-black flex-shrink-0">${escapeHtml(letter)}</span>`;
+    const href = id ? '/s/' + encodeURIComponent(id) : '#';
+    return `<a href="${href}" data-store-id="${escapeHtml(id)}" ${name ? 'data-sn-done="1"' : ''} data-on-click="event.stopPropagation()" title="${(window.AppState && AppState.language === 'en') ? 'Visit store' : 'زيارة المتجر'}" class="flex items-center gap-2 min-w-0 ${size === 'lg' ? 'gap-3' : ''}">${av}<span data-store-name class="${size === 'lg' ? 'font-black text-gray-900' : 'text-xs text-gray-600 font-semibold truncate'}">${escapeHtml(name)}</span></a>`;
+}
+window.storeBadgeHtml = storeBadgeHtml;
+function storeNameForOrder(s) { return StoreIdentity.nameOf(s); }
+window.storeNameForOrder = storeNameForOrder;
+
+// Price shown on cards/pages: the real price when there is one, otherwise an honest "ask for the price" (never "0 ج.م").
+function priceText(s) {
+    return Number(s && s.price) > 0 ? formatCurrency(s.price) : ((window.AppState && AppState.language === 'en') ? 'Ask for price' : 'اسأل عن السعر');
+}
+function priceAttr(s) { return Number(s && s.price) > 0 ? ' data-price-egp="' + Number(s.price) + '"' : ''; }
+window.priceText = priceText; window.priceAttr = priceAttr;
+
 function formatCurrency(amount, currencyCode) {
     const code = currencyCode || AppState.currency || 'EGP';
     const cur  = CURRENCIES[code] || CURRENCIES.EGP;
@@ -549,7 +631,7 @@ function getStatusText(status) {
     const map = {
         pending:        isAr ? 'في الانتظار'    : 'Pending',
         accepted:       isAr ? 'بانتظار الدفع'  : 'Awaiting Payment',
-        payment_held:   isAr ? 'الدفع محجوز'    : 'Payment Held',
+        payment_held:   window.ESCROW_ENABLED === true ? (isAr ? 'الدفع محجوز' : 'Payment Held') : (isAr ? 'قيد المتابعة' : 'In progress'),
         in_progress:    isAr ? 'جاري التنفيذ'   : 'In Progress',
         delivered:      isAr ? 'تم التسليم'     : 'Delivered',
         revision:       isAr ? 'طلب مراجعة'     : 'Revision',
@@ -1002,8 +1084,8 @@ window.openControlPanel = function () {
             var next = PLATFORM.LEGACY_ESCROW_ENABLED !== true;
             var t = document.getElementById('legacySwitchBtn'); if (t) t.disabled = true;
             try {
-                await window.db.collection('settings').doc('platform').set({ LEGACY_ESCROW_ENABLED: next }, { merge: true });
-                PLATFORM.LEGACY_ESCROW_ENABLED = next;
+                await window.db.collection('settings').doc('platform').set({ escrow_enabled: next, LEGACY_ESCROW_ENABLED: next }, { merge: true });
+                applyEscrowState(next);
                 apply();
                 showToast(next ? 'تم إظهار لوحة البيع الحر' : 'تم إخفاء لوحة البيع الحر', 'success');
             } catch (e) { showToast('تعذّر الحفظ، حاول تاني', 'error'); }

@@ -13,17 +13,19 @@
 // public/ folder, then this file and _routes.json's block list can go away.)
 // ─────────────────────────────────────────────────────────────────────────────
 import { hardenResponse } from './_shared/security-headers.js';
+import { isEscrowOn, escrowResponse } from './_shared/escrow-flag.js';
 
 const BLOCKED_EXACT = new Set([
   '/.firebaserc', '/firebase.json', '/firestore.rules', '/firestore.indexes.json',
   '/database.rules.json', '/package.json', '/package-lock.json', '/wrangler.toml',
   '/tailwind.config.js', '/seed.js', '/seed-blog.js',
+  '/js/seo-admin.js',   // moved to /admin-tools/ (served only to a verified admin by /api/admin-tool)
   '/README.md', '/SETUP.md', '/DEPLOY_CLOUDFLARE.md', '/DEPLOY_RULES.md',
   '/FIXES_APPLIED.md', '/LOAD_PROTECTION.md', '/SECURITY_FIX_PAYMENT.md',
   '/CHANGES_V15.md', '/CHANGES_V16.md', '/CHANGES_V17.md', '/CHANGES_V19.md', '/CHANGES_V22.md', '/MARKETER_PROGRAM.md', '/THEME_CHANGES.md',
   '/.env.example',
 ]);
-const BLOCKED_PREFIX = ['/functions/', '/cron-worker/', '/tests/', '/scripts/'];
+const BLOCKED_PREFIX = ['/functions/', '/cron-worker/', '/tests/', '/scripts/', '/admin-tools/'];
 
 // ── Load protection for /api/* ──────────────────────────────────────────────────────────────────────────────────────
 // One cheap per-IP (per warm isolate, best effort) limiter in front of EVERY api route, so a flood is turned away with a
@@ -74,5 +76,10 @@ export async function onRequest(context) {
     const blocked = apiGuard(context.request, pathname);
     if (blocked) return hardenResponse(context.request, context.env, blocked);
   }
-  return hardenResponse(context.request, context.env, await context.next());
+  // The Escrow article is part of the Escrow feature: with Escrow off it permanently redirects to the blog index.
+  if (/^\/blog\/escrow-payment-protection(\/(index\.html)?)?$/.test(pathname) && !(await isEscrowOn(context.env))) {
+    return hardenResponse(context.request, context.env, new Response(null, { status: 301, headers: { Location: new URL('/blog/', context.request.url).href, 'Cache-Control': 'public, max-age=300' } }));
+  }
+  const res = await context.next();
+  return hardenResponse(context.request, context.env, await escrowResponse(context.request, context.env, res));
 }

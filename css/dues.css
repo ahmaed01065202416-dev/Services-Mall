@@ -61,8 +61,8 @@ html.dark .dues-tab.on{background:#E2E8F0;color:#0F172A}
 html.dark .dues-wrap .d-text,html.dark .dues-modal .d-text{color:#CBD5E1}
 
 /* admin switches (settings/duesConfig): html classes are set by js/dues.js — defaults are "hidden" so nothing flashes */
-html.escrow-badge-hidden .if-escrow{display:none!important}
-html:not(.escrow-badge-hidden) .if-no-escrow{display:none!important}
+html.trust-off .if-escrow{display:none!important}
+html:not(.trust-off) .if-no-escrow{display:none!important}
 html.pay-online-hidden .if-online{display:none!important}
 html:not(.pay-online-hidden) .if-no-online{display:none!important}
 
@@ -98,7 +98,7 @@ html.dark .adm-glabel{color:#94A3B8}
 .ws-sum-col{display:flex;flex-direction:column;gap:6px}
 .ws-sum-wide{grid-column:1/-1}
 .ws-sum-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:#334155}
-.ws-sum-row i{width:16px;color:#64748B;flex:none}
+.ws-sum-row i{width:16px;color:#94A3B8;flex:none}
 .ws-sum-text{white-space:pre-wrap;word-break:break-word}
 .ws-sum-act{border-radius:8px;padding:3px 10px;font-size:11px;font-weight:800;background:#E2E8F0;color:#0F172A;text-decoration:none}
 .ws-sum-act.wa{background:#DCFCE7;color:#166534}

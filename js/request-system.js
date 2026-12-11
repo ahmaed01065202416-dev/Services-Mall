@@ -110,8 +110,8 @@
         const online = !!(window.DuesClient && window.DuesClient.online());
         if (title) title.textContent = online ? 'اطلب وادفع الآن' : 'اطلب الآن';
         if (info)  info.textContent  = online
-            ? 'اكتب تفاصيل طلبك، وهتنتقل على طول لصفحة الدفع — البائع هيبدأ الشغل فور ما يوصله الطلب والدفع مع بعض. فلوسك هتفضل محجوزة في الضمان لحد ما تستلم وتأكد.'
-            : 'اكتب تفاصيل طلبك، وهتظهرلك بيانات الدفع المباشر للتاجر. تابع معاه من المحادثة.';
+            ? ('اكتب تفاصيل طلبك، وهتنتقل على طول لصفحة الدفع — البائع هيبدأ الشغل فور ما يوصله الطلب والدفع مع بعض.' + (window.ESCROW_ENABLED === true ? ' فلوسك هتفضل محجوزة في الضمان لحد ما تستلم وتأكد.' : ''))
+            : 'اكتب تفاصيل طلبك، وهتظهرلك بيانات الدفع اللي حدّدها التاجر. الدفع بينك وبينه مباشرة والمنصة مش طرف فيه. تابع معاه من المحادثة.';
         if (btn)   btn.innerHTML     = online ? '<i class="fa-solid fa-lock"></i> إرسال الطلب والدفع الآن' : '<i class="fa-solid fa-paper-plane"></i> إرسال الطلب';
         openModal('requestServiceModal');
     }
@@ -208,7 +208,8 @@
                 if (!liveSnap.exists) { hideLoading(); showToast(isAr ? 'الإعلان ده اتحذف أو مش متاح' : 'This listing is no longer available', 'error'); return; }
                 const live = liveSnap.data();
                 if (live.sellerId === user.uid) { hideLoading(); showToast(isAr ? 'ده إعلانك انت — مينفعش تطلب من نفسك' : 'You cannot order your own listing', 'warning'); return; }
-                service = Object.assign({}, service, { sellerId: live.sellerId, sellerName: live.sellerName || service.sellerName, price: live.price, title: live.title || service.title, deliveryDays: live.deliveryDays || service.deliveryDays });
+                await StoreIdentity.prime([StoreIdentity.idOf(live)]);   // the order shows the STORE's name, never the owner's
+                service = Object.assign({}, service, { sellerId: live.sellerId, sellerName: StoreIdentity.nameOf(live) || '', price: live.price, title: live.title || service.title, deliveryDays: live.deliveryDays || service.deliveryDays });
                 if (instant && !(live.listingType === 'product' || live.orderMode === 'instant')) instant = false;   // rules: 'accepted' start only for instant listings
             } catch (_) { /* offline read: fall through with the modal's data */ }
 
@@ -416,7 +417,8 @@
             if (!svcData) throw new Error(isAr ? 'المنتج لم يعد متاحًا' : 'This product is no longer available');
             if (svcData.sellerId === user.uid) { hideLoading(); showToast(isAr ? 'ده منتجك انت — مينفعش تشتري من نفسك' : 'This is your own product — you cannot buy from yourself', 'warning'); return; }
             // rules compare sellerId + price with the live listing, so use the live values
-            service = Object.assign({}, service, { sellerId: svcData.sellerId, sellerName: svcData.sellerName || service.sellerName, price: svcData.price, title: svcData.title || service.title });
+            await StoreIdentity.prime([StoreIdentity.idOf(svcData)]);   // the order shows the STORE's name, never the owner's
+            service = Object.assign({}, service, { sellerId: svcData.sellerId, sellerName: StoreIdentity.nameOf(svcData) || '', price: svcData.price, title: svcData.title || service.title });
             if (svcData.expiryDate && new Date(svcData.expiryDate) < new Date()) {
                 hideLoading();
                 showToast(isAr ? 'انتهى عرض هذا المنتج' : 'This product offer has expired', 'warning');
@@ -615,7 +617,8 @@
             if (!svcData) throw new Error(isAr ? 'المنتج لم يعد متاحًا' : 'This product is no longer available');
             if (svcData.sellerId === user.uid) { hideLoading(); showToast(isAr ? 'ده منتجك انت — مينفعش تشتري من نفسك' : 'This is your own product — you cannot buy from yourself', 'warning'); return; }
             // rules compare sellerId + price with the live listing, so use the live values
-            service = Object.assign({}, service, { sellerId: svcData.sellerId, sellerName: svcData.sellerName || service.sellerName, price: svcData.price, title: svcData.title || service.title });
+            await StoreIdentity.prime([StoreIdentity.idOf(svcData)]);   // the order shows the STORE's name, never the owner's
+            service = Object.assign({}, service, { sellerId: svcData.sellerId, sellerName: StoreIdentity.nameOf(svcData) || '', price: svcData.price, title: svcData.title || service.title });
             if (svcData.expiryDate && new Date(svcData.expiryDate) < new Date()) {
                 hideLoading();
                 showToast(isAr ? 'انتهى عرض هذا المنتج' : 'This product offer has expired', 'warning');

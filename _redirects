@@ -1,3 +1,9 @@
+# Removed sections → permanent redirect to the closest remaining page (also handled inside functions/c/[cat].js).
+/c/seo /c/marketing 301
+/c/seo/ /c/marketing 301
+/c/video /c/design 301
+/c/video/ /c/design 301
+
 # ── (Removed) legacy redirect shim for old API paths ──────────────────────────
 # A previous version of this file rewrote old function paths to /api/* with a
 # 200-status rewrite. Cloudflare Pages doesn't reliably proxy POST requests

@@ -590,6 +590,12 @@ service cloud.firestore {
       allow create: if isSignedIn() && reportId.matches('[A-Za-z0-9_-]{1,64}') && request.resource.data.reportedBy == request.auth.uid;
     }
 
+    // support tickets / suggestions (user -> admin)
+    match /support_tickets/{ticketId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isSignedIn() && ticketId.matches('[A-Za-z0-9_-]{1,64}') && request.resource.data.userId == request.auth.uid;
+    }
+
     // ── fraud_flags ───────────────────────────────────────────────────────────
     match /fraud_flags/{flagId} {
       allow read, update, delete: if isAdmin();
@@ -712,6 +718,10 @@ service cloud.firestore {
     // ── stores: one per seller, doc id == seller uid ───────────────────────────
     // The seller edits the storefront fields only. featuredUntil / planId / planName / planRank / verified / rating
     // are written by functions/api/stores.js (service account) or the admin.
+    // A store still carrying the placeholder name cannot be ACTIVE (mirror of js/constants.js isDefaultStoreName / _shared/store-identity.js).
+    function defaultStoreName(n) {
+      return n.trim().lower() in ['متجري','متجرى','متجر','متجر جديد','my store','mystore','my shop','store','new store','shop'];
+    }
     match /stores/{storeId} {
       allow read: if true;
       // A seller may own up to 5 stores: ids are  <uid>  (first store)  and  <uid>_2 … <uid>_5.
@@ -723,6 +733,7 @@ service cloud.firestore {
                     && request.resource.data.keys().hasAll(['ownerId','name','createdAt'])
                     && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
                     && request.resource.data.get('status', 'active') in ['active','paused']
+                    && !(request.resource.data.get('status', 'active') == 'active' && defaultStoreName(request.resource.data.name))
                     && request.resource.data.get('layout', 'grid3') in ['grid3','grid4','list']
                       && request.resource.data.get('theme', 'classic') in ['classic','midnight','minimal','bold','elegant','playful','modern','neon','royal','market','hero','organic','vintage','hud','kids','sport','oled','magazine']
                     && (!('themeColor' in request.resource.data) || request.resource.data.themeColor.matches('^#[0-9a-fA-F]{6}$'))
@@ -743,6 +754,7 @@ service cloud.firestore {
                           && request.resource.data.categories.hasOnly(['fashion','accessories','shoes_bags','sports','electronics','mobiles','home','beauty','food','kids','books','digital','services','auto','health','handmade','other'])))
                       && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
                       && request.resource.data.get('status', 'active') in ['active','paused']
+                      && !(request.resource.data.get('status', 'active') == 'active' && defaultStoreName(request.resource.data.name))
                       && request.resource.data.get('layout', 'grid3') in ['grid3','grid4','list']
                       && request.resource.data.get('theme', 'classic') in ['classic','midnight','minimal','bold','elegant','playful','modern','neon','royal','market','hero','organic','vintage','hud','kids','sport','oled','magazine']
                       && (!('themeColor' in request.resource.data) || request.resource.data.themeColor.matches('^#[0-9a-fA-F]{6}$')));

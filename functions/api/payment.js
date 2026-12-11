@@ -17,6 +17,7 @@
  * Route: /api/payment
  * ============================================================================
  */
+import { escrowFromSettings } from '../_shared/escrow-flag.js';
 import { verifyIdToken, getAccessToken, fsGet, fsCreate, fsSet, fsCommit, fsQuery, writeIncrement, writeUpdate, writeCreate } from '../_shared/gcp.js'
 import { assertDropshipPurchasable, computeSplit, getDropshipSettings, syncListings } from '../_shared/dropship.js';
 import { getDisputeCfg, recordFault } from '../_shared/trust.js';
@@ -381,7 +382,7 @@ async function getPlatformConfig(env) {
         // global switch for ALL coupons & discounts (admin) — see functions/_shared/coupons.js
         COUPONS_ENABLED: true,
         // old escrow system (online payment held by the platform): OFF unless an admin switches it on
-        LEGACY_ESCROW_ENABLED: false }, doc || {});
+        LEGACY_ESCROW_ENABLED: false, escrow_enabled: false }, doc || {});
 }
 // ⚠️ FIXED (found in audit): the client's calcPlatformFee() (js/constants.js)
 // has supported commission Tiers for a while — but this server function,
@@ -709,7 +710,7 @@ async function finalizePendingPayment(pendingId, env, { paymentId, method }) {
 async function handleFawaterak(body, env, CORS, auth) {
     {   // old escrow system switched off by the admin → no NEW online escrow payments (server-side, not just hidden buttons)
         const _cfg = await getPlatformConfig(env);
-        if (_cfg.LEGACY_ESCROW_ENABLED !== true) return json(403, CORS, { error: 'الدفع بنظام حجز الفلوس متوقف حالياً من إدارة الموقع' });
+        if (!escrowFromSettings(_cfg)) return json(403, CORS, { error: 'الدفع بنظام حجز الفلوس متوقف حالياً من إدارة الموقع' });
     }
     const { customerData = {} } = body;
     const target = await resolvePaymentTarget(body, env, auth);
@@ -780,7 +781,7 @@ async function handleFawaterak(body, env, CORS, auth) {
 async function handleKashier(body, env, CORS, auth) {
     {   // old escrow system switched off by the admin → no NEW online escrow payments (server-side, not just hidden buttons)
         const _cfg = await getPlatformConfig(env);
-        if (_cfg.LEGACY_ESCROW_ENABLED !== true) return json(403, CORS, { error: 'الدفع بنظام حجز الفلوس متوقف حالياً من إدارة الموقع' });
+        if (!escrowFromSettings(_cfg)) return json(403, CORS, { error: 'الدفع بنظام حجز الفلوس متوقف حالياً من إدارة الموقع' });
     }
     const { customerData = {}, currency = 'EGP' } = body;
     const target = await resolvePaymentTarget(body, env, auth);

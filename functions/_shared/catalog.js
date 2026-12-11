@@ -2,7 +2,7 @@
 // _getProductCategories) with their Arabic names. 'other' and 'digital' are left out on purpose: 'other' is a bucket,
 // and 'digital' has its own page inside the app (filterByCategory would show an empty list for it).
 export const CATEGORIES = {
-    design: 'تصميم', programming: 'برمجة', marketing: 'تسويق', writing: 'كتابة', video: 'فيديو', seo: 'SEO',
+    design: 'تصميم', programming: 'برمجة', marketing: 'تسويق', writing: 'كتابة محتوى',
     audio: 'صوتيات', data: 'بيانات', clothing: 'ملابس', electronics: 'إلكترونيات', home: 'مستلزمات منزلية',
     beauty: 'مستحضرات تجميل', food: 'أطعمة ومشروبات', accessories: 'إكسسوارات',
 };

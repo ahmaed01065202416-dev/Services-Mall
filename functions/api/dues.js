@@ -16,6 +16,7 @@
  * the real owner in `heldSellerId` until release.
  * ============================================================================
  */
+import { isEscrowOn } from '../_shared/escrow-flag.js';
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeUpdate, writeCreate } from '../_shared/gcp.js';
 import { planGrant } from '../_shared/affiliate.js';
 import { pushNow } from './push.js';
@@ -54,7 +55,11 @@ async function isAdminUid(env, uid) {
     const u = await fsGet(env, `users/${uid}`).catch(() => null);
     return !!(u && u.role === 'admin');
 }
-async function getCfg(env) { return normalizeConfig(await fsGet(env, 'settings/duesConfig').catch(() => null)); }
+async function getCfg(env) {
+    const cfg = normalizeConfig(await fsGet(env, 'settings/duesConfig').catch(() => null));
+    cfg.ESCROW_BADGE_VISIBLE = await isEscrowOn(env);   // ONE switch: settings/platform.escrow_enabled (the old badge flag is ignored)
+    return cfg;
+}
 async function getMethods(env) { return normalizeMethods(await fsGet(env, 'settings/duesPayMethods').catch(() => null)); }
 async function getDues(env, uid) { return (await fsGet(env, `seller_dues/${uid}`).catch(() => null)) || { owed: 0 }; }
 

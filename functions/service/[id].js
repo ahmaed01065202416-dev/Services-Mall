@@ -5,6 +5,7 @@
  *   missing / inactive → REAL 404 · Firestore error → 503
  */
 import { fsGet, fsQuery } from '../_shared/gcp.js';
+import { isHiddenListing, isPublic } from '../_shared/public-listings.js';
 import { CATEGORIES, isCategory } from '../_shared/catalog.js';
 import { BRAND, SAFE_ID, esc, clip, siteUrl, imageUrl, readAsset, notFound, unavailable, htmlResponse, buildShell, cachedPage, eq, and, str, bool } from '../_shared/seo-shell.js';
 
@@ -25,7 +26,10 @@ export function buildServicePage(html, { id, svc, store, related, site }) {
     if (catLabel) ld.category = catLabel;
     if (storeUrl) ld[isProduct ? 'brand' : 'provider'] = { '@type': 'Organization', name: clip(store.name || '', 70), url: storeUrl };
     const price = Number(svc.price);
-    if (Number.isFinite(price) && price > 0) ld.offers = { '@type': 'Offer', price: String(price), priceCurrency: 'EGP', url };
+    if (Number.isFinite(price) && price > 0) {
+        ld.offers = { '@type': 'Offer', price: String(price), priceCurrency: 'EGP', url, availability: 'https://schema.org/InStock' };
+        if (storeUrl) ld.offers.seller = { '@type': 'Organization', name: clip(store.name || '', 70), url: storeUrl };
+    }
     const rc = Number(svc.reviewCount), rt = Number(svc.rating);
     if (rc > 0 && rt > 0) ld.aggregateRating = { '@type': 'AggregateRating', ratingValue: Number(rt.toFixed(1)), reviewCount: rc };
     const crumbs = [{ n: BRAND, u: site + '/' }];
@@ -52,11 +56,14 @@ async function render(context) {
     try {
         svc = await fsGet(env, `services/${id}`);
         if (!svc || svc.active !== true) return notFound(env, request, 'الصفحة');
+        // removed section (seo / video / 3D / AI tools / translation): out of the public site → permanent redirect
+        if (isHiddenListing(svc)) return new Response(null, { status: 301, headers: { Location: siteUrl(env) + '/', 'Cache-Control': 'public, max-age=3600' } });
         const sid = svc.storeId || svc.sellerId;
         const [st, rel] = await Promise.all([
             SAFE_ID.test(String(sid || '')) ? fsGet(env, `stores/${sid}`).catch(() => null) : Promise.resolve(null),
             isCategory(svc.category) ? fsQuery(env, { from: [{ collectionId: 'services' }], where: and(eq('category', str(svc.category)), eq('active', bool(true))), limit: 8 }).catch(() => []) : Promise.resolve([]),
         ]);
+        rel.splice(0, rel.length, ...rel.filter(isPublic));
         store = st && st.status !== 'paused' ? st : null;
         related = rel;
     } catch (e) {

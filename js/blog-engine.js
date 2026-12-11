@@ -115,7 +115,7 @@
                   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">
           ${escapeHtml(post.excerpt || _excerpt(post.content))}
         </p>
-        <div data-style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#6b7280;border-top:1px solid #f3f4f6;padding-top:10px">
+        <div data-style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#9ca3af;border-top:1px solid #f3f4f6;padding-top:10px">
           <span><i class="fa-regular fa-calendar" data-style="margin-left:4px"></i>${_fmtDate(post.createdAt)}</span>
           <span><i class="fa-regular fa-clock" data-style="margin-left:4px"></i>${_readTime(post.content)}</span>
         </div>
@@ -172,7 +172,7 @@
 
       if (posts.length === 0) {
         container.innerHTML = `
-          <div data-style="grid-column:1/-1;text-align:center;padding:60px 20px;color:#6b7280">
+          <div data-style="grid-column:1/-1;text-align:center;padding:60px 20px;color:#9ca3af">
             <i class="fa-solid fa-newspaper" data-style="font-size:48px;margin-bottom:16px;opacity:.3;display:block"></i>
             <p data-style="font-weight:700;font-size:16px">لا توجد مقالات بعد</p>
             <p data-style="font-size:13px;margin-top:6px">سيتم نشر مقالات تلقائياً قريباً 🤖</p>
@@ -207,7 +207,7 @@
   // ── Single Post Page ───────────────────────────────────────────────────────
 
   // ── Internal links: services + categories under every article (real hrefs → crawlable, and useful to readers) ──
-  const _CAT_LABELS = { design:'تصميم', programming:'برمجة', marketing:'تسويق', writing:'كتابة', video:'فيديو', seo:'SEO', audio:'صوتيات', data:'بيانات', clothing:'ملابس', electronics:'إلكترونيات', home:'مستلزمات منزلية', beauty:'مستحضرات تجميل', food:'أطعمة ومشروبات', accessories:'إكسسوارات' };
+  const _CAT_LABELS = { design:'تصميم', programming:'برمجة', marketing:'تسويق', writing:'كتابة', audio:'صوتيات', data:'بيانات', clothing:'ملابس', electronics:'إلكترونيات', home:'مستلزمات منزلية', beauty:'مستحضرات تجميل', food:'أطعمة ومشروبات', accessories:'إكسسوارات' };
   async function _appendRelated(container) {
     try {
       const res = await fetch('/api/home-feed?section=services');
@@ -303,7 +303,7 @@
             <div data-style="max-width:860px;margin:0 auto">
               <div data-style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
                 ${_catBadge(post.category)}
-                ${post.aiGenerated && !post.humanReviewed ? '<span data-style="background:#8b5cf6;color:#fff;font-size:11px;font-weight:700;padding:3px 10px;border-radius:50px">🤖 مُنشأ بالذكاء الاصطناعي</span>' : ''}
+                
               </div>
               <h1 data-style="font-size:clamp(20px,4vw,36px);font-weight:900;color:#fff;line-height:1.3;margin:0">
                 ${escapeHtml(post.title||'')}
@@ -323,7 +323,7 @@
           <!-- Article body -->
           <div>
             <!-- In-article Ad -->
-            <div data-style="background:#f9fafb;border:1px dashed #e5e7eb;border-radius:14px;padding:20px;text-align:center;color:#6b7280;font-size:13px;margin-bottom:28px">
+            <div data-style="background:#f9fafb;border:1px dashed #e5e7eb;border-radius:14px;padding:20px;text-align:center;color:#9ca3af;font-size:13px;margin-bottom:28px">
               <i class="fa-solid fa-rectangle-ad" data-style="font-size:28px;margin-bottom:6px;opacity:.3;display:block"></i>
               إعلان — Google AdSense
             </div>
@@ -365,7 +365,7 @@
           <aside data-style="position:sticky;top:90px;display:flex;flex-direction:column;gap:20px">
 
             <!-- Ad sidebar -->
-            <div data-style="background:#f9fafb;border:1px dashed #e5e7eb;border-radius:14px;min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#6b7280;font-size:13px">
+            <div data-style="background:#f9fafb;border:1px dashed #e5e7eb;border-radius:14px;min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#9ca3af;font-size:13px">
               <i class="fa-solid fa-rectangle-ad" data-style="font-size:32px;margin-bottom:8px;opacity:.3"></i>
               مساحة إعلانية
             </div>

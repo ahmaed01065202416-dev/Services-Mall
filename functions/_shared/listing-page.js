@@ -6,6 +6,8 @@
  *   Firestore error → 503 · nothing to list → served noindex (thin content)
  */
 import { fsQueryStrict } from './gcp.js';
+import { isHiddenListing } from './public-listings.js';
+import { edgeCached } from './edge-cache.js';
 import { CATEGORIES, isCategory } from './catalog.js';
 import { BRAND, SAFE_ID, esc, clip, siteUrl, imageUrl, readAsset, unavailable, htmlResponse, buildShell, cachedPage } from './seo-shell.js';
 
@@ -19,12 +21,12 @@ const firstImage = (d) => d.image || (Array.isArray(d.images) ? d.images[0] : ''
 /** Pure (unit-testable): the listings that belong on this page, newest first (digital products have their own page). */
 export function pickItems(docs, type) {
     return (docs || []).filter((d) => d && SAFE_ID.test(String(d.id || ''))
-        && String(d.category || '').trim() !== 'digital'
+        && String(d.category || '').trim() !== 'digital' && !isHiddenListing(d)
         && String(d.listingType || 'service').trim() === type).slice(0, LIST_SIZE);
 }
 
 /** Pure (unit-testable). */
-export function buildListingPage(html, { type, items, site }) {
+export function buildListingPage(html, { type, items, site, q = '' }) {
     const c = COPY[type];
     const url = `${site}${c.path}`;
     const list = items || [];
@@ -47,8 +49,8 @@ export function buildListingPage(html, { type, items, site }) {
     return buildShell(html, {
         title: `${c.title} | ${BRAND}`, desc, url,
         image: imageUrl(site, cover && firstImage(cover), cover ? `s=${encodeURIComponent(cover.id)}` : '', cover && cover._updateTime),
-        ld: [ld, bc], seoHtml, noindex: list.length === 0,
-        boot: { k: 'list', v: type },
+        ld: [ld, bc], seoHtml, noindex: list.length === 0 || !!q,   // a search result page is never indexed (canonical stays the plain list)
+        boot: q ? { k: 'list', v: type, q } : { k: 'list', v: type },
     });
 }
 
@@ -69,7 +71,13 @@ async function render(context, type) {
     }
     const tpl = await readAsset(env, new URL(request.url).origin, '/');
     if (!tpl || !tpl.ok) return unavailable();
-    return htmlResponse(buildListingPage(await tpl.text(), { type, items: pickItems(docs, type), site: siteUrl(env) }));
+    const q = cleanQuery(new URL(request.url).searchParams.get('q'));
+    let items = pickItems(docs, type);
+    if (q) { const n = q.toLowerCase(); items = items.filter((x) => `${x.title || ''} ${x.description || ''}`.toLowerCase().includes(n)); }
+    return htmlResponse(buildListingPage(await tpl.text(), { type, items, site: siteUrl(env), q }));
 }
 
-export const listingHandler = (type) => (context) => cachedPage(context, () => render(context, type));
+/** Pure (unit-testable): a safe search term (?q=) — max 60 chars, no control characters. */
+export const cleanQuery = (v) => String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+export const listingHandler = (type) => (context) => edgeCached(context, { params: ['q'], cap: 300, limit: 40, swr: 1800 }, () => render(context, type));

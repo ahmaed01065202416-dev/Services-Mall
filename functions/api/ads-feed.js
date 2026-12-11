@@ -1,3 +1,4 @@
+import { loadStoreIdentities } from '../_shared/store-identity.js';
 import { edgeCached } from '../_shared/edge-cache.js';
 /**
  * functions/api/ads-feed.js — Route: GET /api/ads-feed
@@ -57,6 +58,9 @@ async function handle(context) {
         for (const a of running) used[a.placementKey] = (used[a.placementKey] || 0) + 1;
         placements.forEach(p => { p.used = used[p.key] || 0; });
 
+        // public seller label of an advertised listing = its STORE's name (never the account owner's)
+        const storeNames = new Map();
+        try { const m = await loadStoreIdentities(env, Object.values(svcMap || {}).map((s) => s.storeId || s.sellerId)); for (const [k, v] of m) storeNames.set(k, v.storeName); } catch (e) { console.error('[ads-feed] store names', e && e.message); }
         const ads = [];
         for (const a of running) {
             const base = { id: a.id, placementKey: a.placementKey, kind: a.kind || 'service', endAtMs: Date.parse(a.endAt), startMs: Date.parse(a.startAt || 0) };
@@ -74,7 +78,7 @@ async function handle(context) {
                 if (!s || s.active === false || s.status === 'paused') continue;
                 ads.push({ ...base, service: {
                     id: s.id, title: s.title || '', price: s.price || 0, image: (s.image || (Array.isArray(s.images) && s.images[0]) || '') ? `/api/ad-image?s=${encodeURIComponent(s.id)}` : '', images: [],
-                    rating: s.rating || 0, reviewCount: s.reviewCount || 0, sellerName: s.sellerName || '', listingType: s.listingType || 'service', category: s.category || '',
+                    rating: s.rating || 0, reviewCount: s.reviewCount || 0, sellerName: (storeNames.get(s.storeId || s.sellerId) || ''), storeId: s.storeId || s.sellerId || '', listingType: s.listingType || 'service', category: s.category || '',
                 } });
             }
         }

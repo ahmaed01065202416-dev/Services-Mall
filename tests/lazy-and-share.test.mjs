@@ -14,7 +14,7 @@ test('ads/coupons/insights are NOT loaded eagerly, and both dashboards await the
         assert.ok(html.includes(`'js/${f}.js?v=`), f + ' missing from the lazy list');
     }
     assert.ok(html.indexOf('window.__ensureDashModules') < html.indexOf('js/dashboard.js'), 'loader must be defined before dashboard.js');
-    const sd = read('js/seller-dashboard.js'), db = read('js/dashboard.js');
+    const sd = read('js/seller-dashboard.js'), db = read('js/dashboard.js') + read('admin-tools/admin-dashboard.js');
     assert.ok(sd.indexOf('__ensureDashModules') < sd.indexOf("if (name === 'overview')"));
     assert.ok(db.indexOf('__ensureDashModules') < db.indexOf("tab === 'design'"));
 });

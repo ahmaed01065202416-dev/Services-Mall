@@ -5,10 +5,14 @@ Disallow: /wallet
 Disallow: /orders
 Disallow: /workspace
 Disallow: /dashboard
+Disallow: /account
+Disallow: /cart
+Disallow: /checkout
 Disallow: /api/
 Allow: /api/sitemap-dynamic
 Allow: /api/ad-image
 Disallow: /*.env
+Disallow: /*?q=
 
-# Sitemap index (core pages + the live blog sitemap, which is listed inside it).
+# Sitemap index (core pages + the live sitemap: categories, stores, products, services and blog).
 Sitemap: https://mall-services.pages.dev/sitemap.xml

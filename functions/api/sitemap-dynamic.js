@@ -10,6 +10,9 @@
 //                     listing, and /c/<category> for every category that has at least one active listing.
 // lastmod is never "today": a made-up lastmod teaches Google to ignore the field.
 
+import { isHiddenListing } from '../_shared/public-listings.js';
+import { isEscrowOn } from '../_shared/escrow-flag.js';
+
 const BLOG_INDEX_FALLBACK_DATE = '2025-05-21';   // used only when there is no dated article to derive it from
 
 // Hand-written articles (blog/<slug>/index.html) with their last REAL content update (8 were rewritten 2026-11-16).
@@ -106,14 +109,14 @@ async function getStores(projectId) {
 
 // Active listings → /service/<id> (functions/service/[id].js) and their categories → /c/<category>. Own timeout and own
 // try/catch, like getStores. Only title/category/updatedAt are projected (images are base64 and huge).
-const SITEMAP_CATEGORIES = new Set(['design','programming','marketing','writing','video','seo','audio','data','clothing','electronics','home','beauty','food','accessories']);
+const SITEMAP_CATEGORIES = new Set(['design','programming','marketing','writing','audio','data','clothing','electronics','home','beauty','food','accessories']);
 async function getServices(projectId) {
   try {
     const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery`;
     const body = { structuredQuery: {
       from: [{ collectionId: 'services' }],
       where: { fieldFilter: { field: { fieldPath: 'active' }, op: 'EQUAL', value: { booleanValue: true } } },
-      select: { fields: [{ fieldPath: 'title' }, { fieldPath: 'category' }, { fieldPath: 'updatedAt' }] },
+      select: { fields: [{ fieldPath: 'title' }, { fieldPath: 'category' }, { fieldPath: 'subCategory' }, { fieldPath: 'updatedAt' }] },
       limit: 5000,
     } };
     const ctrl = new AbortController();
@@ -126,8 +129,8 @@ async function getServices(projectId) {
     const services = (Array.isArray(rows) ? rows : []).map(r => r && r.document).filter(Boolean).map(doc => {
       const f = doc.fields || {};
       const t = f.updatedAt && (f.updatedAt.timestampValue || f.updatedAt.stringValue);
-      return { id: String(doc.name || '').split('/').pop(), title: f.title?.stringValue || '', category: f.category?.stringValue || '', updated: toDate(t) };
-    }).filter(s => /^[A-Za-z0-9_\-]{1,128}$/.test(s.id) && s.title.trim());
+      return { id: String(doc.name || '').split('/').pop(), title: f.title?.stringValue || '', category: f.category?.stringValue || '', subCategory: f.subCategory?.stringValue || '', updated: toDate(t) };
+    }).filter(s => /^[A-Za-z0-9_\-]{1,128}$/.test(s.id) && s.title.trim() && !isHiddenListing(s));   // removed sections (seo/video/3D/AI tools/translation) stay out of the sitemap
     const categories = [...new Set(services.map(s => s.category).filter(c => SITEMAP_CATEGORIES.has(c)))];
     return { ok: true, services, categories };
   } catch (err) {
@@ -151,16 +154,17 @@ export async function onRequest(context) {
   const site = String(env.SITE_URL || 'https://mall-services.pages.dev').trim().replace(/\/+$/, '');
   const projectId = env.FIREBASE_PROJECT_ID || 'services-mall';
   const [{ ok: postsOk0, posts }, { ok: storesOk, stores }, { ok: svcOk, services, categories }] = await Promise.all([getFirestorePosts(projectId), getStores(projectId), getServices(projectId)]);
+  const escrowOn = await isEscrowOn(env);   // the Escrow article is listed only while Escrow is switched on
   const postsOk = postsOk0 && storesOk && svcOk;   // a partial sitemap is never kept in the edge cache
 
   const entry = (path, lastmod, freq, pri) => `\n  <url><loc>${site}${path}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<changefreq>${freq}</changefreq><priority>${pri}</priority></url>`;
   // /blog changes whenever an article is published → newest article date (or the fixed fallback).
-  const newest = [...STATIC_ARTICLES.map(a => a[1]), ...posts.map(p => p.updated)].filter(Boolean).sort().pop() || BLOG_INDEX_FALLBACK_DATE;
+  const newest = [...STATIC_ARTICLES.filter(([slug]) => escrowOn || slug !== 'escrow-payment-protection').map(a => a[1]), ...posts.map(p => p.updated)].filter(Boolean).sort().pop() || BLOG_INDEX_FALLBACK_DATE;
 
   const urls = [
     entry('/blog/', newest, 'weekly', '0.9'),   // trailing slash = the URL Pages serves for the blog index (matches its canonical)
     // hand-written articles are folders → Pages serves them at /blog/<slug>/ (matches their canonical)
-    ...STATIC_ARTICLES.map(([slug, date]) => entry(`/blog/${encodeURIComponent(slug)}/`, date, 'monthly', '0.7')),
+    ...STATIC_ARTICLES.filter(([slug]) => escrowOn || slug !== 'escrow-payment-protection').map(([slug, date]) => entry(`/blog/${encodeURIComponent(slug)}/`, date, 'monthly', '0.7')),
     ...posts.map(p => entry(`/blog/${encodeURIComponent(p.slug)}`, p.updated, 'monthly', '0.8')),
     ...stores.map(s => entry(`/s/${encodeURIComponent(s.id)}`, s.updated, 'weekly', '0.6')),
     ...categories.map(c => entry(`/c/${c}`, null, 'weekly', '0.7')),

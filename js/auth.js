@@ -183,6 +183,11 @@
                 showToast(isAr ? 'كلمة المرور 8 أحرف على الأقل' : 'Password must be 8+ characters', 'warning');
                 return;
             }
+            if (wantsSeller && (!phone || phone.replace(/\D/g,'').length < 8)) {
+                showToast(isAr ? 'ط±ظ‚ظ… ط§ظ„طھظˆط§طµظ„ ظ…ط·ظ„ظˆط¨ ظ„ظ„طھط³ط¬ظٹظ„ ظƒطھط§ط¬ط± (ط§ظƒطھط¨ ط±ظ‚ظ… طµط­ظٹط­)' : 'A valid contact number is required to register as a merchant', 'warning');
+                document.getElementById('registerPhone')?.focus();
+                return;
+            }
             if (!document.getElementById('acceptTermsCheckbox')?.checked) {
                 showToast(isAr ? 'لازم توافق على الشروط والأحكام وسياسة الخصوصية' : 'You must accept the Terms & Privacy Policy', 'warning');
                 return;
@@ -401,6 +406,9 @@
             <button data-on-click="AuthManager.upgradeToSeller()" class="btn-secondary w-full py-4 border-green-400 text-green-600 hover:bg-green-600 hover:text-white">
               <i class="fa-solid fa-rocket me-2"></i>${isAr?'الترقية لحساب بائع':'Upgrade to Seller'}
             </button>` : ''}
+            <button data-on-click="SupportUI.open()" class="w-full py-3 text-navy-700 font-bold border-2 border-navy-100 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-headset"></i>${isAr?'الدعم والمقترحات / إبلاغ عن مشكلة':'Support & suggestions'}
+            </button>
             <hr class="border-gray-100">
             <button data-on-click="AuthManager.logout()" class="w-full py-3 text-red-500 font-bold border-2 border-red-200 rounded-xl hover:bg-red-500 hover:text-white transition flex items-center justify-center gap-2">
               <i class="fa-solid fa-right-from-bracket"></i>${t('nav.logout')}

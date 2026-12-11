@@ -736,6 +736,7 @@
             <li><a href="/sell/" class="hover:text-white transition">ابدأ البيع معنا</a></li>
             <li><a href="/about/" class="hover:text-white transition">من نحن</a></li>
             <li><a href="/contact/" class="hover:text-white transition">تواصل معنا</a></li>
+          <li><button data-on-click="SupportUI.open()" class="hover:text-white transition text-right">الدعم والمقترحات</button></li>
           </ul>
           <h3 class="text-white font-bold text-sm mb-3 mt-5">التصنيفات</h3>
           <ul class="text-sm text-navy-200/70" data-style="display:flex;flex-wrap:wrap;gap:6px 14px">
@@ -965,7 +966,7 @@
         <div class="space-y-4">
           <input type="text"     id="registerName"     class="form-input" placeholder="الاسم الكامل" data-i18n="auth.name">
           <input type="email"    id="registerEmail"    class="form-input" placeholder="البريد الإلكتروني" data-i18n="auth.email">
-          <input type="tel"      id="registerPhone"    class="form-input" placeholder="رقم الهاتف (اختياري)" data-i18n="auth.phone" dir="ltr">
+                    <input type="tel"      id="registerPhone"    class="form-input" placeholder="رقم التواصل (مطلوب للتاجر)" data-i18n="auth.phone" dir="ltr">
           <input type="password" id="registerPassword" class="form-input" placeholder="كلمة المرور (8 أحرف+)" data-i18n="auth.password">
           <div class="flex gap-3">
             <label class="flex items-center gap-2 cursor-pointer p-3 border-2 rounded-xl flex-1 hover:border-navy-400 transition" id="roleBuyerLabel">
@@ -1548,6 +1549,7 @@
 
 <!-- 10. Notifications -->
 <script src="js/notifications.js?v=2026-12-09-v33"></script>
+<script src="js/support.js?v=2026-12-11-1"></script>
 
 <!-- 11. Dashboard -->
 <script src="/js/p/3da51d0e.js"></script>

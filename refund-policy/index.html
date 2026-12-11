@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>سياسة الاسترجاع والإلغاء — مول الخدمات</title>
-<meta name="description" content="سياسة الاسترجاع والإلغاء في مول الخدمات: متى يحق لك استرداد أموالك، وكيف يعمل الضمان وفتح النزاع.">
+<meta name="description" content="سياسة الاسترجاع والإلغاء في مول الخدمات: متى يحق لك استرداد أموالك، وكيف تفتح بلاغاً أو نزاعاً.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://mall-services.pages.dev/refund-policy/">
 <meta property="og:type" content="website">
@@ -14,14 +14,14 @@
 <meta property="og:locale" content="ar_EG">
 <meta property="og:url" content="https://mall-services.pages.dev/refund-policy/">
 <meta property="og:title" content="سياسة الاسترجاع والإلغاء — مول الخدمات">
-<meta property="og:description" content="سياسة الاسترجاع والإلغاء في مول الخدمات: متى يحق لك استرداد أموالك، وكيف يعمل الضمان وفتح النزاع.">
+<meta property="og:description" content="سياسة الاسترجاع والإلغاء في مول الخدمات: متى يحق لك استرداد أموالك، وكيف تفتح بلاغاً أو نزاعاً.">
 <meta property="og:image" content="https://mall-services.pages.dev/icons/og-cover.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="سياسة الاسترجاع والإلغاء — مول الخدمات">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="سياسة الاسترجاع والإلغاء — مول الخدمات">
-<meta name="twitter:description" content="سياسة الاسترجاع والإلغاء في مول الخدمات: متى يحق لك استرداد أموالك، وكيف يعمل الضمان وفتح النزاع.">
+<meta name="twitter:description" content="سياسة الاسترجاع والإلغاء في مول الخدمات: متى يحق لك استرداد أموالك، وكيف تفتح بلاغاً أو نزاعاً.">
 <meta name="twitter:image" content="https://mall-services.pages.dev/icons/og-cover.png">
 <meta name="twitter:image:alt" content="سياسة الاسترجاع والإلغاء — مول الخدمات">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -48,7 +48,7 @@
     <section class="space-y-8 text-gray-700">
       <div>
         <h2 class="text-xl font-black text-gray-900 mb-2">1. قبل بدء التنفيذ</h2>
-        <p>يمكن للمشتري إلغاء الطلب واسترداد كامل المبلغ المحجوز، طالما لم يبدأ البائع بعد في تنفيذ الخدمة (أي قبل أن يقبل البائع الطلب رسمياً من داخل المنصة).</p>
+        <p>يمكن للمشتري إلغاء الطلب واسترداد <span class="if-escrow">كامل المبلغ المحجوز</span><span class="if-no-escrow">ما دفعه للتاجر بالاتفاق معه</span>، طالما لم يبدأ البائع بعد في تنفيذ الخدمة (أي قبل أن يقبل البائع الطلب رسمياً من داخل المنصة).</p>
       </div>
 
       <div>
@@ -64,7 +64,7 @@
         <h2 class="text-xl font-black text-gray-900 mb-2">3. المنتجات: مادية ورقمية</h2>
         <ul class="list-disc pr-5 space-y-1">
           <li><b>المنتجات المادية</b> — يحدد كل بائع مدة الاسترجاع لمنتجه (بعدد الأيام من تاريخ التسليم) وتظهر في صفحة المنتج وفي صفحة الطلب. إذا لم يحدد البائع مدة، فلا يوجد استرجاع بسبب «غيّرت رأيي» لهذا المنتج.</li>
-          <li><b>بلاغات الشحن والمطابقة</b> — يبقى متاحاً للمشتري، أياً كانت سياسة البائع، فتح بلاغ إذا لم يصل المنتج أو وصل تالفاً أو مختلفاً عن المطلوب أو غير مطابق للوصف، ضمن مدة البلاغ التي تحددها المنصة. وتبقى قيمة الطلب محجوزة في Escrow حتى تفصل الإدارة.</li>
+          <li><b>بلاغات الشحن والمطابقة</b> — يبقى متاحاً للمشتري، أياً كانت سياسة البائع، فتح بلاغ إذا لم يصل المنتج أو وصل تالفاً أو مختلفاً عن المطلوب أو غير مطابق للوصف، ضمن مدة البلاغ التي تحددها المنصة. <span class="if-escrow">وتبقى قيمة الطلب محجوزة في Escrow حتى تفصل الإدارة.</span><span class="if-no-escrow">وتراجع الإدارة البلاغ وتتواصل مع الطرفين.</span></li>
           <li><b>المنتجات والخدمات الرقمية</b> — لا يوجد استرجاع لها، لأنها تُسلَّم رقمياً. بدلاً من ذلك يمكن للمشتري طلب «مراجعة» من البائع بعد الاستلام، وإذا تعذّر الاتفاق يمكنه فتح نزاع تراجعه الإدارة.</li>
         </ul>
       </div>

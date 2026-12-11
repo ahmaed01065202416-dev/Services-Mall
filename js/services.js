@@ -44,9 +44,7 @@
             { value: 'programming', label: isAr ? 'برمجة'   : 'Programming', icon: 'fa-laptop-code' },
             { value: 'marketing',   label: isAr ? 'تسويق'   : 'Marketing',   icon: 'fa-chart-line' },
             { value: 'writing',     label: isAr ? 'كتابة'   : 'Writing',     icon: 'fa-pen-nib' },
-            { value: 'video',       label: isAr ? 'فيديو'   : 'Video',       icon: 'fa-video' },
-            { value: 'seo',         label: isAr ? 'SEO'     : 'SEO',         icon: 'fa-magnifying-glass-chart' },
-            { value: 'audio',       label: isAr ? 'صوتيات'  : 'Audio',       icon: 'fa-headphones' },
+                                    { value: 'audio',       label: isAr ? 'صوتيات'  : 'Audio',       icon: 'fa-headphones' },
             { value: 'data',        label: isAr ? 'بيانات'  : 'Data',        icon: 'fa-chart-simple' },
             { value: 'other',       label: isAr ? 'أخرى'    : 'Other',       icon: 'fa-ellipsis' },
         ];
@@ -123,7 +121,7 @@
                 // Ask Firestore for the digital listings directly (<=60 reads) instead of downloading 200 active docs and
                 // filtering in the browser (which also hid digital products beyond the first 200). If nothing matches (e.g. a
                 // category stored with stray spaces) fall back to the old broad read.
-                const isDigital = d => d.listingType === 'product' && (d.category||'').trim() === 'digital';
+                const isDigital = d => (d.category||'').trim() === 'digital' && !(window.Taxonomy && Taxonomy.isHiddenListing(d));   // a digital listing is digital by its category (listingType may be missing on older docs)
                 let snap = await window.db.collection(COLLECTIONS.SERVICES)
                     .where('active', '==', true).where('category', '==', 'digital').limit(60).get();
                 let items = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(isDigital);
@@ -392,7 +390,7 @@
             // ⚠️ ADDED: category==='digital' listings are now isolated to their
             // own dedicated page (initDigitalProductsPage) and never show up
             // here, on the regular services/products browse page, at all.
-            let list = _allServices.filter(s => (s.category||'').trim() !== 'digital');
+            let list = _allServices.filter(s => (s.category||'').trim() !== 'digital' && !(window.Taxonomy && Taxonomy.isHiddenListing(s)));
             if (_activeCat) list = list.filter(s => (s.category||'').trim() === _activeCat);
             if (_activeSub) list = list.filter(s => (s.subCategory||'') === _activeSub);
             if (_activeType) list = list.filter(s => ((s.listingType||'service').trim()) === _activeType);
@@ -406,7 +404,7 @@
                 list = list.filter(s =>
                     (s.title || '').toLowerCase().includes(q) ||
                     (s.description || '').toLowerCase().includes(q) ||
-                    (s.sellerName || '').toLowerCase().includes(q) ||
+                    (StoreIdentity.nameOf(s) || '').toLowerCase().includes(q) ||
                     (s.category || '').toLowerCase().includes(q) ||
                     (s.tags || []).some(t => String(t).toLowerCase().includes(q))
                 );
@@ -477,7 +475,7 @@
             let box = empty.querySelector('[data-empty-hint]');
             if (!box) { box = document.createElement('div'); box.setAttribute('data-empty-hint', ''); box.className = 'mt-4'; empty.appendChild(box); }
             const isAr = AppState.language !== 'en';
-            const labels = { design:'تصميم', programming:'برمجة', marketing:'تسويق', writing:'كتابة', video:'فيديو', seo:'SEO', audio:'صوتيات', data:'بيانات', clothing:'ملابس', electronics:'إلكترونيات', home:'مستلزمات منزلية', beauty:'مستحضرات تجميل', food:'أطعمة ومشروبات', accessories:'إكسسوارات' };
+            const labels = { design:'تصميم', programming:'برمجة', marketing:'تسويق', writing:'كتابة', audio:'صوتيات', data:'بيانات', clothing:'ملابس', electronics:'إلكترونيات', home:'مستلزمات منزلية', beauty:'مستحضرات تجميل', food:'أطعمة ومشروبات', accessories:'إكسسوارات' };
             const showAll = `<button type="button" data-on-click="ServicesManager.filterCategory('')" class="px-4 py-2 text-sm font-bold rounded-xl bg-navy-600 text-white">${isAr ? 'عرض كل الخدمات' : 'Show all'}</button>`;
             box.innerHTML = `<p class="text-sm text-gray-400 mb-3">${_activeCat ? (isAr ? 'مفيش نتايج في التصنيف ده حاليًا.' : 'Nothing in this category yet.') : (isAr ? 'جرّب تغيّر البحث أو الفلاتر.' : 'Try a different search or filters.')}</p>${showAll}`;
             try {
@@ -513,28 +511,41 @@
             grid.innerHTML = cards.join('');
         },
 
-        // Report a listing that breaks the content policy → `reports` (read by the admin «البلاغات» tab) + admin notification.
+        // Report a listing that breaks the content policy — `reports` (read by the admin "البلاغات" tab) + admin notification.
         async reportListing(id) {
             const user = AppState.currentUser;
-            if (!user) { showToast(AppState.language === 'en' ? 'Please sign in to report' : 'سجّل دخولك الأول علشان تبلّغ', 'error'); return; }
+            if (!user) { showToast(AppState.language === 'en' ? 'Please sign in to report' : 'سجّل دخولك أولاً لتتمكن من الإبلاغ', 'error'); return; }
             const isAr = AppState.language !== 'en';
-            const reasons = isAr ? ['عري أو محتوى جنسي', 'عنف أو محتوى صادم', 'كراهية أو إساءة', 'مخدرات أو أسلحة', 'احتيال أو انتحال', 'أخرى'] : ['Nudity / sexual content', 'Violence', 'Hate / abuse', 'Drugs / weapons', 'Fraud', 'Other'];
-            const html = `<div id="rptOverlay" class="fixed inset-0 z-[99999] bg-black/50 flex items-center justify-center p-4"><div class="bg-white rounded-2xl p-5 w-full max-w-sm" dir="${isAr ? 'rtl' : 'ltr'}">
-                <h3 class="font-black text-gray-900 mb-3"><i class="fa-solid fa-flag text-red-500 me-1"></i>${isAr ? 'إبلاغ عن مخالفة' : 'Report a violation'}</h3>
+            const reasons = isAr
+                ? ['نصب أو احتيال', 'المنتج غير مطابق للوصف', 'منتج مغشوش أو مقلد', 'غير مطابق للمواصفات', 'سعر مضلل أو خداع', 'منتج أو خدمة محظورة/مخالفة', 'محتوى غير لائق', 'تحرش أو إساءة', 'طلب تواصل/دفع خارج المنصة', 'إعلان مكرر أو سبام', 'أخرى']
+                : ['Scam / fraud', 'Product not as described', 'Counterfeit / fake', 'Not matching specifications', 'Misleading price', 'Prohibited / illegal item', 'Inappropriate content', 'Harassment / abuse', 'Asked to pay/contact off-platform', 'Duplicate / spam', 'Other'];
+            const profilePhone = (AppState.currentUserProfile && AppState.currentUserProfile.phone) || user.phoneNumber || '';
+            const html = `<div id="rptOverlay" class="fixed inset-0 z-[99999] bg-black/50 flex items-center justify-center p-4"><div class="bg-white rounded-2xl p-5 w-full max-w-sm max-h-[90vh] overflow-y-auto" dir="${isAr ? 'rtl' : 'ltr'}">
+                <h3 class="font-black text-gray-900 mb-1"><i class="fa-solid fa-flag text-red-500 me-1"></i>${isAr ? 'إبلاغ عن مخالفة' : 'Report a violation'}</h3>
+                <p class="text-xs text-gray-500 mb-3">${isAr ? 'بلاغك يوصل للأدمن للمراجعة. اكتب بيانات تواصل صحيحة علشان نقدر نرجعلك.' : 'Your report goes to admin for review. Add a valid contact number so we can follow up.'}</p>
+                <label class="text-xs font-bold text-gray-700 mb-1 block">${isAr ? 'سبب البلاغ' : 'Reason'}</label>
                 <select id="rptReason" class="form-input mb-3">${reasons.map(r => `<option>${r}</option>`).join('')}</select>
-                <textarea id="rptDesc" rows="3" maxlength="400" class="form-input mb-3" placeholder="${isAr ? 'تفاصيل (اختياري)' : 'Details (optional)'}"></textarea>
-                <div class="flex gap-2"><button id="rptSend" class="flex-1 bg-red-600 text-white font-black py-2.5 rounded-xl">${isAr ? 'إرسال البلاغ' : 'Send'}</button><button id="rptCancel" class="flex-1 bg-gray-100 text-gray-700 font-bold py-2.5 rounded-xl">${isAr ? 'إلغاء' : 'Cancel'}</button></div></div></div>`;
+                <label class="text-xs font-bold text-gray-700 mb-1 block">${isAr ? 'رقم التواصل (مطلوب)' : 'Contact number (required)'}</label>
+                <input id="rptPhone" type="tel" class="form-input mb-3" dir="ltr" placeholder="01xxxxxxxxx" value="${escapeHtml(profilePhone)}">
+                <label class="text-xs font-bold text-gray-700 mb-1 block">${isAr ? 'تفاصيل البلاغ (مطلوب)' : 'Details (required)'}</label>
+                <textarea id="rptDesc" rows="3" maxlength="600" class="form-input mb-3" placeholder="${isAr ? 'اكتب تفاصيل المشكلة بوضوح...' : 'Describe the issue clearly...'}"></textarea>
+                <div class="flex gap-2"><button id="rptSend" class="flex-1 bg-red-600 text-white font-black py-2.5 rounded-xl">${isAr ? 'إرسال البلاغ' : 'Send report'}</button><button id="rptCancel" class="flex-1 bg-gray-100 text-gray-700 font-bold py-2.5 rounded-xl">${isAr ? 'إلغاء' : 'Cancel'}</button></div></div></div>`;
             document.body.insertAdjacentHTML('beforeend', html);
             const ov = document.getElementById('rptOverlay');
             document.getElementById('rptCancel').addEventListener('click', () => ov.remove());
             document.getElementById('rptSend').addEventListener('click', async () => {
-                const btn = document.getElementById('rptSend'); btn.disabled = true;
+                const btn = document.getElementById('rptSend');
+                const reason = document.getElementById('rptReason').value;
+                const desc = (document.getElementById('rptDesc').value || '').trim().slice(0, 600);
+                const phone = (document.getElementById('rptPhone').value || '').trim().slice(0, 40);
+                if (!phone || phone.replace(/\D/g,'').length < 8) { showToast(isAr ? 'اكتب رقم تواصل صحيح' : 'Enter a valid contact number', 'error'); return; }
+                if (!desc) { showToast(isAr ? 'اكتب تفاصيل البلاغ' : 'Please describe the issue', 'error'); return; }
+                btn.disabled = true;
                 try {
-                    const reason = document.getElementById('rptReason').value, desc = (document.getElementById('rptDesc').value || '').trim().slice(0, 400);
                     const ref = window.db.collection(COLLECTIONS.REPORTS).doc();
-                    await ref.set({ type: 'listing', targetId: id, targetName: '', reason: `${reason}${desc ? ': ' + desc : ''}`, reportedBy: user.uid, reporterName: user.displayName || user.email || '', status: 'new', createdAt: serverTimestamp() });
+                    await ref.set({ type: 'listing', targetId: id, targetName: '', reason: `${reason}${desc ? ': ' + desc : ''}`, reporterPhone: phone, reportedBy: user.uid, reporterName: user.displayName || user.email || '', status: 'new', createdAt: serverTimestamp() });
                     ov.remove();
-                    showToast(isAr ? '✅ وصلنا بلاغك وهنراجعه، شكراً' : '✅ Report received, thank you', 'success');
+                    showToast(isAr ? '✅ تم استلام البلاغ ومراجعته من الأدمن' : '✅ Report received, thank you', 'success');
                 } catch (e) { btn.disabled = false; showToast(e.message, 'error'); }
             });
         },
@@ -567,13 +578,13 @@
 
         _serviceCard(s, isAr) {
             const stars = Math.round(s.rating || 0);
-            const price = (s.isAffiliate && !Number(s.price)) ? (AppState.language === 'en' ? 'Price at checkout' : 'السعر عند الشراء') : formatCurrency(s.price || 0);
+            const price = priceText(s);
             const unitLbl = this._priceUnitLabel(s, isAr);
             return `
             <div class="service-card card group cursor-pointer" data-on-click="ServicesManager.openServiceDetail('${s.id}')">
               <!-- Thumbnail -->
               <div class="relative overflow-hidden bg-gray-50">
-                <img src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'}"
+                <img loading="lazy" decoding="async" width="400" height="300" src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'}"
                   class="w-full h-48 object-contain group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"
                   data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'">
@@ -590,11 +601,11 @@
                     class="w-10 h-10 bg-turquoise-600 rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid fa-arrow-up-right-from-square text-white"></i>
                   </button>` : s.dropship ? '' : s.listingType === 'product' ? `
-                  <button data-on-click="event.stopPropagation();addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})"
+                  <button data-on-click="event.stopPropagation();addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})"
                     class="w-10 h-10 bg-turquoise-600 rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid fa-cart-plus text-white"></i>
                   </button>` : `
-                  <button data-on-click="event.stopPropagation();${s.orderMode==='instant'?'RequestSystem.openInstantModal':'RequestSystem.openRequestModal'}(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
+                  <button data-on-click="event.stopPropagation();${s.orderMode==='instant'?'RequestSystem.openInstantModal':'RequestSystem.openRequestModal'}(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
                     class="w-10 h-10 ${s.orderMode==='instant'?'bg-secondary':'bg-navy-800'} rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid ${s.orderMode==='instant'?'fa-lock':'fa-paper-plane'} text-white"></i>
                   </button>`}
@@ -604,11 +615,8 @@
               <!-- Body -->
               <div class="p-4">
                 <!-- Seller -->
-                <div class="flex items-center gap-2 mb-3" data-on-click="event.stopPropagation();StoresManager.openStore('${window.safeId(s.storeId||s.sellerId||'')}')" title="${isAr?'زيارة المتجر':'Visit store'}">
-                  <img src="${window.safeUrl(s.sellerAvatar) || `https://ui-avatars.com/api/?name=${window.encName(s.sellerName||'U')}&background=0284c7&color=fff`}"
-                    class="w-7 h-7 rounded-full object-cover flex-shrink-0" loading="lazy"
-                    data-on-error="this.src='https://ui-avatars.com/api/?name=U&background=0284c7&color=fff'">
-                  <span class="text-xs text-gray-600 font-semibold truncate">${escapeHtml(s.sellerName || '—')}</span>
+                <div class="flex items-center gap-2 mb-3">
+                  ${storeBadgeHtml(s)}
                   <i data-vseller="${escapeHtml(s.sellerId)}" ${s.sellerVerified ? '' : 'hidden'} class="fa-solid fa-circle-check text-turquoise-600 text-xs flex-shrink-0"></i>
                 </div>
 
@@ -626,7 +634,7 @@
                 <div class="flex items-center justify-between">
                   <div>
                     <p class="text-xs text-gray-400">${(s.listingType === 'product' || s.priceUnit) ? (isAr ? 'السعر' : 'Price') : (isAr ? 'يبدأ من' : 'Starting at')}</p>
-                    <p class="font-black text-navy-900 text-base" data-price-egp="${s.price||0}">${price}${unitLbl ? ` <span class="text-[11px] font-bold text-gray-500">/ ${unitLbl}</span>` : ''}</p>
+                    <p class="font-black text-navy-900 text-base" ${priceAttr(s)}>${price}${unitLbl ? ` <span class="text-[11px] font-bold text-gray-500">/ ${unitLbl}</span>` : ''}</p>
                   </div>
                   <div class="text-end">
                     <p class="text-xs text-gray-400">${t('services.delivery')}</p>
@@ -638,7 +646,7 @@
                      money is held until the buyer confirms delivery. -->
                 <div class="if-escrow flex items-center gap-1.5 mt-2.5 text-[11px] text-green-700 font-bold" data-escrow-seller="${escapeHtml(s.sellerId)}" hidden>
                   <i class="fa-solid fa-shield-halved text-green-500"></i>
-                  <span>${isAr ? 'مدفوعاتك محمية بنظام Escrow' : 'Payments protected by Escrow'}</span>
+                  <span>${window.ESCROW_ENABLED === true ? (isAr ? 'مدفوعاتك محمية بنظام Escrow' : 'Payments protected by Escrow') : ''}</span>
                 </div>
                 <div data-vseller="${escapeHtml(s.sellerId)}" ${s.sellerVerified ? '' : 'hidden'} class="if-no-escrow flex items-center gap-1.5 mt-2.5 text-[11px] text-green-700 font-bold">
                   <i class="fa-solid fa-circle-check text-green-500"></i>
@@ -652,11 +660,11 @@
                     var isOwnService = uid && uid === s.sellerId;
                     var isAdm = AppState.currentUser && AppState.currentUser.role === 'admin';
                     var editDataStr = JSON.stringify({id:s.id,title:s.title||'',description:s.description||'',category:s.category||'',price:s.price||0,deliveryDays:s.deliveryDays||3,revisions:s.revisions||2,image:s.image||'',listingType:s.listingType||'service',orderMode:s.orderMode||'request_first',digitalDelivery:s.digitalDelivery||null,stockLimit:s.stockLimit ?? null,expiryDate:s.expiryDate||null,orderRules:s.orderRules||'',priceUnit:s.priceUnit||'',priceNote:s.priceNote||'',subCategory:s.subCategory||''}).replace(/"/g,'&quot;');
-                    var serviceDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;');
-                    var cartDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||''}).replace(/"/g,'&quot;');
+                    var serviceDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;');
+                    var cartDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s)}).replace(/"/g,'&quot;');
                     var lang = AppState.language;
                     if (s.isAffiliate) {
-                      if (isOwnService || isAdm) return '<span class="flex-1 text-center text-xs text-gray-500 py-2.5">' + (lang !== 'en' ? 'منتج تسويق — يُدار من «متجري»' : 'Link product — managed from My Store') + '</span>';
+                      if (isOwnService || isAdm) return '';   // the store name is shown once (store badge above) — no duplicate managed-by line
                       return '<button data-on-click="event.stopPropagation();AffiliateUI.order(\'' + window.safeId(s.affiliateProductId || '') + '\')" class="flex-1 bg-turquoise-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-turquoise-700 transition flex items-center justify-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>' + (lang !== 'en' ? 'اشترِ الآن' : 'Buy now') + '</button>';
                     }
                     if (isOwnService || isAdm) {
@@ -780,10 +788,8 @@
 
                         <!-- Seller -->
                         <div class="flex items-center gap-3 bg-gray-50 rounded-2xl p-4">
-                          <img loading="lazy" decoding="async" src="${window.safeUrl(s.sellerAvatar) || `https://ui-avatars.com/api/?name=${window.encName(s.sellerName||'U')}&background=0284c7&color=fff`}"
-                            class="w-12 h-12 rounded-xl object-cover">
+                          ${storeBadgeHtml(s, 'lg')}
                           <div>
-                            <p class="font-black text-gray-900">${escapeHtml(s.sellerName || '—')}</p>
                             <p class="text-sm text-gray-500">${escapeHtml(s.sellerTitle || '')}</p>
                           </div>
                           <span data-vseller="${escapeHtml(s.sellerId)}" ${s.sellerVerified ? '' : 'hidden'} class="ms-auto bg-navy-100 text-navy-700 text-xs font-bold px-3 py-1 rounded-full"><i class="fa-solid fa-check me-1"></i>موثّق</span>
@@ -823,13 +829,13 @@
                           <div class="flex items-center justify-between mb-4">
                             <div>
                               <p class="text-navy-200 text-sm">${isAr ? 'السعر الإجمالي' : 'Total Price'}</p>
-                              <p class="text-3xl font-black" data-price-egp="${s.price||0}">${s.isAffiliate && !Number(s.price) ? (isAr ? 'السعر عند الشراء' : 'Price at checkout') : formatCurrency(s.price || 0)}</p>
+                              <p class="text-3xl font-black" ${priceAttr(s)}>${priceText(s)}</p>
                               ${this._priceUnitLabel(s, isAr) ? `<p class="text-navy-100 text-sm font-bold mt-1"><i class="fa-solid fa-tag me-1"></i>${isAr ? 'السعر ' : 'Price '}${this._priceUnitLabel(s, isAr)}${s.priceNote ? ' — ' + escapeHtml(s.priceNote) : ''}</p>` : (s.priceNote ? `<p class="text-navy-100 text-xs mt-1">${escapeHtml(s.priceNote)}</p>` : '')}
                               ${s.listingType === 'product' && s.category !== 'digital' && !s.dropship && !s.isAffiliate ? `<p class="text-navy-100 text-xs mt-1"><i class="fa-solid fa-truck-fast me-1"></i>${Number(s.shippingFee) > 0 ? (isAr ? `الشحن ${formatCurrency(s.shippingFee)} — ${s.shippingMode === 'cod' ? 'عند الاستلام' : 'يتدفع مع المنتج'}` : `Shipping ${formatCurrency(s.shippingFee)} — ${s.shippingMode === 'cod' ? 'on delivery' : 'paid with the product'}`) : (isAr ? 'شحن مجاني' : 'Free shipping')}</p>` : ''}
 ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-xs mt-1"><i class="fa-solid fa-rotate-left me-1"></i>${s.category !== 'digital' ? (Number(s.returnDays) > 0 ? (isAr ? `الاسترجاع: خلال ${Number(s.returnDays)} يوم من التسليم` : `Returns within ${Number(s.returnDays)} days of delivery`) : (isAr ? 'بدون استرجاع (غيّرت رأيي)' : 'No change-of-mind returns')) : (isAr ? 'منتج رقمي: بدون استرجاع، ويمكن طلب مراجعة' : 'Digital product: no returns, revision can be requested')}</p>` : ''}
                             </div>
                             ${s.isAffiliate ? '' : `<div class="if-escrow bg-white/15 rounded-xl px-3 py-2 text-sm font-bold" data-escrow-seller="${escapeHtml(s.sellerId)}" hidden>
-                              ${isAr ? 'مدفوع بأمان عبر Escrow' : 'Secured by Escrow'}
+                              ${window.ESCROW_ENABLED === true ? (isAr ? 'مدفوع بأمان عبر Escrow' : 'Secured by Escrow') : ''}
                             </div>`}
                             <div data-vseller="${escapeHtml(s.sellerId)}" ${s.sellerVerified ? '' : 'hidden'} class="if-no-escrow bg-white/15 rounded-xl px-3 py-2 text-sm font-bold">${isAr ? 'تاجر موثّق' : 'Verified merchant'}</div>
                           </div>
@@ -838,19 +844,19 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
                               <i class="fa-solid fa-arrow-up-right-from-square"></i>${isAr ? 'اشترِ الآن' : 'Buy now'}
                             </button>` : s.listingType === 'product' ? `
-                            ${s.dropship ? '' : `<button data-on-click="addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})"
+                            ${s.dropship ? '' : `<button data-on-click="addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
                               <i class="fa-solid fa-cart-plus"></i>${AppState.language === 'en' ? 'Add to Cart' : 'أضف للسلة'}
                             </button>`}
-                            <button data-on-click="closeModal('serviceModal');RequestSystem.openProductOrderModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||0,orderRules:s.orderRules||'',structuredFields:s.structuredFields||[],category:s.category||'other',shippingFee:s.shippingFee||0,shippingMode:s.shippingMode||'online'}).replace(/"/g,'&quot;')})"
+                            <button data-on-click="closeModal('serviceModal');RequestSystem.openProductOrderModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0,orderRules:s.orderRules||'',structuredFields:s.structuredFields||[],category:s.category||'other',shippingFee:s.shippingFee||0,shippingMode:s.shippingMode||'online'}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-turquoise-600 text-white font-black py-3.5 rounded-xl hover:bg-turquoise-700 transition flex items-center justify-center gap-2">
                               <i class="fa-solid fa-bolt"></i>${AppState.language === 'en' ? 'Buy Now' : 'اشترِ فورًا'}
                             </button>` : s.orderMode === 'instant' ? `
-                            <button data-on-click="closeModal('serviceModal');RequestSystem.openInstantModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
+                            <button data-on-click="closeModal('serviceModal');RequestSystem.openInstantModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
                               <i class="fa-solid fa-lock"></i><span class="if-online">${AppState.language === 'en' ? 'Pay & Request' : 'اطلب وادفع الآن'}</span><span class="if-no-online">${AppState.language === 'en' ? 'Request now' : 'اطلب الآن'}</span>
                             </button>` : `
-                            <button data-on-click="closeModal('serviceModal');RequestSystem.openRequestModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:s.sellerName||'',deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
+                            <button data-on-click="closeModal('serviceModal');RequestSystem.openRequestModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
                               <i class="fa-solid fa-paper-plane"></i>${AppState.language === 'en' ? 'Request Service' : 'طلب الخدمة'}
                             </button>`}
@@ -1653,6 +1659,18 @@ document.getElementById('svcDigitalNotice')?.classList.toggle('hidden', isProduc
                     }
                 }
 
+                // Public seller identity of a listing = its STORE (never the owner's personal name/photo). A store still carrying the
+                // placeholder name cannot publish: the owner must name it first.
+                const _stId = (document.getElementById('svcStoreId')?.value) || user.uid;
+                let _stDoc = null;
+                try { const sd = await window.db.collection(COLLECTIONS.STORES).doc(_stId).get(); if (sd.exists) _stDoc = sd.data(); } catch (_) {}
+                if (!_stDoc || isDefaultStoreName(_stDoc.name)) {
+                    hideLoading();
+                    showToast(AppState.language === 'en' ? 'Name your store first (My Store → Settings) before publishing.' : 'سمِّ متجرك أولاً (متجري ← الإعدادات) قبل النشر.', 'warning');
+                    return;
+                }
+                const _stLogo = (typeof _stDoc.logo === 'string' && /^https:\/\//i.test(_stDoc.logo)) ? _stDoc.logo : '';
+
                 // Content fields — safe to overwrite on every save (create or edit)
                 const data = {
                     title, description, category, listingType,
@@ -1663,8 +1681,8 @@ document.getElementById('svcDigitalNotice')?.classList.toggle('hidden', isProduc
                     priceUnit:     document.getElementById('svcPriceUnit')?.value || (listingType === 'product' ? 'piece' : 'project'),
                     priceNote:     sanitizeInput(document.getElementById('svcPriceNote')?.value?.trim() || '', 80),
                     image:         imageUrl,
-                    sellerName:    user.displayName || '',
-                    sellerAvatar:  user.photoURL || '',
+                    sellerName:    sanitizeInput(_stDoc.name, 60),   // = the store's name
+                    sellerAvatar:  _stLogo,                          // = the store's logo (or empty → first letter of the store name)
                     updatedAt:     serverTimestamp(),
                 };
                 // 🔒 FIX (this is why "تعديل الإعلان" failed with a permission error): sellerId / sellerVerified

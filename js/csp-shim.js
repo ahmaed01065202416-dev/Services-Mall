@@ -437,7 +437,7 @@
     var call = function (fn) { window.addEventListener('load', function () { try { fn(); } catch (_) { /* ignore */ } }); };
     if (d.k === 'store') { try { if (!location.hash || location.hash === '#') history.replaceState(null, '', location.pathname + '#store-' + d.v); } catch (_) { /* ignore */ } }
     else if (d.k === 'cat') call(function () { if (window.filterByCategory) window.filterByCategory(d.v); });
-    else if (d.k === 'list') call(function () { if (window.filterByType) window.filterByType(d.v === 'product' ? 'product' : 'service'); });
+    else if (d.k === 'list') call(function () { if (typeof d.q === 'string' && d.q && window.AppState) window.AppState.searchQuery = d.q; if (window.filterByType) window.filterByType(d.v === 'product' ? 'product' : 'service'); });
     else if (d.k === 'svc') call(function () { if (window.ServicesManager) window.ServicesManager.openServiceDetail(d.v); });
   }
 

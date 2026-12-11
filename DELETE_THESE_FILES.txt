@@ -1,0 +1,3 @@
+Delete from the repo (moved, no longer referenced):
+js/escrow.js        -> now js/order-actions.js
+js/seo-admin.js     -> now admin-tools/seo-admin.js

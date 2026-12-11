@@ -615,7 +615,7 @@
                    human just decides refund vs. pay instead of the clock deciding
                    "pay" by default. See functions/api/payment.js
                    (autoFlagStaleDeliveries, run by cron-worker). -->
-              ${order.status === ORDER_STATUS.DELIVERED ? `
+              ${order.status === ORDER_STATUS.DELIVERED && window.ESCROW_ENABLED === true ? `
               <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
                 <i class="fa-solid fa-clock text-amber-600 mt-0.5"></i>
                 <p class="text-sm text-amber-800 leading-relaxed">
@@ -1338,36 +1338,43 @@
         }
     }
 
-    // ── Report the other party (misconduct, not a financial dispute) ──────────
-    // ⚠️ ADDED: feeds the ALREADY-EXISTING admin "البلاغات" (Reports) tab in
+    // ── Report the other party (misconduct, not a financial dispute) ─────────────────────
+    // ADDED: feeds the ALREADY-EXISTING admin "البلاغات" (Reports) tab in
     // js/dashboard.js — that tab, its firestore.rules (`match /reports`,
     // field `reportedBy`), and its resolve/delete actions were already built,
     // but nothing in the app ever actually wrote a report there. This is the
     // missing "create" side, using the exact same field names so it needs no
     // changes to the admin tab at all. Independent of /disputes — a report
     // doesn't touch the order's status or escrow.
-    function _showReportDialog(otherPartyLabel, isAr) {
+    function _showReportDialog(otherPartyLabel, isAr, prefillPhone) {
         const REASONS = [
-            { code: 'scam',          ar: 'محاولة نصب أو احتيال',              en: 'Scam / fraud attempt' },
-            { code: 'harassment',    ar: 'إساءة أو تحرش',                     en: 'Harassment / abuse' },
-            { code: 'fake_listing',  ar: 'خدمة أو منتج غير حقيقي',            en: 'Fake service/product' },
-            { code: 'off_platform',  ar: 'طلب الدفع أو التواصل خارج المنصة',  en: 'Asked to pay/communicate off-platform' },
-            { code: 'inappropriate', ar: 'محتوى غير لائق',                    en: 'Inappropriate content' },
-            { code: 'other',         ar: 'سبب آخر',                          en: 'Other' },
+            { code: 'scam',          ar: 'نصب أو احتيال',                        en: 'Scam / fraud attempt' },
+            { code: 'not_as_described', ar: 'المنتج/الخدمة غير مطابقة للوصف',   en: 'Not as described' },
+            { code: 'counterfeit',   ar: 'منتج مغشوش أو مقلد',                  en: 'Counterfeit / fake' },
+            { code: 'bad_specs',     ar: 'غير مطابق للمواصفات',                  en: 'Not matching specifications' },
+            { code: 'fake_listing',  ar: 'إعلان أو منتج وهمي',                   en: 'Fake listing/product' },
+            { code: 'no_delivery',   ar: 'لم يتم التسليم بعد الدفع',             en: 'Not delivered after payment' },
+            { code: 'off_platform',  ar: 'طلب تواصل/دفع خارج المنصة',            en: 'Asked to pay/communicate off-platform' },
+            { code: 'harassment',    ar: 'تحرش أو إساءة أو تهديد',               en: 'Harassment / abuse / threats' },
+            { code: 'inappropriate', ar: 'محتوى غير لائق',                       en: 'Inappropriate content' },
+            { code: 'misleading_price', ar: 'سعر مضلل أو رسوم مخفية',            en: 'Misleading price / hidden fees' },
+            { code: 'other',         ar: 'أخرى',                                 en: 'Other' },
         ];
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
             overlay.className = 'fixed inset-0 bg-black/70 z-[99999] flex items-center justify-center p-4';
             overlay.innerHTML = `
-              <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-8">
-                <h3 class="text-xl font-black text-gray-900 mb-1">${isAr ? `الإبلاغ عن ${otherPartyLabel}` : `Report the ${otherPartyLabel}`}</h3>
-                <p class="text-gray-500 text-sm mb-4">${isAr ? 'هيتم إرسال البلاغ للإدارة للمراجعة. البلاغ لا يوقف الطلب أو يجمّد أي أموال.' : "This goes to the admin for review. Reporting doesn't stop the order or freeze any funds."}</p>
+              <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+                <h3 class="text-xl font-black text-gray-900 mb-1">${isAr ? `إبلاغ عن ${otherPartyLabel}` : `Report the ${otherPartyLabel}`}</h3>
+                <p class="text-gray-500 text-sm mb-4">${isAr ? 'بلاغك يوصل للأدمن للمراجعة. الإبلاغ لا يوقف الطلب ولا يجمّد أي مبالغ. اكتب رقم تواصل صحيح علشان نقدر نرجعلك.' : "This goes to the admin for review. Reporting doesn't stop the order or freeze any funds. Add a valid contact number so we can follow up."}</p>
                 <label class="text-sm font-bold text-gray-700 mb-1 block">${isAr ? 'سبب البلاغ' : 'Reason'}</label>
                 <select id="repReasonCode" class="form-input mb-3 w-full">
                   ${REASONS.map(r => `<option value="${r.code}">${isAr ? r.ar : r.en}</option>`).join('')}
                 </select>
-                <label class="text-sm font-bold text-gray-700 mb-1 block">${isAr ? 'تفاصيل' : 'Details'}</label>
-                <textarea id="repDescription" rows="4" class="form-input mb-4 w-full" placeholder="${isAr ? 'اشرح المشكلة...' : 'Describe what happened...'}"></textarea>
+                <label class="text-sm font-bold text-gray-700 mb-1 block">${isAr ? 'رقم التواصل (مطلوب)' : 'Contact number (required)'}</label>
+                <input id="repPhone" type="tel" class="form-input mb-3 w-full" dir="ltr" placeholder="01xxxxxxxxx" value="${escapeHtml(prefillPhone || '')}">
+                <label class="text-sm font-bold text-gray-700 mb-1 block">${isAr ? 'تفاصيل البلاغ (مطلوب)' : 'Details (required)'}</label>
+                <textarea id="repDescription" rows="4" class="form-input mb-4 w-full" placeholder="${isAr ? 'اكتب تفاصيل المشكلة بوضوح...' : 'Describe what happened...'}"></textarea>
                 <div class="flex gap-3">
                   <button id="dlg_cancel" class="btn-secondary flex-1 py-3">${t('general.cancel')}</button>
                   <button id="dlg_submit" class="btn-primary flex-1 py-3 bg-red-600">${isAr ? 'إرسال البلاغ' : 'Submit report'}</button>
@@ -1378,13 +1385,19 @@
                 const reasonCode = overlay.querySelector('#repReasonCode').value;
                 const reasonObj  = REASONS.find(r => r.code === reasonCode);
                 const description = overlay.querySelector('#repDescription').value.trim();
+                const phone = overlay.querySelector('#repPhone').value.trim();
+                if (!phone || phone.replace(/\D/g,'').length < 8) {
+                    overlay.querySelector('#repPhone').classList.add('border-red-400');
+                    showToast(isAr ? 'اكتب رقم تواصل صحيح' : 'Enter a valid contact number', 'warning');
+                    return;
+                }
                 if (!description) {
                     overlay.querySelector('#repDescription').classList.add('border-red-400');
-                    showToast(isAr ? 'من فضلك اكتب تفاصيل البلاغ' : 'Please describe the issue', 'warning');
+                    showToast(isAr ? 'من فضلك اكتب تفاصيل المشكلة' : 'Please describe the issue', 'warning');
                     return;
                 }
                 overlay.remove();
-                resolve({ reasonCode, reasonLabel: isAr ? reasonObj.ar : reasonObj.en, description });
+                resolve({ reasonCode, reasonLabel: isAr ? reasonObj.ar : reasonObj.en, description, phone });
             };
             overlay.querySelector('#dlg_cancel').onclick = () => { overlay.remove(); resolve(null); };
         });
@@ -1408,8 +1421,9 @@
         if (!isBuyer && !isSeller) { hideLoading(); return; }
         hideLoading();
 
-        const otherPartyLabel = isBuyer ? (isAr ? 'البائع' : 'seller') : (isAr ? 'المشتري' : 'buyer');
-        const input = await _showReportDialog(otherPartyLabel, isAr);
+        const otherPartyLabel = isBuyer ? (isAr ? 'التاجر' : 'seller') : (isAr ? 'المشتري' : 'buyer');
+        const prefillPhone = (AppState.currentUserProfile && AppState.currentUserProfile.phone) || user.phoneNumber || '';
+        const input = await _showReportDialog(otherPartyLabel, isAr, prefillPhone);
         if (!input) return;
 
         showLoading(isAr ? 'جاري إرسال البلاغ...' : 'Submitting report...');
@@ -1418,7 +1432,7 @@
             const reportedUserName = isBuyer ? order.sellerName : order.buyerName;
             const reportedRole     = isBuyer ? 'seller' : 'buyer';
             const batch = window.db.batch();
-            // ⚠️ Uses the SAME `reports` collection + field names the admin
+            // ADDED: Uses the SAME `reports` collection + field names the admin
             // panel's pre-existing "البلاغات" tab already reads/resolves
             // (js/dashboard.js — window._adminResolveReport /
             // _adminDeleteReport, both keyed on `reportedBy`/`type`/
@@ -1429,21 +1443,22 @@
                 type: reportedRole, // who is being reported: 'buyer' or 'seller'
                 targetId: reportedUserId || '', targetName: reportedUserName || '',
                 reason: `${input.reasonLabel}: ${input.description}`,
+                reporterPhone: input.phone || '',
                 reportedBy: user.uid, reporterName: user.displayName || user.email || '',
                 orderId, status: 'new', createdAt: _ts(),
             });
             batch.set(window.db.collection(COLLECTIONS.NOTIFICATIONS).doc(), {
                 userId: 'ADMIN', type: 'user_report',
                 title: isAr ? '🚩 بلاغ جديد' : '🚩 New user report',
-                message: `${isAr ? 'بلاغ على الطلب' : 'Report on order'} #${orderId.substr(-8)} — ${input.reasonLabel}`,
+                message: `${isAr ? 'بلاغ على طلب' : 'Report on order'} #${orderId.substr(-8)} — ${input.reasonLabel}`,
                 orderId, read: false, createdAt: _ts(),
             });
             await batch.commit();
             hideLoading();
-            showToast(isAr ? '✅ تم إرسال البلاغ للإدارة' : '✅ Report sent to the admin', 'success');
+            showToast(isAr ? '✅ تم إرسال البلاغ للأدمن' : '✅ Report sent to the admin', 'success');
         } catch (err) {
             hideLoading();
-            showToast((isAr ? 'تعذّر إرسال البلاغ: ' : 'Could not submit: ') + err.message, 'error');
+            showToast((isAr ? 'تعذر إرسال البلاغ: ' : 'Could not submit: ') + err.message, 'error');
         }
     }
 

@@ -16,7 +16,7 @@ test('public read endpoints are behind the edge cache', () => {
 });
 
 test('admin dashboard never re-reads whole collections on every click', () => {
-    const d = read('js/dashboard.js');
+    const d = read('js/dashboard.js') + read('admin-tools/admin-dashboard.js');
     assert.ok(!/COLLECTIONS\.(USERS|SERVICES|ORDERS|ESCROW)\)\.get\(\)/.test(d), 'raw full-collection read is back');
     assert.ok(/adminReadAll\('users'/.test(d) && /Date\.now\(\) - hit\.t < 300000/.test(d));
 });

@@ -126,14 +126,16 @@
                 let raw = this._cacheGet('home');
                 if (!raw) {
                     const feed = window.fetchHomeFeed ? await window.fetchHomeFeed('stores') : null;   // small JSON, logos served as cacheable images
-                    if (feed && Array.isArray(feed.items)) raw = feed.items;
-                    else if (window.db) { const snap = await window.db.collection(COLLECTIONS.STORES).where('featuredUntil', '>', new Date()).limit(24).get(); raw = snap.docs.map(d => ({ id: d.id, ...d.data() })); }
+                    if (feed && Array.isArray(feed.items) && feed.items.length) raw = feed.items;
+                    else if (window.db) { const snap = await window.db.collection(COLLECTIONS.STORES).orderBy('createdAt', 'desc').limit(24).get(); raw = snap.docs.map(d => ({ id: d.id, ...d.data() })); }
                     else return;
                     this._cacheSet('home', raw);
                 }
                 const list = raw.filter(s => s.status !== 'paused').sort(sortStores).slice(0, 8);
                 if (!list.length) { sec.classList.add('hidden'); return; }
                 grid.innerHTML = list.map(storeCard).join('');
+                const h = sec.querySelector('h2');   // "متاجر مميزة" only when a store is really featured; otherwise an honest title
+                if (h) { const hasFeatured = list.some(isFeatured); h.lastChild.textContent = hasFeatured ? ' متاجر مميزة' : ' متاجر على مول الخدمات'; }
                 sec.classList.remove('hidden');
             } catch (e) { console.warn('[Stores] home strip:', e.message); sec.classList.add('hidden'); }
         },
@@ -418,6 +420,7 @@
             if (!storeType) { showToast(isAr() ? 'اختار نوع المتجر الأول' : 'Pick the store type first', 'warning'); return; }
             if (!categories.length) { showToast(isAr() ? 'اختار نوع واحد على الأقل لمتجرك' : 'Pick at least one store type', 'warning'); return; }
             if (clean.length < 2) { showToast(isAr() ? 'اكتب اسم المتجر' : 'Enter a store name', 'warning'); return; }
+            if (isDefaultStoreName(clean)) { showToast(isAr() ? 'اختار اسماً مميزاً لمتجرك (مش «متجري»)' : 'Choose a distinctive store name', 'warning'); return; }
             if (window.scanFieldsForProhibited && window.scanFieldsForProhibited([clean])) { showToast(window.prohibitedTextWarning(isAr()), 'error'); return; }
             const leak = window.scanFieldsForContactLeak && window.scanFieldsForContactLeak([clean]);
             if (leak) { showToast(window.contactLeakWarning(isAr()), 'error'); return; }
@@ -430,7 +433,13 @@
             } catch (e) { hideLoading(); showToast(e.message, 'error'); }
         },
 
+        // A store still carrying the placeholder name must be named before it can be activated (also enforced in firestore.rules).
         _renderDash() {
+            this._renderDashInner();
+            const box = document.getElementById('myStoreContent'), st = this._store();
+            if (box && st && isDefaultStoreName(st.name)) box.insertAdjacentHTML('afterbegin', `<div class="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><b>${isAr() ? 'سمِّ متجرك' : 'Name your store'}</b> — ${isAr() ? 'متجرك لسه بالاسم الافتراضي «متجري». العملاء بيشوفوا اسم المتجر على كل منتج وخدمة، فاختار له اسماً مميزاً من تبويب «الإعدادات» عشان تقدر تفعّله وتنشر منتجاتك.' : 'Your store still has the placeholder name. Visitors see the store name on every listing — choose a real one in Settings to activate it.'}</div>`);
+        },
+        _renderDashInner() {
             const box = document.getElementById('myStoreContent'); if (!box) return;
             const D = this._D, user = AppState.currentUser, st = this._store();
             if (!st) {
@@ -908,6 +917,7 @@
                 if (document.getElementById('stRetPol')) patch.returnPolicy = sanitizeInput(v('stRetPol'), 400);
                 const pickT = v('stType'); if (!typeOf(st) && isType(pickT)) patch.storeType = pickT;
                 if (patch.name.length < 2) { showToast(isAr() ? 'اكتب اسم المتجر' : 'Enter a store name', 'warning'); return; }
+                if (isDefaultStoreName(patch.name) && patch.status === 'active') { showToast(isAr() ? 'سمِّ متجرك باسم مميز قبل تفعيله (الاسم الافتراضي «متجري» لا يُفعَّل)' : 'Give your store a real name before activating it', 'warning'); return; }
                 if (document.getElementById('stCats')) {
                     const cats = pickedCats('stCats');
                     if (!cats.length) { showToast(isAr() ? 'اختار نوع واحد على الأقل (من 1 لـ 3)' : 'Pick at least one category (1–3)', 'warning'); return; }
@@ -951,14 +961,26 @@
         _tabPromo(body, st) {
             const plans = this._D.plans, f = isFeatured(st);
             body.innerHTML = `<div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 max-w-2xl">
-              <h3 class="font-black text-gray-900 mb-1 flex items-center gap-2"><i class="fa-solid fa-star text-amber-500"></i>${isAr() ? 'الظهور في أول الصفحة' : 'Show at the top'} — ${esc(st.name)}</h3>
-              ${f ? `<p class="text-sm bg-amber-50 border border-amber-200 rounded-xl p-3 my-3 text-amber-900">${isAr() ? 'مميز حاليًا — باقة' : 'Featured now —'} <b>${esc(st.planName || '')}</b> ${isAr() ? 'لحد' : 'until'} <b>${new Date(toMs(st.featuredUntil)).toLocaleDateString(isAr() ? 'ar-EG' : 'en-GB')}</b>. ${isAr() ? 'شراء باقة جديدة بيمدّد المدة.' : 'Buying again extends it.'}</p>`
-                  : `<p class="text-xs text-gray-400 my-3">${isAr() ? 'اختار باقة وادفع علشان المتجر ده يظهر في أول الصفحة الرئيسية وأول قايمة المتاجر.' : 'Pick a package to show this store at the top.'}</p>`}
-              ${st.status === 'paused' ? `<p class="text-sm text-rose-600 font-bold mb-3">${isAr() ? 'المتجر موقوف — فعّله الأول من الإعدادات' : 'Store is paused'}</p>` : ''}
-              ${plans.length ? `<div class="space-y-3">${plans.map(p => `<div class="border-2 border-gray-100 rounded-2xl p-4 flex items-center justify-between gap-3">
-                  <div class="min-w-0"><p class="font-black text-gray-900">${esc(p.nameAr || p.name || '')}</p><p class="text-xs text-gray-500">${Number(p.days) || 0} ${isAr() ? 'يوم' : 'days'}${p.description ? ' — ' + esc(p.description) : ''}</p></div>
-                  <button data-on-click="StoresManager.buyPlan('${esc(p.id)}')" class="btn-primary px-4 py-2 text-sm whitespace-nowrap">${Number(p.price) > 0 ? formatCurrency(p.price) : (isAr() ? 'مجانًا' : 'Free')}</button></div>`).join('')}</div>`
-                : `<p class="text-sm text-gray-400 text-center py-6">${isAr() ? 'مفيش باقات متاحة حاليًا' : 'No packages available yet'}</p>`}</div>`;
+              <h3 class="font-black text-gray-900 mb-1 flex items-center gap-2"><i class="fa-solid fa-star text-amber-500"></i>${isAr() ? 'تمييز المتجر في أعلى الصفحة' : 'Show at the top'} — ${esc(st.name)}</h3>
+              ${f ? `<p class="text-sm bg-amber-50 border border-amber-200 rounded-xl p-3 my-3 text-amber-900">${isAr() ? 'المتجر مميز الآن — الباقة' : 'Featured now —'} <b>${esc(st.planName || '')}</b> ${isAr() ? 'حتى' : 'until'} <b>${new Date(toMs(st.featuredUntil)).toLocaleDateString(isAr() ? 'ar-EG' : 'en-GB')}</b>. ${isAr() ? 'شراء باقة أخرى يمدد المدة.' : 'Buying again extends it.'}</p>`
+                  : `<p class="text-xs text-gray-400 my-3">${isAr() ? 'اختار باقة علشان متجرك يظهر بأولوية أعلى في الصفحة الرئيسية وقائمة المتاجر. كل باقة ليها أولوية ومميزات مختلفة.' : 'Pick a package to show your store higher. Each package has a different priority and features.'}</p>`}
+              ${st.status === 'paused' ? `<p class="text-sm text-rose-600 font-bold mb-3">${isAr() ? 'المتجر متوقف — فعّله أولاً من الإعدادات' : 'Store is paused — enable it first in settings'}</p>` : ''}
+              ${plans.length ? `<div class="space-y-3">${plans.slice().sort((a,b)=>((b.rank||0)-(a.rank||0))||((b.price||0)-(a.price||0))).map((p,i) => {
+                  const feats = Array.isArray(p.features) ? p.features.filter(Boolean) : [];
+                  const top = i === 0;
+                  return `<div class="border-2 ${top ? 'border-amber-300 bg-amber-50/30' : 'border-gray-100'} rounded-2xl p-4 flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <p class="font-black text-gray-900">${esc(p.nameAr || p.name || '')}</p>
+                      <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${top?'bg-amber-100 text-amber-700':'bg-gray-100 text-gray-600'}">${isAr() ? 'أولوية' : 'Priority'} ${p.rank||0}</span>
+                      ${top ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">${isAr()?'أعلى أولوية':'Top priority'}</span>` : ''}
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">${Number(p.days) || 0} ${isAr() ? 'يوم' : 'days'}${p.description ? ' • ' + esc(p.description) : ''}</p>
+                    ${feats.length ? `<ul class="mt-2 text-xs text-gray-700 space-y-1">${feats.map(f=>`<li class="flex items-start gap-1.5"><i class="fa-solid fa-check text-emerald-500 mt-0.5"></i><span>${esc(f)}</span></li>`).join('')}</ul>` : ''}
+                  </div>
+                  <button data-on-click="StoresManager.buyPlan('${esc(p.id)}')" class="btn-primary px-4 py-2 text-sm whitespace-nowrap">${Number(p.price) > 0 ? formatCurrency(p.price) : (isAr() ? 'مجاني' : 'Free')}</button>
+                </div>`; }).join('')}</div>`
+                : `<p class="text-sm text-gray-400 text-center py-6">${isAr() ? 'لا توجد باقات متاحة حالياً' : 'No packages available yet'}</p>`}</div>`;
         },
 
         async buyPlan(planId) {
@@ -980,23 +1002,25 @@
                 window.db.collection(COLLECTIONS.STORE_PLANS).get(),
                 window.db.collection(COLLECTIONS.STORES).limit(200).get(),
             ]);
-            const plans = ps.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.price || 0) - (b.price || 0));
+            const plans = ps.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.rank || 0) - (a.rank || 0)) || ((b.price || 0) - (a.price || 0)));
             const stores = ss.docs.map(d => ({ id: d.id, ...d.data() })).sort(sortStores);
             container.innerHTML = `
             <h3 class="font-black text-gray-900 mb-1 flex items-center gap-2"><i class="fa-solid fa-star text-amber-500"></i>${isAr() ? 'باقات ظهور المتاجر' : 'Featured-store packages'}</h3>
             <p class="text-xs text-gray-400 mb-4">${isAr() ? 'الترتيب (Rank) الأعلى بيظهر الأول. السعر 0 = باقة مجانية.' : 'Higher rank shows first. Price 0 = free package.'}</p>
-            <div class="grid sm:grid-cols-5 gap-2 mb-4 p-4 bg-gray-50 rounded-2xl">
+                        <div class="grid sm:grid-cols-5 gap-2 mb-4 p-4 bg-gray-50 rounded-2xl">
               <input id="spName" class="form-input sm:col-span-2" placeholder="${isAr() ? 'اسم الباقة (مثال: ذهبية)' : 'Package name'}">
               <input id="spPrice" type="number" min="0" class="form-input" placeholder="${isAr() ? 'السعر ج.م' : 'Price'}">
               <input id="spDays" type="number" min="1" class="form-input" placeholder="${isAr() ? 'المدة بالأيام' : 'Days'}">
-              <input id="spRank" type="number" class="form-input" placeholder="Rank">
-              <input id="spDesc" class="form-input sm:col-span-4" placeholder="${isAr() ? 'وصف قصير (اختياري)' : 'Short description'}">
-              <button data-on-click="StoresAdmin.addPlan()" class="btn-primary py-2 text-sm">${isAr() ? 'إضافة باقة' : 'Add'}</button>
+              <input id="spRank" type="number" class="form-input" placeholder="${isAr() ? 'الأولوية (رقم أعلى = أولوية أكبر)' : 'Priority (higher = top)'}">
+              <input id="spDesc" class="form-input sm:col-span-5" placeholder="${isAr() ? 'وصف قصير (اختياري)' : 'Short description'}">
+              <textarea id="spFeatures" rows="3" class="form-input sm:col-span-5" placeholder="${isAr() ? 'مميزات الباقة (كل ميزة في سطر) — مثال: ظهور أعلى في الصفحة الرئيسية' : 'Package features (one per line)'}"></textarea>
+              <button data-on-click="StoresAdmin.addPlan()" class="btn-primary py-2 text-sm sm:col-span-5">${isAr() ? 'إضافة باقة' : 'Add package'}</button>
             </div>
             <div class="space-y-2 mb-8">${plans.length ? plans.map(p => `
               <div class="flex items-center gap-3 p-3 bg-white border border-gray-100 rounded-xl">
                 <div class="flex-1 min-w-0"><p class="font-bold text-gray-900">${esc(p.nameAr || '')} <span class="text-xs text-gray-400">· rank ${p.rank || 0}</span></p>
-                  <p class="text-xs text-gray-500">${formatCurrency(p.price || 0)} · ${p.days || 0} ${isAr() ? 'يوم' : 'days'} ${p.description ? '· ' + esc(p.description) : ''}</p></div>
+                                    <p class="text-xs text-gray-500">${formatCurrency(p.price || 0)} â€¢ ${p.days || 0} ${isAr() ? 'ظٹظˆظ…' : 'days'} â€¢ ${isAr() ? 'ط£ظˆظ„ظˆظٹط©' : 'Priority'}: ${p.rank || 0} ${p.description ? 'â€¢ ' + esc(p.description) : ''}</p>
+                  ${Array.isArray(p.features) && p.features.length ? `<ul class="mt-1 text-[11px] text-gray-600 list-disc ${isAr()?'pr-4':'pl-4'}">${p.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>` : ''}</div>
                 <label class="text-xs flex items-center gap-1"><input type="checkbox" ${p.enabled !== false ? 'checked' : ''} data-on-change="StoresAdmin.togglePlan('${p.id}',this.checked)"> ${isAr() ? 'مفعّلة' : 'enabled'}</label>
                 <button data-on-click="StoresAdmin.delPlan('${p.id}')" class="w-8 h-8 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-600 hover:text-white"><i class="fa-solid fa-trash-can text-xs"></i></button>
               </div>`).join('') : `<p class="text-sm text-gray-400 text-center py-4">${isAr() ? 'لسه مفيش باقات' : 'No packages yet'}</p>`}</div>
@@ -1018,7 +1042,8 @@
             const price = Math.max(0, parseFloat(document.getElementById('spPrice')?.value) || 0), rank = parseInt(document.getElementById('spRank')?.value, 10) || 0;
             if (!nameAr || !(days > 0)) { showToast(isAr() ? 'اكتب الاسم والمدة' : 'Name and days required', 'warning'); return; }
             try {
-                await window.db.collection(COLLECTIONS.STORE_PLANS).add({ nameAr, price, days, rank, description: (document.getElementById('spDesc')?.value || '').trim(), enabled: true, createdAt: serverTimestamp() });
+                const features = (document.getElementById('spFeatures')?.value || '').split('\n').map(s=>s.trim()).filter(Boolean).slice(0,12);
+                await window.db.collection(COLLECTIONS.STORE_PLANS).add({ nameAr, price, days, rank, description: (document.getElementById('spDesc')?.value || '').trim(), features, enabled: true, createdAt: serverTimestamp() });
                 showToast('✅', 'success'); this._reload();
             } catch (e) { showToast(e.message, 'error'); }
         },

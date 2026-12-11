@@ -147,6 +147,25 @@
     // ── Override markAllNotifsRead global ────────────────────────────────────
     window.markAllNotifsRead = () => NotificationsManager.markAllRead();
 
+    // Auto-start: listen for auth so in-app notifications actually work.
+    NotificationsManager.init = function () {
+        if (this._authBound) return;
+        this._authBound = true;
+        const bind = () => {
+            if (!window.auth || typeof window.auth.onAuthStateChanged !== 'function') return false;
+            window.auth.onAuthStateChanged((user) => {
+                if (user) { this.startListener(user.uid); }
+                else { this.stopListener(); this._updateBadge(0); }
+            });
+            return true;
+        };
+        if (!bind()) {
+            let tries = 0;
+            const t = setInterval(() => { tries++; if (bind() || tries > 40) clearInterval(t); }, 250);
+        }
+    };
+
     window.NotificationsManager = NotificationsManager;
-    console.log('✅ NotificationsManager loaded');
+    NotificationsManager.init();
+    console.log('âœ… NotificationsManager loaded');
 })();

@@ -74,7 +74,6 @@
                 window.DUES_CFG = c;
                 var root = document.documentElement;
                 root.classList.toggle('pay-online-hidden', !!c.DUES_ENABLED && !c.ONLINE_PAYMENT_VISIBLE);   // dues system off ⇒ the site works exactly as before
-                root.classList.toggle('escrow-badge-hidden', !c.ESCROW_BADGE_VISIBLE);
                 return c;
             });
         return cfgPromise;
@@ -334,7 +333,7 @@
             var h = '<div class="dues-box"><h3>التحكم العام</h3>' +
                 '<p><label class="d-inline"><input type="checkbox" id="sDues"' + (c.DUES_ENABLED ? ' checked' : '') + '>تفعيل نظام العمولة والمستحقات</label></p>' +
                 '<p><label class="d-inline"><input type="checkbox" id="sOnline"' + (c.ONLINE_PAYMENT_VISIBLE ? ' checked' : '') + '>إظهار الدفع من خلال الموقع (بوابة الدفع)</label></p>' +
-                '<p><label class="d-inline"><input type="checkbox" id="sEscrow"' + (c.ESCROW_BADGE_VISIBLE ? ' checked' : '') + '>إظهار شارة «نظام الضمان / Escrow»</label></p>' +
+                '<p class="d-small">نظام الضمان يُدار من زر واحد في «إعدادات المنصة».</p>' +
                 '<div class="dues-row"><div><label>حد إيقاف الطلبات (جنيه)</label><input type="number" min="1" id="sLimit" value="' + c.LIMIT + '"></div><div><label>نص مدة المراجعة</label><input type="text" id="sHours" maxlength="60" value="' + esc(c.REVIEW_HOURS_TEXT) + '"></div></div>' +
                 '<div class="dues-row">' + comm('products', 'المنتجات') + comm('services', 'الخدمات') + '</div>' +
                 '<div class="dues-row"><div><label>عرض الإطلاق: بدون عمولة حتى تاريخ (اتركه فاضي لإيقاف العرض)</label><input type="date" id="sLaunch" value="' + esc(c.LAUNCH_FREE_UNTIL || '') + '"></div></div></div>' +
@@ -347,7 +346,7 @@
                     document.getElementById('pushStatus').textContent = j.publicKey ? '✅ مفعّلة: مفاتيح VAPID متظبطة على السيرفر.' : '⚠️ لسه مش مفعّلة: ضيف VAPID_PUBLIC_KEY و VAPID_PRIVATE_KEY في إعدادات Cloudflare (التعليمات في CHANGES_V23.md).';
                 }).catch(function () { document.getElementById('pushStatus').textContent = 'تعذّر الفحص'; });
             document.getElementById('sSave').addEventListener('click', function () {
-                var cfg = { DUES_ENABLED: document.getElementById('sDues').checked, ONLINE_PAYMENT_VISIBLE: document.getElementById('sOnline').checked, ESCROW_BADGE_VISIBLE: document.getElementById('sEscrow').checked,
+                var cfg = { DUES_ENABLED: document.getElementById('sDues').checked, ONLINE_PAYMENT_VISIBLE: document.getElementById('sOnline').checked,
                     LIMIT: Number(val('sLimit')) || 100, REVIEW_HOURS_TEXT: val('sHours') || DEFAULT_CFG.REVIEW_HOURS_TEXT, LAUNCH_FREE_UNTIL: val('sLaunch') || '',
                     COMMISSION: { products: { mode: val('cm_products'), value: Number(val('cv_products')) || 0 }, services: { mode: val('cm_services'), value: Number(val('cv_services')) || 0 } } };
                 var methods = {}; METHOD_KEYS.forEach(function (k) { methods[k] = { enabled: document.getElementById('mEn_' + k).checked, label: val('mLb_' + k), details: val('mDt_' + k) }; });
@@ -420,7 +419,7 @@
         list.forEach(function (e) {
             var id = e.getAttribute('data-escrow-seller'); if (!id) return;
             if (!window.db) return;
-            var ok = function (d) { if (d && d.escrow && !d.cash && window.DUES_CFG && window.DUES_CFG.ESCROW_BADGE_VISIBLE) e.hidden = false; };
+            var ok = function (d) { if (d && d.escrow && !d.cash && window.ESCROW_ENABLED === true) e.hidden = false; };
             if (eCache[id] !== undefined) return ok(eCache[id]);
             window.db.collection('seller_pay_public').doc(id).get().then(function (s) { eCache[id] = s.exists ? s.data() : null; ok(eCache[id]); }).catch(function () {});
         });
@@ -452,7 +451,7 @@
     window.initDuesPage = initDuesPage;
     function directStatus(orderId, to) { return call('directStatus', { orderId: orderId, to: to }); }
     function online() { var c = window.DUES_CFG || DEFAULT_CFG; return !c.DUES_ENABLED || !!c.ONLINE_PAYMENT_VISIBLE; }
-    function escrow() { return !!(window.DUES_CFG && window.DUES_CFG.ESCROW_BADGE_VISIBLE); }
+    function escrow() { return window.ESCROW_ENABLED === true; }
     window.DuesClient = { renderAdminTab: renderAdminTab, backfillVerified: backfillVerified, payPlan: payPlan, online: online, escrow: escrow, directStatus: directStatus, loadCfg: loadCfg, afterOrderCreated: afterOrderCreated, showDirectPay: showDirectPay, reverseOrder: function (id) { return call('reverseOrder', { orderId: id }).catch(function () {}); } };
     (function boot(tries) { if (window.db) { loadCfg(); return; } if (tries < 40) setTimeout(function () { boot(tries + 1); }, 500); })(0);
 })();

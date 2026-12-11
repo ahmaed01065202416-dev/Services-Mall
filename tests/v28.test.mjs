@@ -24,7 +24,7 @@ test('chat push: participants only, 5-minute throttle, no message text, wired fr
 });
 
 test('admin: Escrow wording follows the real payment mode; dues cards exist', () => {
-  const d = read('js/dashboard.js');
+  const d = read('js/dashboard.js') + read('admin-tools/admin-dashboard.js');
   assert.match(d, /id="adminModePill"/); assert.match(d, /const escrowMode = window\.DuesClient \? !!window\.DuesClient\.online\(\) : true/);
   assert.match(d, /نظام الدفع المباشر/); assert.match(d, /_loadDuesCards/); assert.match(d, /adminOverview/);
   assert.ok(!/\$\{isAr\?'نظام الضمان Escrow نشط':'Escrow system active'\}\n/.test(d.replace(/\r/g, '')), 'no hard-coded "Escrow active" pill left');

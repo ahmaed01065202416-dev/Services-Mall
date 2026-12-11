@@ -5,8 +5,11 @@
  *   unknown category → REAL 404 · Firestore error → 503
  */
 import { fsQuery } from '../_shared/gcp.js';
+import { isPublic } from '../_shared/public-listings.js';
 import { CATEGORIES, isCategory } from '../_shared/catalog.js';
 import { BRAND, SAFE_ID, esc, clip, siteUrl, imageUrl, readAsset, notFound, unavailable, htmlResponse, buildShell, cachedPage, eq, and, str, bool } from '../_shared/seo-shell.js';
+
+export const REMOVED_CATEGORIES = { seo: '/c/marketing', video: '/c/design' };
 
 export function buildCategoryPage(html, { cat, items, site }) {
     const label = CATEGORIES[cat];
@@ -28,10 +31,13 @@ export function buildCategoryPage(html, { cat, items, site }) {
 async function render(context) {
     const { request, env, params } = context;
     const cat = String(Array.isArray(params.cat) ? params.cat[0] : params.cat || '');
+    // Removed sections: permanent redirect to the closest remaining category (also in _redirects)
+    if (REMOVED_CATEGORIES[cat]) return new Response(null, { status: 301, headers: { Location: siteUrl(env) + REMOVED_CATEGORIES[cat], 'Cache-Control': 'public, max-age=3600' } });
     if (!isCategory(cat)) return notFound(env, request, 'الصفحة');
     let items = [];
     try {
-        items = await fsQuery(env, { from: [{ collectionId: 'services' }], where: and(eq('category', str(cat)), eq('active', bool(true))), limit: 30 });
+        items = await fsQuery(env, { from: [{ collectionId: 'services' }], where: and(eq('category', str(cat)), eq('active', bool(true))), limit: 60 });
+        items = items.filter(isPublic).slice(0, 30);
     } catch (e) {
         console.error('[category-page]', cat, e && e.message);
         return unavailable();

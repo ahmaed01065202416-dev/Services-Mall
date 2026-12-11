@@ -17,6 +17,8 @@
 import { fsQueryStrict } from '../_shared/gcp.js';
 import { edgeCached } from '../_shared/edge-cache.js';
 import { shapeService } from './home-feed.js';
+import { applyStoreIdentity } from '../_shared/store-identity.js';
+import { isHiddenListing } from '../_shared/public-listings.js';
 
 export const PAGE_SIZE = 12;
 const BATCH = 48;       // docs read per Firestore query while filling a page
@@ -42,7 +44,7 @@ export function pageBody(docs) {
 /** Pure (unit-testable): does a listing belong on the public browse page for this filter? */
 export function matches(d, type, cat) {
     const c = String(d.category || '').trim();
-    if (c === 'digital') return false;
+    if (c === 'digital' || isHiddenListing(d)) return false;
     if (cat && c !== cat) return false;
     if (type && String(d.listingType || 'service').trim() !== type) return false;
     return true;
@@ -106,6 +108,7 @@ async function handle(context) {
         // the browser then uses its own query. A filtered request with no matches is a legitimate, cacheable empty answer.
         if (!page.scanned && !cursor && !type && !cat) return fail(503, 'no listings');
         const body = pageBody(page.docs);
+        body.items = await applyStoreIdentity(env, body.items);
         body.next = page.next; body.hasMore = page.hasMore;
         return new Response(JSON.stringify({ success: true, ...body }), { status: 200, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=60' } });
     } catch (err) {

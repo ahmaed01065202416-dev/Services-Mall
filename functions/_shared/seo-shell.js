@@ -65,7 +65,7 @@ export function buildShell(html, o) {
         `<meta property="og:image" content="${esc(o.image)}">`,
         `<meta property="og:locale" content="ar_EG">`,
         `<meta property="og:site_name" content="${BRAND}">`,
-        `<meta name="twitter:card" content="summary">`,
+        `<meta name="twitter:card" content="${o.twitterCard || 'summary'}">`,
         `<meta name="twitter:title" content="${esc(o.title)}">`,
         `<meta name="twitter:description" content="${esc(o.desc)}">`,
         `<meta name="twitter:image" content="${esc(o.image)}">`,
