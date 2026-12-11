@@ -21,6 +21,7 @@ export const DUES_DEFAULTS = {
         products: { mode: 'percent', value: 5 },
         services: { mode: 'percent', value: 5 },
     },
+    LAUNCH_FREE_UNTIL: '',
     REVIEW_HOURS_TEXT: '12 إلى 24 ساعة أو أقل',
 };
 
@@ -37,6 +38,8 @@ function normCommission(raw, def) {
 /** Merge a raw settings doc over the defaults and clamp every number (never trust stored values blindly). */
 export function normalizeConfig(raw) {
     const d = DUES_DEFAULTS, s = raw || {};
+    const untilRaw = s.LAUNCH_FREE_UNTIL || d.LAUNCH_FREE_UNTIL || '';
+    const until = typeof untilRaw === 'string' ? untilRaw.slice(0, 40) : '';
     return {
         DUES_ENABLED: s.DUES_ENABLED === undefined ? d.DUES_ENABLED : !!s.DUES_ENABLED,
         ONLINE_PAYMENT_VISIBLE: s.ONLINE_PAYMENT_VISIBLE === undefined ? d.ONLINE_PAYMENT_VISIBLE : !!s.ONLINE_PAYMENT_VISIBLE,
@@ -47,7 +50,18 @@ export function normalizeConfig(raw) {
             services: normCommission(s.COMMISSION && s.COMMISSION.services, d.COMMISSION.services),
         },
         REVIEW_HOURS_TEXT: String(s.REVIEW_HOURS_TEXT || d.REVIEW_HOURS_TEXT).slice(0, 60),
+        LAUNCH_FREE_UNTIL: until,
     };
+}
+
+/** Launch offer is active when a valid future/present-until date is configured. */
+export function launchOfferActive(cfg, now = new Date()) {
+    const raw = cfg && cfg.LAUNCH_FREE_UNTIL;
+    if (!raw) return false;
+    const t = Date.parse(raw);
+    if (!Number.isFinite(t)) return false;
+    const n = now instanceof Date ? now.getTime() : Date.parse(now);
+    return Number.isFinite(n) ? t >= n : false;
 }
 
 /** Admin-controlled payment methods the merchant uses to pay the platform. */
