@@ -24,29 +24,10 @@
  */
 
 export async function onRequest(context) {
-    const { request, env } = context;
+    const { request } = context;
     if (request.method !== 'POST') return new Response('OK', { status: 200 });
-
-    let data;
-    try {
-        data = await request.json();
-    } catch (_) {
-        return new Response('OK', { status: 200 });
-    }
-
-    try {
-        // ⚠️ CRITICAL FIX (found in audit): this endpoint used to finalize
-        // ("mark paid") whatever pending order id was in the POST body no
-        // matter what — with or without KASHIER_API_KEY set — because no
-        // signature verification is implemented yet. That means anyone who
-        // could see/guess a pending order id could POST straight to this URL
-        // and get it marked paid for free. Since real signature verification
-        // isn't wired in (see header note), the only safe behavior until it
-        // is: refuse to finalize anything here at all.
-        console.error('[KashierWebhook] Blocked — signature verification not implemented yet (see file header). Refusing to finalize any payment through this endpoint until it is.');
-        return new Response('Not implemented', { status: 501 });
-    } catch (err) {
-        console.error('[KashierWebhook] Error:', err.message);
-        return new Response('Server error', { status: 500 });
-    }
+    // SECURITY: finalizing a payment without verifying the provider's signature would let anyone POST a fake "paid" event.
+    // Signature verification is not implemented yet (see header note), so this endpoint refuses to finalize anything.
+    console.error('[KashierWebhook] Blocked — signature verification not implemented yet (see file header).');
+    return new Response('Not implemented', { status: 501 });
 }

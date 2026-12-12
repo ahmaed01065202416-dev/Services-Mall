@@ -32,6 +32,6 @@ const seen = new Map();
 for (const f of pages.filter(p => p.startsWith('blog/') && !p.endsWith('blog/index.html'))) for (const m of readFileSync(f, 'utf8').matchAll(/<p>([^<]{80,})<\/p>/g)) { const k = m[1].trim(); if (seen.has(k) && seen.get(k) !== f) E(f, `paragraph duplicated from ${seen.get(k)}: "${k.slice(0, 50)}…"`); else seen.set(k, f); }
 // sitemap-main URLs must exist
 const sm = readFileSync('sitemap-main.xml', 'utf8');
-for (const m of sm.matchAll(/<loc>https:\/\/[^/]+(\/[^<]*)<\/loc>/g)) { const p = decodeURIComponent(m[1]); const file = p === '/' ? 'index.html' : join(p.replace(/^\//, ''), p.endsWith('/') ? 'index.html' : ''); if (!existsSync(file)) E('sitemap-main.xml', `URL without a page: ${p}`); }
+for (const m of sm.matchAll(/<loc>https:\/\/[^/]+(\/[^<]*)<\/loc>/g)) { const p = decodeURIComponent(m[1]); const file = p === '/' ? 'index.html' : join(p.replace(/^\//, ''), p.endsWith('/') ? 'index.html' : ''); if (!existsSync(file) && !existsSync(`functions${p.replace(/\/$/, '')}.js`)) E('sitemap-main.xml', `URL without a page: ${p}`); }
 if (!/^Sitemap:/mi.test(readFileSync('robots.txt', 'utf8'))) E('robots.txt', 'no Sitemap: line');
 console.log(`\nSEO check: ${pages.length} pages, ${err} error(s), ${warn} warning(s)`); process.exit(err ? 1 : 0);

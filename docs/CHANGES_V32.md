@@ -41,3 +41,17 @@
 - الفهارس المطلوبة (`orders`: `sellerId`/`buyerId` + `createdAt`) موجودة أصلاً في `firestore.indexes.json`، فمفيش نشر جديد. لو الفهرس مش منشور عندك، اللوحة بترتّب في الذاكرة لآخر 100 طلب.
 - اختبارات: `tests/admin-users.test.mjs` (8 اختبارات: الصلاحيات، صحة الأرقام، عدم تسريب الحقول الحساسة، تسجيل كل مشاهدة، fail-closed).
 - ⚠️ ملف `js/p/a69fd080.js` (loader الأدمن) غير مصغّر ومعدّل مباشرة؛ `build:dist` هو اللي بيصغّره.
+
+## v32.3 — تنضيف ومراجعة نهائية
+- حذف: نسخ `CHANGES_*.md`/`*.md` المكررة من الجذر (الأصل في `docs/`)، `DELETE-THESE*.txt`، `page-1..5.html`، `landing-v4.html` (كان بيفشّل `check:csp`)، `blog/paymob-instapay-guide/` (الـ redirect 301 فاضل شغال)، 5 مجلدات مدونة بترميز مشوّه (طبق الأصل من المقالات السليمة، اتأكدت بالـ hash)، 5 ملفات `css/p` يتيمة، `js/seo-admin.js` العام (المسار فاضل محجوب في middleware و `_routes.json`).
+- `kashier-webhook.js`: نفس السلوك (501، لا يفعّل أي دفع) من غير متغيرات غير مستخدمة. حذف directive زايد في `csp-shim.js`.
+- رقم كاش الـ service worker: `mall-local-v3.62-v40`.
+- راجعت: CORS (متأمّن مركزياً في `hardenResponse`)، حقن `fallbackLogo` في `data-on-error` (متأمّن بـ `encName`)، صلاحيات endpoints الأدمن والويب هوكس.
+
+## v32.4 — جولة تنضيف ثانية (بعد فحص مراجع صارم: من غير احتساب docs/tests)
+- حذف ملفات: `js/order-actions.js` (نسخة طبق الأصل من `js/escrow.js` اللي لسه بيتحمّل من `index.html`)، 5 ملفات `css/p` بدون أي مرجع، `seed.js` و`seed-blog.js` (بيانات تجريبية)، `scripts/remove-garbled-blog.mjs` (سكريبت لمرة واحدة وخلّص)، `icons/logo-mark.png` و`logo-mark.webp` و`logo.jpg` (غير مستخدمة)، `loaderio-*.txt` (توكن اختبار تحميل قديم).
+- حذف كود ميت: `isPurchase` و`usedCount` و`KINDS` و`_resetEscrowMemo` (تصديرات بلا استخدام)، و`window.assertSafeUpload / __applyLegacyMenu / _mcCoupons / openPaymentModal / MallTrack / __cspRun / __cspParse` (متغيرات عامة بلا أي قارئ).
+- اتشالت إشارات `seed-blog.js` من ESLint واختبار `no-company-names`. حمايات المسار في الـ middleware فضلت.
+- رقم الكاش: `mall-local-v3.62-v41`.
+- فضل: `recruitment/listing-starter-pack.csv` و`ads.txt` و`google…html` و`scripts/load-test.*` و`set-domain.mjs` (أدوات تشغيل، مش كود ميت).
+- `scripts/check-seo.mjs`: صفحات `/products` و`/services` (Pages Functions) بقت تتحسب صفحات موجودة بدل ما تتعلّم كخطأ في الـ sitemap.

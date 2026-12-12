@@ -28,7 +28,6 @@ export async function isEscrowOn(env, now = Date.now()) {
     }
     return _memo.v;
 }
-export const _resetEscrowMemo = () => { _memo = { v: false, t: 0 }; };
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const TOKEN = /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>|<\/?([a-zA-Z][a-zA-Z0-9-]*)\b(?:"[^"]*"|'[^']*'|[^'">])*>/g;

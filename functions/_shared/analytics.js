@@ -69,7 +69,6 @@ export function visitorSplit(rows, today, periodDays = 30) {
 
 const COUNTS = (o) => o && o.paymentStatus === 'paid' && o.status !== 'refunded' && o.status !== 'cancelled';
 const ms = (t) => { if (!t) return 0; if (typeof t === 'number') return t; const n = new Date(t).getTime(); return Number.isNaN(n) ? 0 : n; };
-export const isPurchase = COUNTS;
 
 /** Customer behaviour from real orders: who bought, who came back, how long between orders. */
 export function customerStats(orders, { topN = 10 } = {}) {

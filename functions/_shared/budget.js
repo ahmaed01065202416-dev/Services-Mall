@@ -23,7 +23,6 @@ let good = '';                          // last model that worked (survives acro
 
 export function resetBudget(max = SUBREQUEST_LIMIT) { used = 0; limit = max; dead.clear(); }
 export function remaining() { return limit - used; }
-export function usedCount() { return used; }
 
 export function spend(n = 1, label = '') {
   if (used + n > limit) {

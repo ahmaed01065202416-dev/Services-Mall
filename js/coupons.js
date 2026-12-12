@@ -117,7 +117,6 @@
         catch (e) { container.innerHTML = `<div class="p-4 rounded-xl bg-red-50 text-red-700 text-sm">${esc(e.message)}</div>`; return; }
         const items = data.items || [];
         const reload = () => renderAdminTab(container, ar);
-        window._mcCoupons = items;
 
         container.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-3 p-4 mb-4 rounded-2xl border ${data.enabled ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}">

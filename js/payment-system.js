@@ -474,7 +474,6 @@
 
     // ── Public API ────────────────────────────────────────────────────────────
     window.PaymentSystem   = { openPaymentPage, processPayment, applyCoupon, removeCoupon, payForOrder, state: PaymentState };
-    window.openPaymentModal = function(s) { openPaymentPage('service', s); };
     window.checkout         = function(s) { openPaymentPage(s ? 'service' : 'cart', s); };
     window.processPayment   = processPayment;
 

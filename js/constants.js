@@ -481,7 +481,6 @@ async function _assertSafeUpload(file) {
         } catch (e) { if (e && e.unsafeFile) throw e; }
     }
 }
-window.assertSafeUpload = _assertSafeUpload;
 
 async function uploadFile(file, folder, filename, opts = {}) {
     await _assertSafeUpload(file);
@@ -1109,7 +1108,6 @@ window.openControlPanel = function () {
         apply();
     }
     var t = setInterval(function () { tries++; if (tries > 120) clearInterval(t); apply(); if (AppState.currentUser) { check(); } }, 1500);
-    window.__applyLegacyMenu = apply;
 })();
 
 console.log('✅ Constants v3.0 loaded');

@@ -249,7 +249,7 @@
         switch (n.op) {
           case '+': return x + y; case '-': return x - y; case '*': return x * y; case '/': return x / y; case '%': return x % y;
           case '<': return x < y; case '>': return x > y; case '<=': return x <= y; case '>=': return x >= y;
-          case '==': return x == y; case '!=': return x != y; case '===': return x === y; case '!==': return x !== y; // eslint-disable-line eqeqeq
+          case '==': return x == y; case '!=': return x != y; case '===': return x === y; case '!==': return x !== y;
         }
         throw new Error('bad operator');
       case 'cond': return ev(n.c, ctx) ? ev(n.a, ctx) : ev(n.b, ctx);
@@ -314,7 +314,6 @@
     var res = exec(compile(code), { self: el, ev: event, vars: null });
     return res && res.ret ? res.val : undefined;
   }
-  window.__cspRun = runCode; window.__cspParse = parse; // exposed for tests
 
   // ───────────────────────── delegated event dispatch ─────────────────────────
   var BUBBLING = ['click', 'dblclick', 'change', 'input', 'submit', 'keyup', 'keydown', 'keypress', 'mouseover', 'mouseout', 'drop', 'dragover', 'dragleave', 'dragenter', 'dragstart', 'contextmenu'];

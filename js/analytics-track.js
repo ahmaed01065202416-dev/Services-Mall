@@ -81,5 +81,4 @@
         var tries2 = 0, t2 = setInterval(function () { tries2++; hook(); if ((window.StoresManager && window.StoresManager.openStore.__tracked && window.ServicesManager && window.ServicesManager.openServiceDetail.__tracked) || tries2 > 40) clearInterval(t2); }, 500);
     }
     if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
-    window.MallTrack = { visit: visit, store: store, listing: listing };
 })();

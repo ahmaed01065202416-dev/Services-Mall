@@ -7,7 +7,6 @@
  * merchant until he pays the platform, uploads a proof, and the admin approves it.
  * Everything below is decided by the admin from settings/duesConfig (public flags) + settings/duesPayMethods.
  */
-export const KINDS = ['products', 'services'];
 export const METHOD_KEYS = ['fawry', 'vodafone', 'instapay', 'bank'];
 export const METHOD_LABELS = { fawry: 'فوري', vodafone: 'فودافون كاش', instapay: 'إنستا باي', bank: 'تحويل بنكي' };
 
