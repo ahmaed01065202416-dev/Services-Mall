@@ -21,9 +21,18 @@ export const DUES_DEFAULTS = {
         products: { mode: 'percent', value: 5 },
         services: { mode: 'percent', value: 5 },
     },
-    LAUNCH_FREE_UNTIL: '',
     REVIEW_HOURS_TEXT: '12 إلى 24 ساعة أو أقل',
+    // Launch offer: no commission on orders placed up to and including this day (YYYY-MM-DD, Egypt time). '' = no offer.
+    LAUNCH_FREE_UNTIL: '',
 };
+
+/** 'YYYY-MM-DD' that is a real calendar day, else ''. */
+export function normDate(v) {
+    const s = String(v || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+    const d = new Date(s + 'T00:00:00Z');
+    return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s ? '' : s;
+}
 
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 const r2 = n => Number(Number(n).toFixed(2));
@@ -38,8 +47,6 @@ function normCommission(raw, def) {
 /** Merge a raw settings doc over the defaults and clamp every number (never trust stored values blindly). */
 export function normalizeConfig(raw) {
     const d = DUES_DEFAULTS, s = raw || {};
-    const untilRaw = s.LAUNCH_FREE_UNTIL || d.LAUNCH_FREE_UNTIL || '';
-    const until = typeof untilRaw === 'string' ? untilRaw.slice(0, 40) : '';
     return {
         DUES_ENABLED: s.DUES_ENABLED === undefined ? d.DUES_ENABLED : !!s.DUES_ENABLED,
         ONLINE_PAYMENT_VISIBLE: s.ONLINE_PAYMENT_VISIBLE === undefined ? d.ONLINE_PAYMENT_VISIBLE : !!s.ONLINE_PAYMENT_VISIBLE,
@@ -50,18 +57,8 @@ export function normalizeConfig(raw) {
             services: normCommission(s.COMMISSION && s.COMMISSION.services, d.COMMISSION.services),
         },
         REVIEW_HOURS_TEXT: String(s.REVIEW_HOURS_TEXT || d.REVIEW_HOURS_TEXT).slice(0, 60),
-        LAUNCH_FREE_UNTIL: until,
+        LAUNCH_FREE_UNTIL: normDate(s.LAUNCH_FREE_UNTIL),
     };
-}
-
-/** Launch offer is active when a valid future/present-until date is configured. */
-export function launchOfferActive(cfg, now = new Date()) {
-    const raw = cfg && cfg.LAUNCH_FREE_UNTIL;
-    if (!raw) return false;
-    const t = Date.parse(raw);
-    if (!Number.isFinite(t)) return false;
-    const n = now instanceof Date ? now.getTime() : Date.parse(now);
-    return Number.isFinite(n) ? t >= n : false;
 }
 
 /** Admin-controlled payment methods the merchant uses to pay the platform. */
@@ -80,6 +77,13 @@ export function normalizeMethods(raw) {
 
 export function kindOf(service) { return service && service.listingType === 'product' ? 'products' : 'services'; }
 
+/** Is the launch offer (no commission) running at `now`? The last day counts until 23:59 Egypt time (UTC+2 → 21:59Z). */
+export function launchOfferActive(cfg, now = new Date()) {
+    const until = cfg && cfg.LAUNCH_FREE_UNTIL;
+    if (!until) return false;
+    return new Date(now).getTime() <= new Date(until + 'T21:59:59.999Z').getTime();
+}
+
 /** Per-merchant commission override (admin-set, stored flat on seller_dues). null = use the global rate for the kind. */
 export function overrideOf(duesDoc) {
     if (!duesDoc) return null;
@@ -90,8 +94,10 @@ export function overrideOf(duesDoc) {
     return normCommission({ mode, value: v }, { mode, value: 0 });
 }
 
-/** Commission for one order. Never negative, never more than the order value. `override` = overrideOf(sellerDues). */
-export function commissionFor(cfg, kind, amount, override) {
+/** Commission for one order. Never negative, never more than the order value. `override` = overrideOf(sellerDues).
+ *  Zero while the launch offer runs (it beats a per-merchant override too: the offer is for everyone). */
+export function commissionFor(cfg, kind, amount, override, now = new Date()) {
+    if (launchOfferActive(cfg, now)) return 0;
     const base = Math.max(0, num(amount, 0));
     const c = override || cfg.COMMISSION[kind === 'products' ? 'products' : 'services'];
     const raw = c.mode === 'fixed' ? c.value : (base * c.value) / 100;

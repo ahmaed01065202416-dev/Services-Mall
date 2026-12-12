@@ -1,5 +1,5 @@
 // Fails (exit 1) if markup would violate the strict CSP: inline on*= handlers, style="" attributes, inline <script>/<style>, javascript: URLs.
-// Use data-on-click="…" / data-style="…" instead (see CSP_STRICT.md).   Run:  node scripts/check-csp.mjs
+// Use data-on-click="…" / data-style="…" instead (see docs/CSP_STRICT.md).   Run:  node scripts/check-csp.mjs
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 const SKIP = new Set(['node_modules', 'vendor', '.git', 'tests', 'cron-worker']);

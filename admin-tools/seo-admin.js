@@ -175,7 +175,6 @@
     g('sa-title').value = p.title || ''; g('sa-slug').value = p.slug || ''; g('sa-kw').value = (p.keywords || []).join('، ');
     g('sa-meta').value = p.metaDescription || p.excerpt || ''; g('sa-img').value = p.image || ''; g('sa-vid').value = p.video || '';
     g('sa-content').value = p.content || '';
-    var origSlug = p.slug || '';
     var upd = function () {
       g('sa-mc').textContent = '(' + g('sa-meta').value.length + '/155)';
       var w = g('sa-content').value.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length;

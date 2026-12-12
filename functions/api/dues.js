@@ -18,8 +18,9 @@
  */
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeUpdate, writeCreate } from '../_shared/gcp.js';
 import { planGrant } from '../_shared/affiliate.js';
+import { isEscrowOn } from '../_shared/escrow-flag.js';
 import { pushNow } from './push.js';
-import { normalizeConfig, normalizeMethods, kindOf, commissionFor, overrideOf, limitFor, isBlocked, applyPayment, isImageData, nextDirectStatus, METHOD_KEYS } from '../_shared/dues.js';
+import { normalizeConfig, normalizeMethods, kindOf, commissionFor, overrideOf, launchOfferActive, limitFor, isBlocked, applyPayment, isImageData, nextDirectStatus, METHOD_KEYS } from '../_shared/dues.js';
 import { PAY_TTL_MS, normalizePhone, verifyRemote } from '../_shared/dues-online.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
@@ -43,18 +44,17 @@ const notify = (env, userId, title, message, extra = {}) => {
         .catch(e => console.warn('[dues] notify failed', e.message));
 };
 
-// One transform write with several increments (a doc may be written only once per commit).
-function multiInc(env, path, incs) {
-    return { transform: { document: docName(env, path), fieldTransforms: Object.entries(incs).map(([f, n]) => ({
-        fieldPath: f, increment: Number.isInteger(n) ? { integerValue: String(n) } : { doubleValue: n } })) } };
-}
 
 async function isAdminUid(env, uid) {
     if ((env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean).includes(uid)) return true;
     const u = await fsGet(env, `users/${uid}`).catch(() => null);
     return !!(u && u.role === 'admin');
 }
-async function getCfg(env) { return normalizeConfig(await fsGet(env, 'settings/duesConfig').catch(() => null)); }
+async function getCfg(env) {
+    const cfg = normalizeConfig(await fsGet(env, 'settings/duesConfig').catch(() => null));
+    cfg.ESCROW_BADGE_VISIBLE = await isEscrowOn(env);   // ONE switch: settings/platform.escrow_enabled (the old badge flag is ignored)
+    return cfg;
+}
 async function getMethods(env) { return normalizeMethods(await fsGet(env, 'settings/duesPayMethods').catch(() => null)); }
 async function getDues(env, uid) { return (await fsGet(env, `seller_dues/${uid}`).catch(() => null)) || { owed: 0 }; }
 
@@ -185,7 +185,7 @@ async function myDues(env, auth) {
         ok: true, owed, limit, blocked: isBlocked(owed, limit), totalPaid: r2(Number(dues.totalPaid) || 0), totalAccrued: r2(Number(dues.totalAccrued) || 0),
         totalSales: r2(Number(dues.totalSales) || 0), ordersCount: Number(dues.ordersCount) || 0,
         heldCount: heldRows ? heldRows.length : ledger.filter(l => l.held).length,   // real held orders (the ledger flag alone goes stale)
-        commission: cfg.COMMISSION, reviewText: cfg.REVIEW_HOURS_TEXT,
+        commission: cfg.COMMISSION, reviewText: cfg.REVIEW_HOURS_TEXT, launchFreeUntil: launchOfferActive(cfg) ? cfg.LAUNCH_FREE_UNTIL : '',
         methods: Object.fromEntries(METHOD_KEYS.filter(k => methods[k].enabled).map(k => [k, methods[k]])),
         ledger: ledger.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 30).map(l => ({ orderId: l.orderId, title: l.title, base: l.base, commission: l.commission, held: !!l.held, createdAt: toMs(l.createdAt) })),
         proofs: proofs.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 15).map(p => ({ id: p.id, purpose: p.purpose || 'dues', planName: p.planName || '', amount: p.amount, approvedAmount: p.approvedAmount || 0, method: p.method, status: p.status, note: p.note || '', createdAt: toMs(p.createdAt) })),

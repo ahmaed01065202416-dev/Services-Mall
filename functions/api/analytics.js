@@ -121,9 +121,8 @@ function series(docs, today, n = 30) {
 }
 
 async function attachUids(env, rows, max = 200) {
-    let n = 0;
     await Promise.all(rows.filter((r) => !r.uid && r.vid).slice(0, max).map(async (r) => {
-        const v = await fsGet(env, `visitors/${r.vid}`).catch(() => null); n++;
+        const v = await fsGet(env, `visitors/${r.vid}`).catch(() => null);
         if (v && v.uid) r.uid = v.uid;
     }));
 }

@@ -9,6 +9,7 @@ Disallow: /account
 Disallow: /cart
 Disallow: /checkout
 Disallow: /api/
+Disallow: /pay-dues.html
 Allow: /api/sitemap-dynamic
 Allow: /api/ad-image
 Disallow: /*.env

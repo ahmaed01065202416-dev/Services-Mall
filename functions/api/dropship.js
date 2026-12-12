@@ -186,7 +186,7 @@ async function supplierShip(body, env, auth) {
     return { orderId, status: 'shipped' };
 }
 async function supplierDelivered(body, env, auth) {
-    const { orderId, dso, order, actorName } = await loadFulfilment(env, auth, body, ['shipped']);
+    const { orderId, order, actorName } = await loadFulfilment(env, auth, body, ['shipped']);
     const now = new Date();
     await fsSet(env, `dropship_orders/${orderId}`, { status: 'delivered', deliveredAt: now }, true);
     // Same state the existing seller flow (OrderWorkspace.markProductDelivered) produces → buyer's "confirm receipt" button appears.

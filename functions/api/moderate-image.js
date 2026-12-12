@@ -15,6 +15,7 @@
  */
 import { verifyIdToken, fsGet, fsSet, fsCreate } from '../_shared/gcp.js';
 
+import { tfetch } from '../_shared/tfetch.js';
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
 const getCORS = env => ({
     'Access-Control-Allow-Origin': env.ALLOWED_ORIGINS || '*',
@@ -52,7 +53,7 @@ async function classify(base64, mime, key) {
     for (const model of MODELS) {
         try {
             const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
-            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
+            const res = await tfetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
                 body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }], generationConfig: { maxOutputTokens: 60, temperature: 0, responseMimeType: 'application/json' } }),
             }).finally(() => clearTimeout(t));

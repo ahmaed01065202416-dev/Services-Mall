@@ -18,7 +18,7 @@
  *   adminSetEnabled   → admin: global switch for all coupons & discounts  (settings/platform.COUPONS_ENABLED)
  */
 import { verifyIdToken, fsGet, fsSet, fsCreate, fsQuery } from '../_shared/gcp.js';
-import { validateCouponInput, couponBlockReason, normCode } from '../_shared/coupons.js';
+import { validateCouponInput, couponBlockReason } from '../_shared/coupons.js';
 
 const MAX_PER_SELLER = 200;
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });

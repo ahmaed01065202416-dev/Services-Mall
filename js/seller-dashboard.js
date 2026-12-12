@@ -124,9 +124,7 @@
                 const totalEarnings   = completedOrders.reduce((s, o) => s + ((o) => o.sellerEarning || (o.paymentMode === 'direct' ? Math.max(0, (Number(o.price) || 0) - (Number(o.commission) || 0)) : (o.price || 0) * 0.9) || 0)(o), 0);
                 const inEscrowTotal   = inEscrowOrders.reduce((s, o) => s + (o.price || 0), 0);
                 const availableBalance = wallet.balance || 0;
-                const totalViews      = services.reduce((s, sv) => s + (sv.views || 0), 0);
                 const avgRating       = reviews.length ? (reviews.reduce((s,r) => s+(r.rating||0),0)/reviews.length) : 0;
-                const buyerSet        = new Set(orders.map(o => o.buyerId));
 
                 const servicesCount = services.filter(s => s.listingType !== 'product').length;
                 const productsCount = services.filter(s => s.listingType === 'product').length;

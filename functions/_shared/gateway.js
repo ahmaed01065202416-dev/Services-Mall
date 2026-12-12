@@ -1,3 +1,4 @@
+import { tfetch } from './tfetch.js';
 /**
  * functions/_shared/gateway.js — the ONE place that talks to the payment gateway for the
  * marketer program (subscriptions + dues). Everything else calls createInvoice() and never
@@ -23,7 +24,7 @@ export async function createInvoice(env, { amount, itemName, customer, payLoad, 
         throw fail(500, 'بوابة الدفع غير مفعّلة');
     }
     const origin = siteUrl(env), back = `${origin}/?mkt_payment=`;
-    const res = await fetch(`${env.FAWATERAK_BASE_URL || 'https://app.fawaterk.com'}/api/v2/createInvoiceLink`, {
+    const res = await tfetch(`${env.FAWATERAK_BASE_URL || 'https://app.fawaterk.com'}/api/v2/createInvoiceLink`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.FAWATERAK_API_KEY}` },
         body: JSON.stringify({

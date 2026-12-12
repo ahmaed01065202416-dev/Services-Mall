@@ -3,7 +3,7 @@
  * The `trust/{uid}` documents are written ONLY from here (service account);
  * firestore.rules gives clients read-only access to their own record.
  */
-import { fsGet, fsQuery, fsSet, fsCommit, writeIncrement, writeUpdate, writeCreate } from './gcp.js';
+import { fsGet, fsQuery, fsSet, fsCommit, writeIncrement, writeCreate } from './gcp.js';
 
 export const REASONS = {
     not_arrived:      { ar: 'المنتج لم يصلني',                       fault: 'seller', evidence: false },

@@ -16,6 +16,7 @@ import { fsQuery, fsGet, fsSet, fsCreate } from './gcp.js';
 import { askWriter, parseJsonLoose } from './ai-write.js';
 import { spend, remaining } from './budget.js';
 
+import { tfetch } from './tfetch.js';
 export const CATEGORIES = ['ربح-من-الانترنت', 'تسويق-رقمي', 'ذكاء-اصطناعي', 'تجارة-الكترونية', 'عمل-حر', 'دفع-الكتروني', 'تصميم-مواقع', 'تحسين-بحث', 'استثمار'];
 
 export const DEFAULT_SETTINGS = {
@@ -315,7 +316,7 @@ function shapePhoto(p) {
 export async function searchImages(env, query, n = 6) {
   if (!env.UNSPLASH_ACCESS_KEY || !query) return [];
   try {
-    spend(1, 'unsplash search'); const r = await fetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=${Math.min(12, n + 4)}&orientation=landscape&content_filter=high`, { headers: unsplashHeaders(env) });
+    spend(1, 'unsplash search'); const r = await tfetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=${Math.min(12, n + 4)}&orientation=landscape&content_filter=high`, { headers: unsplashHeaders(env) });
     if (!r.ok) return [];
     const j = await r.json();
     return (j.results || []).map(shapePhoto).filter(Boolean).slice(0, n);
@@ -328,7 +329,7 @@ async function pickPhoto(env, query, used) {
   if (!p) return null;
   used.add(p.id);
   // Unsplash API terms: report a "download" when a photo is actually used
-  if (p.download) { try { spend(1, 'unsplash download report'); fetch(p.download, { headers: unsplashHeaders(env) }).catch(() => {}); } catch (_) { /* out of budget: skip the report */ } }
+  if (p.download) { try { spend(1, 'unsplash download report'); tfetch(p.download, { headers: unsplashHeaders(env) }).catch(() => {}); } catch (_) { /* out of budget: skip the report */ } }
   return p;
 }
 
@@ -427,7 +428,7 @@ export async function generateArticle(env, input) {
 export async function pingIndexNow(env, urls) {
   try {
     const site = siteOf(env); const key = env.INDEXNOW_KEY || DEFAULT_INDEXNOW_KEY;
-    const r = await fetch('https://www.bing.com/indexnow', {
+    const r = await tfetch('https://www.bing.com/indexnow', {
       method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
       body: JSON.stringify({ host: new URL(site).host, key, keyLocation: `${site}/${key}.txt`, urlList: urls.slice(0, 50) }),
     });

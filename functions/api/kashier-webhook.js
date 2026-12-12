@@ -22,7 +22,6 @@
  * could POST a fake "paid" event to it.
  * ============================================================================
  */
-import { finalizePendingPayment } from './payment.js';
 
 export async function onRequest(context) {
     const { request, env } = context;

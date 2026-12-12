@@ -1,7 +1,7 @@
 /* admin-tools/admin-dashboard.js — admin only. Served by /api/admin-tool after the server verified the admin; never part of a public script. */
 (function () {
     'use strict';
-    const DashboardManager = window.DashboardManager, WalletManager = window.WalletManager, adminReadAll = window.adminReadAll;
+    const DashboardManager = window.DashboardManager, adminReadAll = window.adminReadAll;
 
     // ── Standalone helper (defined outside object to avoid template-literal escaping) ──
     function _renderTierRows(cfg, isAr) {
@@ -822,17 +822,15 @@
             // ── SETTINGS ──────────────────────────────────────────────────────
             // ── ANALYTICS ─────────────────────────────────────────────────────
             } else if (tab === 'analytics') {
-                const [ordersSnap, usersSnap, servicesSnap, txSnap] = await Promise.all([
+                const [ordersSnap, usersSnap, servicesSnap] = await Promise.all([
                     adminReadAll('orders', () => window.db.collection(COLLECTIONS.ORDERS)),
                     adminReadAll('users', () => window.db.collection(COLLECTIONS.USERS)),
                     adminReadAll('services', () => window.db.collection(COLLECTIONS.SERVICES)),
-                    window.db.collection(COLLECTIONS.TRANSACTIONS).where('type','==','earning').get(),
                 ]);
                 const allOrders = ordersSnap.docs.map(d=>({id:d.id,...d.data()}));
                 const completed = allOrders.filter(o=>o.status==='completed');
                 const totalRev  = completed.reduce((s,o)=>s+(o.price||0),0);
                 const platRev   = calcBuyerFee(totalRev) + calcSellerFee(totalRev);   // both sides' fees
-                const sellerRev = totalRev - calcSellerFee(totalRev);
 
                 // Top sellers
                 const sellerMap = {};
@@ -854,7 +852,6 @@
                     months[key].orders++; months[key].revenue+=(o.price||0);
                 });
                 const sortedMonths = Object.entries(months).sort((a,b)=>a[0]>b[0]?1:-1).slice(-6);
-                const maxRev = Math.max(...sortedMonths.map(([,v])=>v.revenue),1);
 
                 container.innerHTML = `
                 <div class="space-y-6">

@@ -89,7 +89,7 @@
 
         // ── Seller ────────────────────────────────────────────────────────────
         async renderSellerDashboard(container) {
-            const user = AppState.currentUser, isAr = AppState.language !== 'en', wallet = AppState.wallet||{};
+            const user = AppState.currentUser, isAr = AppState.language !== 'en';
             // Wrapper with wallet strip + seller dashboard tabs
             container.innerHTML = `
             <div>

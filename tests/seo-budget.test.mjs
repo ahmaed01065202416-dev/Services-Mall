@@ -1,6 +1,6 @@
 // Regression test for the "Too many subrequests" failure of the scheduled article writer.
 import assert from 'node:assert/strict';
-import { resetBudget, spend, usedCount, BudgetError, SUBREQUEST_LIMIT } from '../functions/_shared/budget.js';
+import { resetBudget, spend, BudgetError, SUBREQUEST_LIMIT } from '../functions/_shared/budget.js';
 import { askWriter } from '../functions/_shared/ai-write.js';
 
 // 1) the counter stops with a clear BudgetError instead of silently running into the platform limit

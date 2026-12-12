@@ -35,6 +35,7 @@
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeIncrement, writeUpdate, writeCreate } from '../_shared/gcp.js';
 import { timingSafeEqual } from './payment.js';
 
+import { tfetch } from '../_shared/tfetch.js';
 const DAY = 86400000;
 
 function json(status, headers, obj) { return new Response(JSON.stringify(obj), { status, headers }); }
@@ -48,7 +49,7 @@ const eq = (field, v) => ({ fieldFilter: { field: { fieldPath: field }, op: 'EQU
 const and = (...f) => (f.length === 1 ? f[0] : { compositeFilter: { op: 'AND', filters: f } });
 
 async function apiPost(url, body, headers = {}) {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    const res = await tfetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
     const text = await res.text();
     try { return JSON.parse(text); } catch (_) { return { raw: text }; }
 }

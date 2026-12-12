@@ -15,7 +15,9 @@
  * ============================================================================
  */
 import { verifyIdToken, fsGet, fsSet, fsCreate, fsCommit, writeUpdate } from '../_shared/gcp.js';
+import { purgeEdge } from '../_shared/edge-cache.js';
 
+import { tfetch } from '../_shared/tfetch.js';
 const DAY = 86400000;
 function json(status, headers, obj) { return new Response(JSON.stringify(obj), { status, headers }); }
 function safeId(v) { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_\-]{1,128}$/.test(s) ? s : null; }
@@ -31,7 +33,7 @@ function getCORS(request, env) {
         'Content-Type': 'application/json', 'Vary': 'Origin' };
 }
 async function apiPost(url, body, headers = {}) {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    const res = await tfetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
     const text = await res.text();
     try { return JSON.parse(text); } catch (_) { return { raw: text }; }
 }
@@ -69,6 +71,7 @@ export async function onRequest(context) {
             case 'buyPlan':    return await buyPlan(body, env, CORS, auth);
             case 'adminGrant': return await adminGrant(body, env, CORS, auth);
             case 'adminStop':  return await adminStop(body, env, CORS, auth);
+            case 'purge':      return await purgeAfterDelete(body, env, CORS, request);
             default: return json(400, CORS, { error: 'Unknown action' });
         }
     } catch (err) {
@@ -172,6 +175,18 @@ async function adminGrant(body, env, CORS, auth) {
         days, price: 0, status: 'active', granted: true, grantedBy: auth.uid, createdAt: new Date(), activatedAt: new Date(), endAt: until });
     await notify(env, storeId, '⭐ الإدارة فعّلت ظهور متجرك في الأول', `لمدة ${days} يوم.`);
     return json(200, CORS, { success: true, featuredUntil: until.toISOString() });
+}
+
+// After a store is deleted the public home feed (edge-cached 5 min) would keep listing it. The client calls this right after
+// its delete succeeded. SAFE BY CONSTRUCTION: it only purges when the store document is really gone, so it can never be used
+// to force-refresh a live store, and it only touches the three public feed URLs.
+async function purgeAfterDelete(body, env, CORS, request) {
+    const storeId = safeId(body.storeId);
+    if (!storeId) return json(400, CORS, { error: 'storeId مطلوب' });
+    if (await fsGet(env, `stores/${storeId}`)) return json(409, CORS, { error: 'المتجر لسه موجود' });
+    const origin = new URL(request.url).origin;
+    const purged = await purgeEdge(['bundle', 'stores', 'services', 'products'].map(s => `${origin}/api/home-feed?section=${s}`));
+    return json(200, CORS, { success: true, purged });
 }
 
 async function adminStop(body, env, CORS, auth) {

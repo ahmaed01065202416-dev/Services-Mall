@@ -52,7 +52,13 @@
     "/THEME_CHANGES.md",
     "/.env.example",
     "/tests/*",
-    "/scripts/*"
+    "/scripts/*",
+    "/docs/*",
+    "/.claude/*",
+    "/.github/*",
+    "/.desloppify/*",
+    "/eslint.config.mjs",
+    "/.gitignore"
   ],
   "exclude": []
 }

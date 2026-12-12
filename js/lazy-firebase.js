@@ -1,7 +1,7 @@
 /* Loads the Firebase Realtime Database + Storage compat SDKs AFTER first paint (they are only needed for chat/uploads).
    Triggers: browser idle (max 3s after window load) or the first user interaction, whichever is first. */
 (function () {
-  var started = false, cbs = [];
+  var started = false;
   function add(src) {
     return new Promise(function (res) {
       var s = document.createElement('script');

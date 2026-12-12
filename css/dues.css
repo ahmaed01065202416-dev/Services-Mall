@@ -61,8 +61,8 @@ html.dark .dues-tab.on{background:#E2E8F0;color:#0F172A}
 html.dark .dues-wrap .d-text,html.dark .dues-modal .d-text{color:#CBD5E1}
 
 /* admin switches (settings/duesConfig): html classes are set by js/dues.js — defaults are "hidden" so nothing flashes */
-html.escrow-badge-hidden .if-escrow{display:none!important}
-html:not(.escrow-badge-hidden) .if-no-escrow{display:none!important}
+html.trust-off .if-escrow{display:none!important}
+html:not(.trust-off) .if-no-escrow{display:none!important}
 html.pay-online-hidden .if-online{display:none!important}
 html:not(.pay-online-hidden) .if-no-online{display:none!important}
 

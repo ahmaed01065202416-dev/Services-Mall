@@ -9,7 +9,7 @@ import { fsQueryStrict } from './gcp.js';
 import { isHiddenListing } from './public-listings.js';
 import { edgeCached } from './edge-cache.js';
 import { CATEGORIES, isCategory } from './catalog.js';
-import { BRAND, SAFE_ID, esc, clip, siteUrl, imageUrl, readAsset, unavailable, htmlResponse, buildShell, cachedPage } from './seo-shell.js';
+import { BRAND, SAFE_ID, esc, clip, siteUrl, imageUrl, readAsset, unavailable, htmlResponse, buildShell } from './seo-shell.js';
 
 export const LIST_SIZE = 40;
 const COPY = {

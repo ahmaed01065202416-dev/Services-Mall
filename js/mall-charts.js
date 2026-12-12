@@ -86,10 +86,6 @@
   }
   function tabs(isAr) { return '<div class="mc-tabs" role="tablist">' + [7, 30, 90].map(function (n, i) { return '<button type="button" role="tab" data-n="' + n + '" aria-selected="' + (i === 1) + '">' + n + (isAr ? ' يوم' : 'd') + '</button>'; }).join('') + '</div>'; }
 
-  function mount(host, html, where) {
-    var old = document.getElementById(host.id); if (old) old.remove();
-    var tmp = document.createElement('div'); tmp.innerHTML = html; return tmp.firstElementChild;
-  }
 
   /* ── Seller ───────────────────────────────────────────────────────── */
   function seller(container, orders, isAr) {

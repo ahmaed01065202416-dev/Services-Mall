@@ -1,3 +1,4 @@
+import { tfetch } from './tfetch.js';
 /**
  * ============================================================================
  * functions/_shared/gcp.js
@@ -82,7 +83,7 @@ async function _fetchAccessToken(env) {
     const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(signInput));
     const jwt = `${signInput}.${b64urlFromBytes(sig)}`;
 
-    const resp = await fetch('https://oauth2.googleapis.com/token', {
+    const resp = await tfetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
@@ -102,7 +103,7 @@ async function _fetchAccessToken(env) {
 async function verifyIdToken(idToken, env) {
     if (!idToken) return null;
     const apiKey = env.FIREBASE_WEB_API_KEY || 'AIzaSyDfWKWN5CTlBA-krEMXsmYmaI8j7fyuw20';
-    const resp = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`, {
+    const resp = await tfetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`, {
         method: 'POST',
         // Referer: lets this call pass when the Firebase web key is restricted to "HTTP referrers" in Google Cloud Console
         // (a Worker sends no Referer by itself → the restricted key would answer 403 and every login/payment check would fail).
@@ -160,7 +161,7 @@ function fsName(env, path) {
 //    credentials, same trust level as the old Admin SDK) ─────────────────────
 async function fsGet(env, path) {
     const token = await getAccessToken(env);
-    const resp = await fetch(`${fsBase(env)}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    const resp = await tfetch(`${fsBase(env)}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
     if (resp.status === 404) return null;
     const data = await resp.json();
     if (data.error) { if (data.error.status === 'NOT_FOUND') return null; throw new Error(`Firestore GET ${path}: ${data.error.message}`); }
@@ -172,7 +173,7 @@ async function fsCreate(env, collectionPath, data, docId) {
     const url = docId
         ? `${fsBase(env)}/${collectionPath}?documentId=${encodeURIComponent(docId)}`
         : `${fsBase(env)}/${collectionPath}`;
-    const resp = await fetch(url, {
+    const resp = await tfetch(url, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ fields: toFields(data) }),
@@ -187,7 +188,7 @@ async function fsSet(env, path, data, merge) {
     const token = await getAccessToken(env);
     let url = `${fsBase(env)}/${path}`;
     if (merge) url += '?' + Object.keys(data).map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
-    const resp = await fetch(url, {
+    const resp = await tfetch(url, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ fields: toFields(data) }),
@@ -199,7 +200,7 @@ async function fsSet(env, path, data, merge) {
 
 async function fsDelete(env, path) {
     const token = await getAccessToken(env);
-    const resp = await fetch(`${fsBase(env)}/${path}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    const resp = await tfetch(`${fsBase(env)}/${path}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
     if (resp.status === 404) return true; // already gone — treat as success
     const out = await resp.json().catch(() => ({}));
     if (out.error) throw new Error(`Firestore DELETE ${path}: ${out.error.message}`);
@@ -210,7 +211,7 @@ async function fsDelete(env, path) {
 //    flip order/escrow status in one all-or-nothing call) ────────────────────
 async function fsCommit(env, writes) {
     const token = await getAccessToken(env);
-    const resp = await fetch(`${fsBase(env)}:commit`, {
+    const resp = await tfetch(`${fsBase(env)}:commit`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ writes }),
@@ -239,7 +240,7 @@ function writeCreate(env, path, data) {
 // ── Structured query (runQuery) — returns an array of decoded docs ───────────
 async function fsQuery(env, structuredQuery) {
     const token = await getAccessToken(env);
-    const resp = await fetch(`${fsBase(env)}:runQuery`, {
+    const resp = await tfetch(`${fsBase(env)}:runQuery`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ structuredQuery }),
@@ -255,7 +256,7 @@ async function fsQuery(env, structuredQuery) {
  *  Used where an empty result would be cached or mistaken for "the list ended". */
 async function fsQueryStrict(env, structuredQuery) {
     const token = await getAccessToken(env);
-    const resp = await fetch(`${fsBase(env)}:runQuery`, {
+    const resp = await tfetch(`${fsBase(env)}:runQuery`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ structuredQuery }),
@@ -274,7 +275,7 @@ async function fsQueryStrict(env, structuredQuery) {
 // to "your own orders only".
 async function fsCount(env, structuredQuery) {
     const token = await getAccessToken(env);
-    const resp = await fetch(`${fsBase(env)}:runAggregationQuery`, {
+    const resp = await tfetch(`${fsBase(env)}:runAggregationQuery`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -294,7 +295,7 @@ async function fsCount(env, structuredQuery) {
 // Returns { alias: number|null }. AVG over zero docs comes back as null.
 async function fsAggregate(env, structuredQuery, aggregations) {
     const token = await getAccessToken(env);
-    const resp = await fetch(`${fsBase(env)}:runAggregationQuery`, {
+    const resp = await tfetch(`${fsBase(env)}:runAggregationQuery`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ structuredAggregationQuery: { structuredQuery, aggregations } }),
@@ -335,13 +336,13 @@ function rtdbBase(env) {
 }
 async function rtdbGet(env, path) {
     const token = await getAccessToken(env);
-    const resp = await fetch(`${rtdbBase(env)}/${path}.json`, { headers: { Authorization: `Bearer ${token}` } });
+    const resp = await tfetch(`${rtdbBase(env)}/${path}.json`, { headers: { Authorization: `Bearer ${token}` } });
     if (!resp.ok) throw new Error(`RTDB GET ${path} failed: ${resp.status} ${(await resp.text().catch(() => '')).slice(0, 200)}`);
     return await resp.json();
 }
 async function rtdbDelete(env, path) {
     const token = await getAccessToken(env);
-    const resp = await fetch(`${rtdbBase(env)}/${path}.json`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    const resp = await tfetch(`${rtdbBase(env)}/${path}.json`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
     if (!resp.ok) throw new Error(`RTDB DELETE ${path} failed: ${resp.status} ${(await resp.text().catch(() => '')).slice(0, 200)}`);
     return true;
 }
@@ -350,7 +351,7 @@ async function rtdbDelete(env, path) {
 // are left untouched, unlike PUT which would replace the whole node.
 async function rtdbUpdate(env, path, data) {
     const token = await getAccessToken(env);
-    const resp = await fetch(`${rtdbBase(env)}/${path}.json`, {
+    const resp = await tfetch(`${rtdbBase(env)}/${path}.json`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(data),

@@ -107,6 +107,20 @@ function serve(hit, tag) {
     return new Response(hit.body, { status: hit.status, headers });
 }
 
+/** Drops cached copies of the given absolute URLs (cache keys exactly as cacheKey() builds them) from BOTH layers.
+ *  Used after an admin/owner delete so the deleted item stops being served from the edge cache.
+ *  Honest limit: the Cache API is per Cloudflare location and _mem is per isolate, so this clears the copies that THIS
+ *  request can reach; copies in other locations/isolates still expire on their own TTL (<= 5 min for the home feed). */
+export async function purgeEdge(urls) {
+    const cache = typeof caches !== 'undefined' ? caches.default : null;
+    let n = 0;
+    for (const u of urls || []) {
+        if (_mem.delete(u)) n++;
+        if (cache) { try { if (await cache.delete(new Request(u, { method: 'GET' }))) n++; } catch (_) { /* optional layer */ } }
+    }
+    return n;
+}
+
 export async function edgeCached(context, opts, render) {
     const { request } = context;
     if (request.method !== 'GET') return render();

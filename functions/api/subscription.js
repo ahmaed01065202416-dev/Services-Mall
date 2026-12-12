@@ -33,9 +33,10 @@
  * Route: /api/subscription
  * ============================================================================
  */
-import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeIncrement, writeCreate } from '../_shared/gcp.js';
+import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeCreate } from '../_shared/gcp.js';
 import { hmacHex, timingSafeEqual } from './payment.js';
 
+import { tfetch } from '../_shared/tfetch.js';
 function json(status, headers, obj) { return new Response(JSON.stringify(obj), { status, headers }); }
 // SECURITY: ids from the request body are placed inside Firestore REST paths — only plain tokens are allowed
 // (otherwise '../orders/<id>' would redirect a write to a different collection).
@@ -49,7 +50,7 @@ function getCORS(env) {
     };
 }
 async function apiPost(url, body, headers = {}) {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    const res = await tfetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
     const text = await res.text();
     try { return JSON.parse(text); } catch (_) { return { raw: text }; }
 }
@@ -78,7 +79,13 @@ async function handleSubscribe(body, env, CORS, auth) {
     }, subId);
 
     if (!env.FAWATERAK_API_KEY) {
-        // Demo mode — activate immediately, no real card on file.
+        // Same rule as every other payment path (payment.js, stores.js, ads.js, webhook): no gateway key means NO free activation
+        // unless the operator explicitly opted in. Without this, a missing/misspelled env var in production = free paid subscriptions.
+        if (env.ALLOW_SIMULATED_PAYMENTS !== 'true') {
+            await fsSet(env, `subscriptions/${subId}`, { status: 'cancelled' }, true);
+            return json(500, CORS, { error: 'بوابة الدفع غير مفعّلة (FAWATERAK_API_KEY ناقص)' });
+        }
+        // Demo mode (explicit opt-in only) — activate immediately, no real card on file.
         await fsSet(env, `subscriptions/${subId}`, {
             status: 'active', customerToken: 'DEMO_TOKEN',
             nextBillingDate: new Date(Date.now() + 30 * 86400000),

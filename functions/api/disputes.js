@@ -172,7 +172,6 @@ async function reportNonReceipt(body, env, CORS, auth) {
 
 // ── Seller: one reply ────────────────────────────────────────────────────────
 async function respondDispute(body, env, CORS, auth) {
-    const cfg = await getDisputeCfg(env);
     const disputeId = safeId(body.disputeId);
     const d = disputeId && await fsGet(env, `disputes/${disputeId}`);
     if (!d) return json(404, CORS, { error: 'النزاع غير موجود' });

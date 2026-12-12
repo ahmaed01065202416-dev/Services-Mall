@@ -24,6 +24,7 @@ import { getDisputeCfg, recordFault } from '../_shared/trust.js';
 import { priceWithCoupons, normCode, REASON_AR, r2 as _r2 } from '../_shared/coupons.js';
 import { loadCouponsForPayment, recordCouponUses } from '../_shared/coupons-store.js';
 
+import { tfetch } from '../_shared/tfetch.js';
 // IDs coming from the browser are interpolated into Firestore REST paths
 // (`services/${id}`) — without validation an id like "../users/xyz" or one
 // containing "?" / "#" would walk out of the intended collection.
@@ -67,7 +68,7 @@ async function apiPost(url, bodyData, extraHeaders = {}) {
         'Content-Type': isString ? 'application/x-www-form-urlencoded' : 'application/json',
         ...extraHeaders,
     };
-    const res = await fetch(url, { method: 'POST', headers, body: payload });
+    const res = await tfetch(url, { method: 'POST', headers, body: payload });
     const text = await res.text();
     try { return JSON.parse(text); } catch (_) { return { raw: text }; }
 }
@@ -783,9 +784,8 @@ async function handleKashier(body, env, CORS, auth) {
         const _cfg = await getPlatformConfig(env);
         if (!escrowFromSettings(_cfg)) return json(403, CORS, { error: 'الدفع بنظام حجز الفلوس متوقف حالياً من إدارة الموقع' });
     }
-    const { customerData = {}, currency = 'EGP' } = body;
+    const { currency = 'EGP' } = body;
     const target = await resolvePaymentTarget(body, env, auth);
-    const { total } = target;
     const orderId = genOrderId();
     await fsCreate(env, 'pending_payments', buildPendingPaymentDoc(target, auth, currency, 'kashier'), orderId);
 

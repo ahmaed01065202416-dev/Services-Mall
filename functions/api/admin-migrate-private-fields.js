@@ -20,6 +20,7 @@
  */
 import { verifyIdToken, getAccessToken, fsGet, fsSet, fsQuery } from '../_shared/gcp.js';
 
+import { tfetch } from '../_shared/tfetch.js';
 function json(statusCode, headers, obj) {
   return new Response(JSON.stringify(obj), { status: statusCode, headers });
 }
@@ -32,7 +33,7 @@ async function deleteFields(env, path, fieldNames) {
   const token = await getAccessToken(env);
   const base = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
   const mask = fieldNames.map(f => `updateMask.fieldPaths=${encodeURIComponent(f)}`).join('&');
-  const resp = await fetch(`${base}/${path}?${mask}`, {
+  const resp = await tfetch(`${base}/${path}?${mask}`, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ fields: {} }),

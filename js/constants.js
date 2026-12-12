@@ -155,6 +155,8 @@ function fetchHomeFeed(section) {
     return entry.p;
 }
 window.fetchHomeFeed = fetchHomeFeed;
+/** Forget every in-page copy of the home feed (used after a delete so the next read is fresh). */
+window.resetHomeFeedCache = function () { for (const k in _feedMemo) delete _feedMemo[k]; _bundleP = null; };
 
 /** Keeps the flag, the legacy key and the html class (which hides client-rendered escrow bits) in sync. */
 function applyEscrowState(on) {

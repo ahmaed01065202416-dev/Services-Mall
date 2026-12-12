@@ -1638,17 +1638,6 @@
         return `${(bytes/1048576).toFixed(1)} MB`;
     }
 
-    function _formatPaymentMethod(method) {
-        const map = {
-            paymob: 'Card', paymob_card: 'Card',
-            fawry: 'Fawry', vodafone_cash: 'Vodafone Cash',
-            etisalat_cash: 'Etisalat Cash', orange_cash: 'Orange Cash',
-            we_pay: 'WE Pay', payoneer: 'Payoneer',
-            wallet: 'Wallet', wallet_balance: 'Wallet',
-            bank_transfer: 'Bank Transfer', paypal: 'PayPal', stripe: 'Stripe',
-        };
-        return map[method] || method || '—';
-    }
 
     // ── Buyer: Send Instructions + Files ─────────────────────────────────────
     async function sendBuyerInstructions(orderId) {

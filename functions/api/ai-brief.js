@@ -19,6 +19,7 @@
  */
 import { verifyIdToken, fsGet, fsSet } from '../_shared/gcp.js';
 
+import { tfetch } from '../_shared/tfetch.js';
 function json(status, headers, obj) {
     return new Response(JSON.stringify(obj), { status, headers });
 }
@@ -44,7 +45,7 @@ async function _checkDailyCap(env, uid) {
 }
 
 async function fetchJSON(url, options) {
-    const res = await fetch(url, options);
+    const res = await tfetch(url, options);
     const text = await res.text();
     try { return JSON.parse(text); } catch (_) { return { raw: text }; }
 }

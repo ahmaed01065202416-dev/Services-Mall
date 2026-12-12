@@ -19,7 +19,7 @@ test('removeByClass drops nested subtrees and keeps balance', () => {
 const PAGES = ['index.html', 'about/index.html', 'contact/index.html', 'terms/index.html', 'terms.html', 'refund-policy/index.html', 'sell/index.html', 'blog/freelancing-egypt-2025/index.html', 'blog/digital-marketing-arabic/index.html', 'blog/web-design-trends-2025/index.html'];
 test('OFF: no escrow wording survives in the sent HTML of any public page', () => {
     for (const f of PAGES) {
-        const out = transformEscrow(rd(f), false);
+        const out = transformEscrow(rd(f), false).replace(/escrow-badge-hidden/g, '');   // the switch's own marker class on <html> is not user-visible wording
         assert.ok(!/escrow|إسكرو|اسكرو|فلوسك محجوزة|خزينة ضمان|حماية الدفع|الضمان المالي|نزاع تلقائي|الدفع الآمن/i.test(out.replace(/<script[^>]*>[\s\S]*?<\/script>/g, '')), f + ': ' + (out.match(/.{40}(escrow|فلوسك محجوزة|حماية الدفع|الضمان المالي|الدفع الآمن).{40}/i) || [''])[0]);
     }
     const home = transformEscrow(rd('index.html'), false);

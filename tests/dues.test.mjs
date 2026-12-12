@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeConfig, normalizeMethods, commissionFor, limitFor, isBlocked, applyPayment, kindOf, isImageData, nextDirectStatus, DUES_DEFAULTS } from '../functions/_shared/dues.js';
+import { normalizeConfig, normalizeMethods, commissionFor, limitFor, isBlocked, applyPayment, kindOf, isImageData, nextDirectStatus } from '../functions/_shared/dues.js';
 
 test('defaults: limit 100, online payment hidden', () => {
     const c = normalizeConfig(null);

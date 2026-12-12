@@ -661,7 +661,6 @@
                     var isAdm = AppState.currentUser && AppState.currentUser.role === 'admin';
                     var editDataStr = JSON.stringify({id:s.id,title:s.title||'',description:s.description||'',category:s.category||'',price:s.price||0,deliveryDays:s.deliveryDays||3,revisions:s.revisions||2,image:s.image||'',listingType:s.listingType||'service',orderMode:s.orderMode||'request_first',digitalDelivery:s.digitalDelivery||null,stockLimit:s.stockLimit ?? null,expiryDate:s.expiryDate||null,orderRules:s.orderRules||'',priceUnit:s.priceUnit||'',priceNote:s.priceNote||'',subCategory:s.subCategory||''}).replace(/"/g,'&quot;');
                     var serviceDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;');
-                    var cartDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s)}).replace(/"/g,'&quot;');
                     var lang = AppState.language;
                     if (s.isAffiliate) {
                       if (isOwnService || isAdm) return '';   // the store name is shown once (store badge above) — no duplicate managed-by line

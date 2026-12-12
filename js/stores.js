@@ -117,14 +117,33 @@
         _cacheGet(k) { try { const o = JSON.parse(sessionStorage.getItem('stc_' + k) || 'null'); return o && Date.now() - o.t < this._TTL ? o.v : null; } catch (_) { return null; } },
         _cacheSet(k, v) { try { sessionStorage.setItem('stc_' + k, JSON.stringify({ t: Date.now(), v })); } catch (_) {} },
         _cacheBust() { try { Object.keys(sessionStorage).filter(k => k.startsWith('stc_')).forEach(k => sessionStorage.removeItem(k)); } catch (_) {} },
+        // Stores deleted from THIS browser stay hidden for 30 min even if a cached feed (edge cache, up to ~5 min) still lists them.
+        _deletedSet() { try { const o = JSON.parse(localStorage.getItem('mall_deleted_stores') || '{}'), now = Date.now(), out = {}; Object.keys(o).forEach(k => { if (now - o[k] < 1800000) out[k] = o[k]; }); return out; } catch (_) { return {}; } },
+        _markDeleted(id) { try { const o = this._deletedSet(); o[id] = Date.now(); localStorage.setItem('mall_deleted_stores', JSON.stringify(o)); } catch (_) {} },
+        _notDeleted(list) { const d = this._deletedSet(); return (list || []).filter(x => !d[x.id]); },
 
         // ── Home: featured stores at the very top ───────────────────────────
-        // Home stores strip disabled by request
         async loadHomeStrip() {
-            const sec = document.getElementById('homeStoresSection');
-            if (sec) sec.classList.add('hidden');
-            return;
+            const sec = document.getElementById('homeStoresSection'), grid = document.getElementById('homeStoresGrid');
+            if (!sec || !grid || PLATFORM.STORES_ENABLED === false) return;
+            try {
+                let raw = this._cacheGet('home');
+                if (!raw) {
+                    const feed = window.fetchHomeFeed ? await window.fetchHomeFeed('stores') : null;   // small JSON, logos served as cacheable images
+                    if (feed && Array.isArray(feed.items) && feed.items.length) raw = feed.items;
+                    else if (window.db) { const snap = await window.db.collection(COLLECTIONS.STORES).orderBy('createdAt', 'desc').limit(24).get(); raw = snap.docs.map(d => ({ id: d.id, ...d.data() })); }
+                    else return;
+                    this._cacheSet('home', raw);
+                }
+                const list = this._notDeleted(raw).filter(s => s.status !== 'paused').sort(sortStores).slice(0, 8);
+                if (!list.length) { sec.classList.add('hidden'); return; }
+                grid.innerHTML = list.map(storeCard).join('');
+                const h = sec.querySelector('h2');   // "متاجر مميزة" only when a store is really featured; otherwise an honest title
+                if (h) { const hasFeatured = list.some(isFeatured); h.lastChild.textContent = hasFeatured ? ' متاجر مميزة' : ' متاجر على مول الخدمات'; }
+                sec.classList.remove('hidden');
+            } catch (e) { console.warn('[Stores] home strip:', e.message); sec.classList.add('hidden'); }
         },
+
         // ── Stores directory ────────────────────────────────────────────────
         async initStoresPage() {
             const grid = document.getElementById('storesGrid');
@@ -138,11 +157,9 @@
             const si = document.getElementById('storesSearch');
             if (si) si.placeholder = isAr() ? 'ابحث باسم المتجر أو نوعه (ملابس، رياضة، إكسسوارات...)' : 'Search by store name or type (clothing, sports, accessories...)';
             try {
-                // Always fetch fresh to avoid showing deleted/stale stores.
-                const snap = await window.db.collection(COLLECTIONS.STORES).limit(200).get();
-                const raw = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-                this._cacheSet('all', raw);
-                this._all = raw.filter(s => s.status !== 'paused');
+                let raw = this._cacheGet('all');
+                if (!raw) { const snap = await window.db.collection(COLLECTIONS.STORES).limit(200).get(); raw = snap.docs.map(d => ({ id: d.id, ...d.data() })); this._cacheSet('all', raw); }
+                this._all = this._notDeleted(raw).filter(s => s.status !== 'paused' && s.name);   // a nameless doc is a leftover, never a real store
             } catch (e) { grid.innerHTML = `<p class="col-span-full text-center text-red-500 py-8">${esc(e.message)}</p>`; return; }
             this._renderCats();
             this.filterStores();
@@ -208,7 +225,6 @@
                     SV.where('sellerId', '==', storeId).where('active', '==', true).limit(60).get().catch(() => ({ docs: [] })),
                 ]);
                 store = ss.exists ? { id: ss.id, ...ss.data() } : null;
-                const ownerId = store ? store.ownerId : storeId;
                 const isFirst = !store || store.id === store.ownerId;
                 const seen = new Set(); const ls = { docs: [...byStore.docs, ...(isFirst ? bySeller.docs : [])].filter(d => !seen.has(d.id) && seen.add(d.id)) };
                 items = ls.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.isAffiliate);   // link products have their own section below (AffiliateUI) — avoids showing them twice
@@ -228,7 +244,6 @@
             const f = store && isFeatured(store);
             const rev = items.reduce((n, x) => n + (Number(x.reviewCount) || 0), 0);
             const avg = rev ? items.reduce((n, x) => n + (Number(x.rating) || 0) * (Number(x.reviewCount) || 0), 0) / rev : 0;
-            const banner = store && store.banner ? `url('${esc(store.banner)}') center/cover` : `linear-gradient(135deg, ${color}, ${color}cc)`;
             items = sortItems(items, (store && store.sortMode) || 'newest');   // pinned first, then the owner's chosen order
             this._items = items;
             // "Hero product" for themes that spotlight one item: best reviewed, else first with a picture.
@@ -425,19 +440,10 @@
             this._renderDashInner();
             const box = document.getElementById('myStoreContent'), st = this._store();
             if (box && st && isDefaultStoreName(st.name)) box.insertAdjacentHTML('afterbegin', `<div class="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><b>${isAr() ? 'سمِّ متجرك' : 'Name your store'}</b> — ${isAr() ? 'متجرك لسه بالاسم الافتراضي «متجري». العملاء بيشوفوا اسم المتجر على كل منتج وخدمة، فاختار له اسماً مميزاً من تبويب «الإعدادات» عشان تقدر تفعّله وتنشر منتجاتك.' : 'Your store still has the placeholder name. Visitors see the store name on every listing — choose a real one in Settings to activate it.'}</div>`);
-            // Warn when store name matches the owner's personal account name (privacy).
-            try {
-                const norm = (v) => String(v || '').replace(/[\u064B-\u065F\u0640]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-                const ownerName = norm(AppState.currentUser && (AppState.currentUser.name || AppState.currentUser.displayName));
-                const storeName = norm(st && st.name);
-                if (box && st && ownerName && storeName && ownerName === storeName && !isDefaultStoreName(st.name)) {
-                    box.insertAdjacentHTML('afterbegin', `<div class="mb-4 rounded-2xl border border-orange-300 bg-orange-50 p-4 text-sm text-orange-900"><b>${isAr() ? 'اسم المتجر يطابق اسم حسابك الشخصي' : 'Store name matches your personal account name'}</b> — ${isAr() ? 'لخصوصيتك، استخدم اسم متجر/علامة تجارية بدل اسمك الشخصي حتى لا يظهر اسمك للعامة. غيّره من تبويب «الإعدادات».' : 'For your privacy, use a store/brand name instead of your personal account name. Change it in Settings.'}</div>`);
-                }
-            } catch (_) {}
         },
         _renderDashInner() {
             const box = document.getElementById('myStoreContent'); if (!box) return;
-            const D = this._D, user = AppState.currentUser, st = this._store();
+            const D = this._D, st = this._store();
             if (!st) {
                 box.innerHTML = `<div class="bg-white rounded-3xl border border-gray-100 shadow-sm p-10 text-center max-w-lg mx-auto">
                   <i class="fa-solid fa-shop text-navy-300 text-6xl mb-4"></i>
@@ -935,22 +941,33 @@
         },
         async deleteStore() {
             const st = this._store(); if (!st) return;
-            if (!confirm(isAr() ? `حذف متجر «${st.name}»؟ المنتجات مش هتتحذف، هتتنقل للمتجر الأول.` : `Delete "${st.name}"? Listings are kept.`)) return;
+            const uid = AppState.currentUser.uid;
+            const others = this._D.stores.filter(x => x.id !== st.id);
+            // EVERY listing of this store, whatever its type (the old code only moved the store's own type and left the rest pointing at a store that no longer exists)
+            const moved = this._D.listings.filter(l => (l.storeId || uid) === st.id);
+            if (!others.length && moved.length) { showToast(isAr() ? 'ده متجرك الوحيد وفيه منتجات/خدمات. أنشئ متجر تاني الأول علشان تتنقل ليه، أو احذف المنتجات وبعدين احذف المتجر.' : 'This is your only store and it has listings. Create another store first, or delete the listings.', 'warning'); return; }
+            const paidNote = isFeatured(st) ? (isAr() ? '\nالمتجر مميز حاليًا بباقة، والتمييز هيضيع مع الحذف.' : '\nThis store is currently featured; the package is lost with it.') : '';
+            if (!confirm((isAr() ? `حذف متجر «${st.name}»؟ المنتجات مش هتتحذف، هتتنقل للمتجر الأول.` : `Delete "${st.name}"? Listings are kept.`) + paidNote)) return;
             showLoading();
             try {
-                const moved = this._storeListings();
-                const first = this._D.stores.find(x => x.id !== st.id);
-                const target = first ? first.id : AppState.currentUser.uid;
-                // Move listings in atomic batches; abort BEFORE deleting the store if any move fails
-                // (previously failures were swallowed and listings were orphaned = "products vanished").
+                const target = others[0] ? others[0].id : uid;
+                // Move listings in atomic batches; abort BEFORE deleting the store if any move fails (never leave listings pointing at a deleted store)
                 for (let i = 0; i < moved.length; i += 400) {
                     const b = window.db.batch();
                     moved.slice(i, i + 400).forEach(l => b.update(window.db.collection(COLLECTIONS.SERVICES).doc(l.id), { storeId: target, updatedAt: serverTimestamp() }));
                     await b.commit();
                 }
                 await window.db.collection(COLLECTIONS.STORES).doc(st.id).delete();
-                this._cacheBust();
+                // Prove it is really gone on the server (a silent no-op delete is exactly what "the store is still there" looks like)
+                try { const chk = await window.db.collection(COLLECTIONS.STORES).doc(st.id).get({ source: 'server' }); if (chk.exists) throw new Error('STILL_THERE'); }
+                catch (e) { if (e && e.message === 'STILL_THERE') throw new Error(isAr() ? 'المتجر لسه موجود بعد الحذف — جرّب تاني أو بلّغ الدعم' : 'The store still exists after deleting — try again'); }
+                // Every cache that could still list it: this browser (session + deleted-set + in-page feed) and the server's edge copy of the home feed
+                this._markDeleted(st.id); this._cacheBust();
+                if (window.resetHomeFeedCache) window.resetHomeFeedCache();
+                this._all = (this._all || []).filter(x => x.id !== st.id);
+                api({ action: 'purge', storeId: st.id }).catch(() => {});   // best effort — the page already works without it
                 this._D.cur = null; await this._reloadDash(); hideLoading(); this._renderDash();
+                showToast(isAr() ? 'تم حذف المتجر' : 'Store deleted', 'success');
             } catch (e) { hideLoading(); showToast(e.message, 'error'); }
         },
 
@@ -1015,7 +1032,7 @@
             <div class="space-y-2 mb-8">${plans.length ? plans.map(p => `
               <div class="flex items-center gap-3 p-3 bg-white border border-gray-100 rounded-xl">
                 <div class="flex-1 min-w-0"><p class="font-bold text-gray-900">${esc(p.nameAr || '')} <span class="text-xs text-gray-400">· rank ${p.rank || 0}</span></p>
-                                    <p class="text-xs text-gray-500">${formatCurrency(p.price || 0)} â€¢ ${p.days || 0} ${isAr() ? 'ظٹظˆظ…' : 'days'} â€¢ ${isAr() ? 'ط£ظˆظ„ظˆظٹط©' : 'Priority'}: ${p.rank || 0} ${p.description ? 'â€¢ ' + esc(p.description) : ''}</p>
+                                    <p class="text-xs text-gray-500">${formatCurrency(p.price || 0)} · ${p.days || 0} ${isAr() ? 'يوم' : 'days'} · ${isAr() ? 'أولوية' : 'Priority'}: ${p.rank || 0} ${p.description ? '· ' + esc(p.description) : ''}</p>
                   ${Array.isArray(p.features) && p.features.length ? `<ul class="mt-1 text-[11px] text-gray-600 list-disc ${isAr()?'pr-4':'pl-4'}">${p.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>` : ''}</div>
                 <label class="text-xs flex items-center gap-1"><input type="checkbox" ${p.enabled !== false ? 'checked' : ''} data-on-change="StoresAdmin.togglePlan('${p.id}',this.checked)"> ${isAr() ? 'مفعّلة' : 'enabled'}</label>
                 <button data-on-click="StoresAdmin.delPlan('${p.id}')" class="w-8 h-8 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-600 hover:text-white"><i class="fa-solid fa-trash-can text-xs"></i></button>

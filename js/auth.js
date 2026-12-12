@@ -184,7 +184,7 @@
                 return;
             }
             if (wantsSeller && (!phone || phone.replace(/\D/g,'').length < 8)) {
-                showToast(isAr ? 'ط±ظ‚ظ… ط§ظ„طھظˆط§طµظ„ ظ…ط·ظ„ظˆط¨ ظ„ظ„طھط³ط¬ظٹظ„ ظƒطھط§ط¬ط± (ط§ظƒطھط¨ ط±ظ‚ظ… طµط­ظٹط­)' : 'A valid contact number is required to register as a merchant', 'warning');
+                showToast(isAr ? 'رقم التواصل مطلوب للتسجيل كتاجر (اكتب رقم صحيح)' : 'A valid contact number is required to register as a merchant', 'warning');
                 document.getElementById('registerPhone')?.focus();
                 return;
             }

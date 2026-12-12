@@ -126,7 +126,7 @@
     function openImport(p, ds) {
         if (!p) return;
         var floor = floorPrice(p.wholesalePrice, ds), start = Math.max(floor, Number(p.suggestedPrice) || floor);
-        var box = modal('<div class="flex justify-between items-start mb-3"><h3 class="font-black text-lg text-gray-900">' + (ar() ? 'استيراد منتج' : 'Import product') + '</h3><button id="dsX" class="text-gray-400 text-xl">&times;</button></div>' +
+        modal('<div class="flex justify-between items-start mb-3"><h3 class="font-black text-lg text-gray-900">' + (ar() ? 'استيراد منتج' : 'Import product') + '</h3><button id="dsX" class="text-gray-400 text-xl">&times;</button></div>' +
             '<div class="flex gap-3 mb-4"><img loading="lazy" decoding="async" src="' + esc(p.image) + '" class="w-20 h-20 rounded-xl object-contain bg-gray-50" alt=""><div><p class="font-bold text-sm">' + esc(p.title) + '</p><p class="text-xs text-gray-500">' + (ar() ? 'سعر الجملة ' : 'Wholesale ') + money(p.wholesalePrice) + ' • ' + (ar() ? 'أقل سعر بيع ' : 'min price ') + money(floor) + '</p></div></div>' +
             '<div class="space-y-3">' + field(ar() ? 'عنوان المنتج عندك' : 'Your listing title', '<input id="dsImpTitle" class="input-field w-full mt-1" maxlength="120" value="' + esc(p.title) + '">') +
             field((ar() ? 'سعر البيع (ج.م) — الحد الأدنى ' : 'Selling price — min ') + floor, '<input id="dsImpPrice" type="number" min="' + floor + '" step="0.01" class="input-field w-full mt-1" value="' + start + '">') +

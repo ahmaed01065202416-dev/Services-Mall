@@ -69,7 +69,7 @@ export async function onRequest(context) {
             // arrives gets logged either way, so you can check real logs after
             // a test subscription and adjust this list if needed.
             const token = data.customer_token || data.customerToken || data.card_token || data.token || null;
-            console.log('[FawaterakWebhook] subscription first payment for', payLoad.subscriptionId, '— token present:', !!token, token ? '' : JSON.stringify(data));
+            console.log('[FawaterakWebhook] subscription first payment for', payLoad.subscriptionId, '— token present:', !!token, token ? '' : 'payload keys: ' + Object.keys(data || {}).join(','));   // keys only — the full payload can hold customer/card data
             await activateSubscriptionToken(env, payLoad.subscriptionId, token || 'UNCONFIRMED_NO_TOKEN_RECEIVED');
             return new Response('OK', { status: 200 });
         }

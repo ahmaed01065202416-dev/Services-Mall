@@ -8,7 +8,7 @@ import { execSync } from 'node:child_process';
 
 execSync('node scripts/bundle-css.mjs', { stdio: 'inherit' });
 rmSync('dist', { recursive: true, force: true });
-cpSync('.', 'dist', { recursive: true, filter: s => !/^(node_modules|dist|\.git|tests|scripts)(\/|$)/.test(s) });
+cpSync('.', 'dist', { recursive: true, filter: s => !/^(node_modules|dist|\.git|tests|scripts|docs|\.claude|\.github|\.desloppify)(\/|$)/.test(s) && !/^[^/]+\.(md)$/.test(s) && s !== 'eslint.config.mjs' && !/^DELETE[-_]/.test(s) });  // internal docs/tooling never reach the public bundle
 const files = ['dist/js', 'dist/js/p'].flatMap(d => { try { return readdirSync(d).filter(f => f.endsWith('.js')).map(f => d + '/' + f); } catch { return []; } }); // js/p = scripts extracted from inline <script> blocks (strict CSP)
 let before = 0, after = 0;
 for (const f of files) before += statSync(f).size;
