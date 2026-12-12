@@ -35,7 +35,7 @@ test('endpoint: no ticket / unknown file / wrong method → denied', async () =>
     const t = await makeTicket(env, 'u1');
     const ok = await onRequest(mk('/api/admin-tool?name=admin-ai.js&ticket=' + encodeURIComponent(t.ticket)));
     assert.equal(ok.status, 200); assert.equal(ok.headers.get('Cache-Control'), 'private, no-store');
-    assert.deepEqual(Object.keys(FILES).sort(), ['admin-ai.js', 'admin-dashboard.js', 'blog-admin.html', 'seo-admin.js']);
+    assert.deepEqual(Object.keys(FILES).sort(), ['admin-ai.js', 'admin-dashboard.js', 'admin-users.js', 'blog-admin.html', 'seo-admin.js']);
 });
 
 test('the admin console is not in the public dashboard.js; it only loads through the verified admin loader', () => {

@@ -54,6 +54,16 @@ export async function installFake(payme) {
             }
             body.writes.forEach(w => applyWrite(w)); return js({ writeResults: [] });
         }
+        if (rest === ':runAggregationQuery') {                      // COUNT / SUM / AVG over the same filters as :runQuery
+            const sq = body.structuredAggregationQuery, q = sq.structuredQuery, col = q.from[0].collectionId, hit = [];
+            for (const [p, d] of docs) if (p.split('/').length === 2 && p.startsWith(col + '/') && matches(d, q.where)) hit.push(d);
+            const aggregateFields = {};
+            for (const a of sq.aggregations) {
+                if (a.count) aggregateFields[a.alias] = { integerValue: String(hit.length) };
+                else if (a.sum) { const t = hit.reduce((n, d) => n + (d.fields[a.sum.field.fieldPath] ? Number(raw(d.fields[a.sum.field.fieldPath])) : 0), 0); aggregateFields[a.alias] = { doubleValue: t }; }
+            }
+            return js([{ result: { aggregateFields } }]);
+        }
         if (rest === ':runQuery') {
             const q = body.structuredQuery, col = q.from[0].collectionId, out = [];
             for (const [p, d] of docs) if (p.split('/').length === 2 && p.startsWith(col + '/') && matches(d, q.where)) out.push({ document: fsdoc(p) });

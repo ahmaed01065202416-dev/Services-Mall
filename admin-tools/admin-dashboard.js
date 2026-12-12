@@ -324,6 +324,9 @@
         if (window.__ensureDashModules) await window.__ensureDashModules();   // ads / coupons / insights: loaded on first dashboard use
         try {
 
+            // ── USER PROFILES (admin-tools/admin-users.js → /api/admin-users): per-user stores / sales / purchases / risk, every view logged ──
+            if (tab === 'userprofiles') { if (window.AdminUsers) window.AdminUsers.render(container); else container.innerHTML = '<p class="text-red-600 text-sm p-4">'+(isAr?'تعذّر تحميل الوحدة':'Module failed to load')+'</p>'; return; }
+
             // ── DUES & COMMISSION (js/dues.js → /api/dues): direct-sale commission, payment proofs, limits, payment methods ──
             if (tab === 'dues') { window.DuesClient.renderAdminTab(container); return; }
 
@@ -589,6 +592,7 @@
                       <option value="seller" ${u.role==='seller'?'selected':''}>seller</option>
                       <option value="admin"  ${u.role==='admin' ?'selected':''}>admin</option>
                     </select>
+                    <button title="${isAr?'ملف النشاط (متاجر · مبيعات · مشتريات)':'Activity profile'}" data-on-click="window.AdminUsers.open('${u.id}')" class="w-8 h-8 bg-sky-100 text-sky-700 rounded-lg flex items-center justify-center hover:bg-sky-200"><i class="fa-solid fa-address-card text-xs"></i></button>
                     <button title="${isAr?'عرض المحفظة':'View Wallet'}" data-on-click="window._adminViewWallet('${u.id}','${escapeHtml((u.name||'User').replace(/'/g,"\\'"))}')" class="w-8 h-8 bg-amber-100 text-amber-700 rounded-lg flex items-center justify-center hover:bg-amber-200 transition"><i class="fa-solid fa-wallet text-xs"></i></button>
                     <!-- ⚠️ CHANGED (privacy audit): payoutMethod/payoutAccount
                          moved out of this bulk-read list (see firestore.rules
@@ -1556,6 +1560,7 @@
               <div class="adm-group"><span class="adm-glabel">${isAr?'🏪 التجار والمتاجر':'🏪 Merchants & stores'}</span><div class="adm-gtabs">
                 <button data-on-click="adminTab('kyc')"        class="tab-btn admin-pill-tab" id="adminTab_kyc"><i class="fa-solid fa-id-card text-emerald-600"></i>${isAr?'توثيق البائعين':'Seller verification'}</button>
                 <button data-on-click="adminTab('users')"      class="tab-btn admin-pill-tab" id="adminTab_users"><i class="fa-solid fa-users"></i>${isAr?'المستخدمون':'Users'}</button>
+                <button data-on-click="adminTab('userprofiles')" class="tab-btn admin-pill-tab" id="adminTab_userprofiles"><i class="fa-solid fa-address-card text-sky-600"></i>${isAr?'ملفات المستخدمين':'User profiles'}</button>
                 <button data-on-click="adminTab('stores')"     class="tab-btn admin-pill-tab" id="adminTab_stores"><i class="fa-solid fa-store text-amber-500"></i>${isAr?'المتاجر':'Stores'}</button>
                 <button data-on-click="adminTab('services')"   class="tab-btn admin-pill-tab" id="adminTab_services"><i class="fa-solid fa-layer-group"></i>${isAr?'الخدمات والمنتجات':'Services'}</button>
                 <button data-on-click="adminTab('affiliate')"  class="tab-btn admin-pill-tab" id="adminTab_affiliate"><i class="fa-solid fa-link text-turquoise-500"></i>${isAr?'التسويق بالرابط':'Link marketing'}</button>

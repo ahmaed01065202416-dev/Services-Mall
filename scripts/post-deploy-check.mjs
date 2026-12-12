@@ -38,12 +38,14 @@ const robots = await (await get('/robots.txt')).text();
 rep(/Disallow: \/admin/.test(robots) && /Sitemap:/.test(robots), 'robots.txt blocks admin and lists the sitemap');
 
 // admin tools never reach an anonymous visitor
-for (const p of ['/admin-tools/admin-ai.js', '/admin-tools/blog-admin.html', '/js/seo-admin.js', '/api/admin-tool?name=admin-dashboard.js', '/api/admin-tool?name=admin-ai.js&ticket=x'])
+for (const p of ['/admin-tools/admin-ai.js', '/admin-tools/blog-admin.html', '/admin-tools/admin-users.js', '/js/seo-admin.js', '/api/admin-tool?name=admin-dashboard.js', '/api/admin-tool?name=admin-ai.js&ticket=x'])
     { const r = await get(p); rep(r.status === 403 || r.status === 404, `4. anonymous cannot fetch ${p}`, String(r.status)); }
 for (const a of ['report', 'migrateIdentity']) {
     const r = await get('/api/admin-maintenance', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: a }) });
     rep(r.status === 403, `4. anonymous cannot call admin-maintenance (${a})`, String(r.status));
 }
+{ const r = await get('/api/admin-users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'search', q: 'test' }) });
+  rep(r.status === 403, '4. anonymous cannot call admin-users', String(r.status)); }
 const eb = await get('/blog/escrow-payment-protection/');
 rep(eb.status === 301, 'escrow article redirects to the blog while escrow is OFF', String(eb.status));
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed');

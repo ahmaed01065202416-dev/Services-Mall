@@ -13,6 +13,7 @@ export const FILES = {
     'admin-ai.js': 'application/javascript; charset=utf-8',
     'seo-admin.js': 'application/javascript; charset=utf-8',
     'admin-dashboard.js': 'application/javascript; charset=utf-8',
+    'admin-users.js': 'application/javascript; charset=utf-8',
 };
 const TTL_MS = 2 * 60 * 1000;
 const enc = new TextEncoder();

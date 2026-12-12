@@ -837,7 +837,7 @@ ${window.ESCROW_ENABLED === true ? `<span class="absolute top-3 start-3 bg-turqu
             ensureDashboard: function () {
               if (!isAdmin()) return Promise.reject(new Error('not admin'));
               if (pDash) return pDash;
-              pDash = ticket().then(function (t) { return script('admin-dashboard.js', t.ticket); })
+              pDash = ticket().then(function (t) { return script('admin-dashboard.js', t.ticket).then(function () { return script('admin-users.js', t.ticket); }); })
                 .catch(function (e) { pDash = null; console.warn('[AdminTools]', e && e.message); throw e; });
               return pDash;
             }
