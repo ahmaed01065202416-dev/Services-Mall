@@ -25,6 +25,9 @@ import { priceWithCoupons, normCode, REASON_AR, r2 as _r2 } from '../_shared/cou
 import { loadCouponsForPayment, recordCouponUses } from '../_shared/coupons-store.js';
 
 import { tfetch } from '../_shared/tfetch.js';
+import { safeError } from '../_shared/errors.js';
+import { bindInvoice } from '../_shared/invoice-binding.js';
+import { decrementStockLimit } from '../_shared/stock.js';
 // IDs coming from the browser are interpolated into Firestore REST paths
 // (`services/${id}`) — without validation an id like "../users/xyz" or one
 // containing "?" / "#" would walk out of the intended collection.
@@ -130,7 +133,7 @@ export async function onRequest(context) {
     console.log(`[Payment] Action: ${action} | IP: ${ip}`);
 
     // Actions that touch money/orders require a verified Firebase ID token.
-    const AUTH_REQUIRED = new Set(['fawaterakPay', 'kashierPay', 'previewPricing', 'releaseEscrow', 'requestWithdrawal', 'resolveDispute']);
+    const AUTH_REQUIRED = new Set(['fawaterakPay', 'previewPricing', 'releaseEscrow', 'requestWithdrawal', 'resolveDispute']);
     let auth = null;
     if (AUTH_REQUIRED.has(action)) {
         const authHeader = request.headers.get('Authorization') || '';
@@ -152,7 +155,6 @@ export async function onRequest(context) {
         switch (action) {
             case 'previewPricing': return await handlePreviewPricing(body, env, CORS, auth);
             case 'fawaterakPay':   return await handleFawaterak(body, env, CORS, auth);
-            case 'kashierPay':     return await handleKashier(body, env, CORS, auth);
             case 'releaseEscrow':  return await handleReleaseEscrow(body, env, CORS, auth);
             case 'resolveDispute': return await handleResolveDispute(body, env, CORS, auth);
             case 'requestWithdrawal': return await handleRequestWithdrawal(body, env, CORS, auth);
@@ -181,21 +183,33 @@ export async function onRequest(context) {
         }
     } catch (err) {
         console.error(`[Payment] Error in ${action}:`, err.message);
-        return json(500, CORS, { error: err.message || 'Internal server error' });
+        return json(500, CORS, { error: safeError(err, 'Internal server error') });
     }
 }
 
 // ── Price resolution: NEVER trust an amount coming from the browser. ─────────
+// A product past its expiry date can no longer be sold. The browser already hides it, but the server must refuse it too
+// (same rule as js/request-system.js: the listing expires at the start of its expiryDate day).
+const _isExpired = (svc) => !!(svc && svc.expiryDate && Date.parse(svc.expiryDate) < Date.now());
+
 async function resolveOrderItems(items, env, auth) {
     if (!Array.isArray(items) || items.length === 0) throw new Error('لا يوجد عناصر للدفع');
+    if (items.length > 50) throw new Error('عدد العناصر في السلة أكبر من المسموح');
     const resolved = [];
     let subtotal = 0;
-    for (const it of items) {
+    // one parallel round-trip for the whole cart; validation below still runs item by item in cart order
+    const svcDocs = await Promise.all(items.map((it) => {
+        const id = it && safeId(it.serviceId);
+        return id ? fsGet(env, `services/${id}`) : null;
+    }));
+    for (let n = 0; n < items.length; n++) {
+        const it = items[n];
         const sid = it && safeId(it.serviceId);
         if (!sid) throw new Error('عنصر غير صالح في السلة');
-        const svc = await fsGet(env, `services/${sid}`);
+        const svc = svcDocs[n];
         if (!svc) throw new Error('الخدمة غير موجودة');
         if (svc.active === false || svc.status === 'inactive' || svc.status === 'deleted') throw new Error('الخدمة دي مش متاحة حالياً');
+        if (_isExpired(svc)) throw new Error('المنتج ده انتهت صلاحيته');
         if (auth && svc.sellerId === auth.uid) throw new Error('مينفعش تشتري خدمتك أنت');
         // Dropship products need the buyer's shipping address, which only the direct "buy now" flow collects.
         if (svc.isAffiliate) throw new Error('المنتج ده من متجر خارجي — الشراء بيتم من صفحة المتجر الأصلي');
@@ -237,6 +251,7 @@ async function resolveExistingOrder(orderId, auth, env) {
     const svc = svcId ? await fsGet(env, `services/${svcId}`) : null;
     if (!svc) throw new Error('الخدمة غير موجودة');
     if (svc.sellerId === auth.uid) throw new Error('مينفعش تشتري خدمتك أنت');
+    if (_isExpired(svc)) throw new Error('المنتج ده انتهت صلاحيته');
     if (svc.isAffiliate) throw new Error('المنتج ده من متجر خارجي — الشراء بيتم من صفحة المتجر الأصلي');
     if (svc.dropship) {
         // Re-checked on the server at payment time: supplier active, in stock, price still above wholesale + minimum margin.
@@ -444,6 +459,15 @@ function discountFields(item, pending) {
 
 // Once a real payment is confirmed (webhook), this is the ONLY place that
 // creates the actual paid `orders` documents. Idempotent.
+// The paid content of a digital product (download link / file / activation code). It lives in the PRIVATE subdocument
+// services/{id}/private/delivery — the listing itself is publicly readable, so the secret must never be stored on it.
+// Falls back to the legacy field on the listing for products saved before the move (until the admin migration has run).
+async function loadDigitalDelivery(env, serviceId, svc) {
+    const priv = await fsGet(env, `services/${serviceId}/private/delivery`).catch(() => null);
+    if (priv && priv.value) return priv.value;
+    return (svc && svc.digitalDelivery) || null;
+}
+
 async function finalizePendingPayment(pendingId, env, { paymentId, method }) {
     pendingId = safeId(pendingId);
     if (!pendingId) return { ok: false, reason: 'not_found' };
@@ -506,10 +530,11 @@ async function finalizePendingPayment(pendingId, env, { paymentId, method }) {
         let stockLimitedSvc = null;
         try {
             const svc = await fsGet(env, `services/${item.serviceId}`);
-            if (svc && svc.listingType === 'product' && svc.digitalDelivery) {
-                productDelivery = svc.digitalDelivery;
-                if (svc.stockLimit != null) stockLimitedSvc = svc;
-            }
+            const dd = svc && svc.listingType === 'product' ? await loadDigitalDelivery(env, item.serviceId, svc) : null;
+            if (dd) productDelivery = dd;
+            // stock applies to EVERY stock-limited product (physical ones too — it used to be tracked for digital products only).
+            // Dropship listings are excluded: their stock is the supplier's and is mirrored by syncListings below.
+            if (svc && svc.listingType === 'product' && svc.stockLimit != null && !item.dropship) stockLimitedSvc = svc;
         } catch (_) { /* if this lookup fails, fall back to the normal service flow below */ }
 
         // shipping chosen by the seller (server-resolved at payment time): the online part is escrowed with the price
@@ -584,12 +609,7 @@ async function finalizePendingPayment(pendingId, env, { paymentId, method }) {
         // the low concurrency expected here, that tradeoff is accepted rather
         // than adding transaction complexity for it. Auto-deactivates the
         // listing once stock hits zero so it stops appearing as purchasable.
-        if (stockLimitedSvc && !escrowAlready) {
-            const newStock = Math.max(0, (stockLimitedSvc.stockLimit || 0) - 1);
-            const stockUpdate = { stockLimit: newStock };
-            if (newStock === 0) stockUpdate.active = false;
-            await fsSet(env, `services/${item.serviceId}`, stockUpdate, true);
-        }
+        if (stockLimitedSvc && !escrowAlready) await decrementStockLimit(env, item.serviceId);
 
         if (item.sellerId) {
             await fsCreate(env, 'notifications', {
@@ -641,10 +661,11 @@ async function finalizePendingPayment(pendingId, env, { paymentId, method }) {
         let stockLimitedSvc = null;
         try {
             const svc = await fsGet(env, `services/${item.serviceId}`);
-            if (svc && svc.listingType === 'product' && svc.digitalDelivery) {
-                productDelivery = svc.digitalDelivery;
-                if (svc.stockLimit != null) stockLimitedSvc = svc;
-            }
+            const dd = svc && svc.listingType === 'product' ? await loadDigitalDelivery(env, item.serviceId, svc) : null;
+            if (dd) productDelivery = dd;
+            // stock applies to EVERY stock-limited product (physical ones too — it used to be tracked for digital products only).
+            // Dropship listings are excluded: their stock is the supplier's and is mirrored by syncListings below.
+            if (svc && svc.listingType === 'product' && svc.stockLimit != null && !item.dropship) stockLimitedSvc = svc;
         } catch (_) { /* fall back to the normal service flow below */ }
 
         await fsCreate(env, 'orders', {
@@ -670,12 +691,7 @@ async function finalizePendingPayment(pendingId, env, { paymentId, method }) {
             createdAt: new Date(),
         }, orderId);
 
-        if (stockLimitedSvc) {
-            const newStock = Math.max(0, (stockLimitedSvc.stockLimit || 0) - 1);
-            const stockUpdate = { stockLimit: newStock };
-            if (newStock === 0) stockUpdate.active = false;
-            await fsSet(env, `services/${item.serviceId}`, stockUpdate, true);
-        }
+        if (stockLimitedSvc) await decrementStockLimit(env, item.serviceId);
 
         if (item.sellerId) {
             await fsCreate(env, 'notifications', {
@@ -760,60 +776,8 @@ async function handleFawaterak(body, env, CORS, auth) {
         throw new Error(resp.message || 'Fawaterak invoice creation failed');
     }
 
+    await bindInvoice(env, resp.data.invoiceKey, { orderId });
     return json(200, CORS, { redirectUrl: resp.data.url, orderId, invoiceKey: resp.data.invoiceKey, simulated: false });
-}
-
-// ── Kashier — ⚠️ SCAFFOLD, NOT VERIFIED ──────────────────────────────────────
-// This mirrors handleFawaterak's structure (same resolvePaymentTarget /
-// pending_payments / finalizePendingPayment pipeline) so wiring it in is a
-// small diff once it's real. The endpoint path, request body shape, and
-// response field names below are placeholders — I don't have access to
-// Kashier's real API reference (it's behind a merchant login), so guessing
-// exact values here would risk the same silent-failure bug we found and
-// fixed in ai-generate.js earlier. Before enabling KASHIER_API_KEY:
-//   1. Log into the Kashier merchant dashboard → Developer/API docs.
-//   2. Replace `base`, the request path, and the request body fields below
-//      with what their "create payment"/hosted-checkout docs actually show.
-//   3. Confirm the response field that holds the redirect/checkout URL.
-//   4. Do the same for functions/api/kashier-webhook.js (signature method +
-//      field names — do NOT assume HMAC-SHA256 or any field name below).
-// Until then this throws instead of silently no-oping, so a half-wired
-// integration fails loudly in testing rather than looking done.
-async function handleKashier(body, env, CORS, auth) {
-    {   // old escrow system switched off by the admin → no NEW online escrow payments (server-side, not just hidden buttons)
-        const _cfg = await getPlatformConfig(env);
-        if (!escrowFromSettings(_cfg)) return json(403, CORS, { error: 'الدفع بنظام حجز الفلوس متوقف حالياً من إدارة الموقع' });
-    }
-    const { currency = 'EGP' } = body;
-    const target = await resolvePaymentTarget(body, env, auth);
-    const orderId = genOrderId();
-    await fsCreate(env, 'pending_payments', buildPendingPaymentDoc(target, auth, currency, 'kashier'), orderId);
-
-    if (!env.KASHIER_API_KEY) {
-        // See the matching gate in handleFawaterak() above — same reasoning.
-        if (env.ALLOW_SIMULATED_PAYMENTS !== 'true') {
-            throw new Error('Payment gateway is not configured (KASHIER_API_KEY missing). Refusing to simulate a real charge.');
-        }
-        const result = await finalizePendingPayment(orderId, env, { paymentId: 'DEMO_' + orderId, method: 'kashier' });
-        return json(200, CORS, { redirectUrl: `${siteUrl(env)}/?payment_success=true&order_id=${orderId}&method=kashier#orders`, simulated: true, orderId, orderIds: result.orderIds });
-    }
-
-    throw new Error(
-        'Kashier integration is a scaffold — fill in the real endpoint/body/response ' +
-        'fields in handleKashier() (functions/api/payment.js) from your Kashier ' +
-        'merchant dashboard docs before enabling KASHIER_API_KEY.'
-    );
-
-    // Once real, this will look roughly like:
-    // const base = env.KASHIER_BASE_URL || 'https://TODO-confirm-real-host';
-    // const resp = await apiPost(`${base}/TODO-real-path`, {
-    //     amount: total, currency,
-    //     customer: { name: customerData.name || '', email: customerData.email || '', phone: customerData.phone || '' },
-    //     merchantOrderId: orderId,
-    //     redirectUrl: `${siteUrl(env)}/?payment_success=true&order_id=${orderId}&method=kashier#orders`,
-    //     webhookUrl: `${env.SITE_URL || env.ALLOWED_ORIGINS}/api/kashier-webhook`,
-    // }, { 'Authorization': `Bearer ${env.KASHIER_API_KEY}` });
-    // return json(200, CORS, { redirectUrl: resp.TODO_real_url_field, orderId, simulated: false });
 }
 
 // ── Two-tier affiliate commission ─────────────────────────────────────────────
@@ -1147,8 +1111,8 @@ async function handleResolveDispute(body, env, CORS, auth) {
 //    — this is NOT a payment gateway, it just records a request). ────────────
 async function handleRequestWithdrawal(body, env, CORS, auth) {
     const { amount, method, accountInfo } = body;
-    const amt = Number(amount);
-    if (!amt || amt <= 0) return json(400, CORS, { error: 'مبلغ غير صالح' });
+    const amt = Math.round(Number(amount) * 100) / 100;   // whole piasters only (no 0.0004 EGP dust amounts)
+    if (!Number.isFinite(amt) || amt <= 0 || amt > 10000000) return json(400, CORS, { error: 'مبلغ غير صالح' });
 
     const cfg = await getPlatformConfig(env);
     const minW = cfg.MIN_WITHDRAWAL || 0;
@@ -1181,7 +1145,7 @@ async function handleRequestWithdrawal(body, env, CORS, auth) {
         writeCreate(env, `withdrawals/${reqId}`, {
             userId: auth.uid, userName: (user && (user.name || user.displayName)) || '', userEmail: (user && user.email) || auth.email || '',
             amount: amt, feePercent, feeAmount, netAmount,
-            method: method || 'bank', accountInfo: String(accountInfo || '').slice(0, 300),
+            method: String(method || 'bank').slice(0, 40), accountInfo: String(accountInfo || '').slice(0, 300),   // bounded: a user-controlled string must not bloat the document
             status: 'pending', createdAt: new Date(),
         }),
     ]);

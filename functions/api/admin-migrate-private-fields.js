@@ -95,7 +95,48 @@ export async function onRequest(context) {
       if (rows.length < PAGE) break; // last page
     }
 
-    return json(200, CORS, { scanned, migrated, skipped, errors });
+    // Paid digital-product content used to be stored ON the (publicly readable) listing: move it to services/{id}/private/delivery.
+    let deliveryMoved = 0, sOffset = 0;
+    while (true) {
+      const rows = await fsQuery(env, { from: [{ collectionId: 'services' }], limit: PAGE, offset: sOffset });
+      if (!rows.length) break;
+      sOffset += rows.length;
+      for (const s of rows) {
+        if (s.digitalDelivery === undefined) continue;
+        try {
+          if (s.digitalDelivery) {
+            const existing = await fsGet(env, `services/${s.id}/private/delivery`);
+            if (!existing || !existing.value) {
+              await fsSet(env, `services/${s.id}/private/delivery`, { value: s.digitalDelivery, sellerId: s.sellerId || '', updatedAt: new Date() }, true);
+            }
+          }
+          await fsSet(env, `services/${s.id}`, { hasDigitalDelivery: !!s.digitalDelivery }, true);
+          await deleteFields(env, `services/${s.id}`, ['digitalDelivery']);
+          deliveryMoved++;
+        } catch (e) {
+          errors.push({ serviceId: s.id, error: e.message });
+        }
+      }
+      if (rows.length < PAGE) break;
+    }
+
+    // Reviews are publicly readable and used to store the reviewer's e-mail as his "name" when he had none: mask those.
+    let reviewsMasked = 0, rOffset = 0;
+    while (true) {
+      const rows = await fsQuery(env, { from: [{ collectionId: 'reviews' }], limit: PAGE, offset: rOffset });
+      if (!rows.length) break;
+      rOffset += rows.length;
+      for (const r of rows) {
+        if (typeof r.reviewerName !== 'string' || r.reviewerName.indexOf('@') === -1) continue;
+        try {
+          await fsSet(env, `reviews/${r.id}`, { reviewerName: (r.reviewerName.split('@')[0].slice(0, 2) || 'م') + '***' }, true);
+          reviewsMasked++;
+        } catch (e) { errors.push({ reviewId: r.id, error: e.message }); }
+      }
+      if (rows.length < PAGE) break;
+    }
+
+    return json(200, CORS, { scanned, migrated, skipped, deliveryMoved, reviewsMasked, errors });
   } catch (err) {
     console.error('[admin-migrate-private-fields] error:', err);
     return json(500, CORS, { error: err.message || 'Internal error' });

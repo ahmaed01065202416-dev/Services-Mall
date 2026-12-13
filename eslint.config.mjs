@@ -11,5 +11,5 @@ export default [
     // Browser scripts loaded with <script> tags (classic scripts, share globals)
     { files: ['js/**/*.js', 'admin-tools/**/*.js', 'sw.js'], languageOptions: { ecmaVersion: 2023, sourceType: 'script' }, rules: bugRules },
     // Cloudflare Pages Functions, build scripts and tests (ES modules)
-    { files: ['functions/**/*.js', 'scripts/**/*.mjs', 'tests/**/*.mjs', 'seed-blog.js', 'eslint.config.mjs'], languageOptions: { ecmaVersion: 2023, sourceType: 'module' }, rules: bugRules },
+    { files: ['functions/**/*.js', 'scripts/**/*.mjs', 'tests/**/*.mjs', 'eslint.config.mjs'], languageOptions: { ecmaVersion: 2023, sourceType: 'module' }, rules: bugRules },
 ];

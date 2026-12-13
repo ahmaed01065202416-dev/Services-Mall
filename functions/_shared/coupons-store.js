@@ -21,10 +21,8 @@ async function timesUsedBy(env, couponId, uid) {
 // a merchant's coupons / automatic discounts only work after HE switched them on (default OFF)
 async function merchantsWithCouponsOn(env, sellers) {
     const on = new Set();
-    for (const sid of sellers) {
-        const u = await fsGet(env, `users/${sid}`).catch(() => null);
-        if (u && u.couponsEnabled === true) on.add(sid);
-    }
+    const docs = await Promise.all(sellers.map((sid) => fsGet(env, `users/${sid}`).catch(() => null)));
+    sellers.forEach((sid, i) => { if (docs[i] && docs[i].couponsEnabled === true) on.add(sid); });
     return on;
 }
 
@@ -46,9 +44,10 @@ export async function loadCouponsForPayment(env, { code, sellerIds, uid }) {
     const sellersOn = await merchantsWithCouponsOn(env, sellers);
 
     // automatic discounts of the merchants being bought from
-    for (const sid of sellers) {
-        if (!sellersOn.has(sid)) continue;
-        const rows = await fsQuery(env, { from: [{ collectionId: 'coupons' }], where: eq('sellerId', sid), limit: 100 }).catch(() => []);
+    const activeSellers = sellers.filter((sid) => sellersOn.has(sid));
+    const sellerRows = await Promise.all(activeSellers.map((sid) =>
+        fsQuery(env, { from: [{ collectionId: 'coupons' }], where: eq('sellerId', sid), limit: 100 }).catch(() => [])));
+    for (const rows of sellerRows) {
         for (const c of rows || []) {
             if (c.scope !== 'store' || c.auto !== true) continue;
             if (couponBlockReason(c)) continue;

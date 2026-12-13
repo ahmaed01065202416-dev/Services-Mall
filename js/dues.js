@@ -243,7 +243,7 @@
             po.disabled = true; stEl.textContent = '...';
             call('payOnline', { phone: val('duesPayPhone'), amount: val('duesPayAmt') }).then(function (r) {
                 if (r.phoneOnline === false) toast(T('تنبيه: التأكيد التلقائي متوقف مؤقتاً، ممكن التأكيد يتأخر لحد ما الإدارة تراجع.', 'Note: automatic confirmation is paused right now; it may be delayed until the admin reviews it.'), 'info');
-                if (w) { w.location = r.url; } else { window.location.href = r.url; }
+                if (w) { try { w.opener = null; } catch (e) {} w.location = r.url; } else { window.location.href = r.url; }
                 stEl.textContent = T('استنى تأكيد التحويل… الصفحة بتتحدّث لوحدها.', 'Waiting for the transfer to be confirmed… this page updates by itself.');
                 startPayPolling(); po.disabled = false;
             }).catch(function (e) { if (w) w.close(); toast(e.message || 'تعذّر', 'error'); stEl.textContent = ''; po.disabled = false; });

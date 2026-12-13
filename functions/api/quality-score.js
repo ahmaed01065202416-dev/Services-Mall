@@ -24,6 +24,7 @@
  * ============================================================================
  */
 import { verifyIdToken, fsGet, fsSet, fsQuery } from '../_shared/gcp.js';
+import { safeError } from '../_shared/errors.js';
 
 function _tsEqual(a, b) {
   a = String(a || ''); b = String(b || '');
@@ -113,6 +114,6 @@ export async function onRequest(context) {
         return json(200, { ok: true, sellersProcessed: results.length, results });
     } catch (err) {
         console.error('[QualityScore] error:', err.message);
-        return json(500, { error: err.message });
+        return json(500, { error: safeError(err, 'Internal server error') });
     }
 }

@@ -17,6 +17,7 @@
  */
 import { verifyIdToken, fsGet, fsSet, fsQuery } from '../_shared/gcp.js';
 import { timingSafeEqual } from './payment.js';
+import { safeError } from '../_shared/errors.js';
 
 function json(status, headers, obj) { return new Response(JSON.stringify(obj), { status, headers }); }
 function safeId(v) { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_\-]{1,128}$/.test(s) ? s : null; }
@@ -102,6 +103,6 @@ export async function onRequest(context) {
         return json(400, CORS, { error: `Unknown action: ${body.action}` });
     } catch (err) {
         console.error('[ratings]', err.message);
-        return json(500, CORS, { error: err.message || 'Internal server error' });
+        return json(500, CORS, { error: safeError(err, 'Internal server error') });
     }
 }

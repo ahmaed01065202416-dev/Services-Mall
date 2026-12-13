@@ -210,7 +210,7 @@
                 image:          item.image || '',
                 price:          item.price || 0,
                 buyerId:        user.uid,
-                buyerName:      user.displayName || user.email,
+                buyerName:      window.publicPersonName(user.displayName),
                 buyerEmail:     user.email,
                 sellerId:       item.sellerId || '',
                 sellerName:     item.sellerName || '',

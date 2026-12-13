@@ -22,6 +22,7 @@ import { isEscrowOn } from '../_shared/escrow-flag.js';
 import { pushNow } from './push.js';
 import { normalizeConfig, normalizeMethods, kindOf, commissionFor, overrideOf, launchOfferActive, limitFor, isBlocked, applyPayment, isImageData, nextDirectStatus, METHOD_KEYS } from '../_shared/dues.js';
 import { PAY_TTL_MS, normalizePhone, verifyRemote } from '../_shared/dues-online.js';
+import { decrementStockLimit } from '../_shared/stock.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
 const safeId = v => { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_\-]{1,128}$/.test(s) ? s : null; };
@@ -109,8 +110,7 @@ async function registerOrder(env, auth, body) {
     if (held) Object.assign(orderPatch, { sellerId: '', heldSellerId: sellerId, heldForDues: true, heldAt: now });
     const after = [fsSet(env, `orders/${orderId}`, orderPatch, true)];
     if (svc.stockLimit != null) {   // stock-limited products: same best-effort decrement the online flow does after payment
-        const left = Math.max(0, (Number(svc.stockLimit) || 0) - 1);
-        after.push(fsSet(env, `services/${svcId}`, left === 0 ? { stockLimit: 0, active: false } : { stockLimit: left }, true).catch(() => {}));
+        after.push(decrementStockLimit(env, svcId).catch(() => {}));   // atomic: two simultaneous orders can no longer both write the same value
     }
     if (blockNow && !held) {   // this very order pushed the balance to the limit → tell the merchant now (once: blockedSince is set in the same commit)
         after.push(notify(env, sellerId, '⛔ وصلت للحد الأقصى للعمولة', `وصل رصيد العمولة المستحقة إلى ${r2(owedBefore + commission)} جنيه وهو الحد المسموح (${r2(limit)} جنيه). من الآن الطلبات الجديدة بتتحجز لحد ما تسدّد الرسوم وترفع إثبات الدفع من صفحة «المستحقات».`, { orderId }));
@@ -447,14 +447,22 @@ async function adminOverview(env) {
 }
 
 // Sets the merchant's new balance + unblocks/releases when it falls under the limit.
-async function settleBalance(env, sellerId, newOwed, paid, cfg) {
-    const dues = await getDues(env, sellerId);
-    const limit = limitFor(cfg, dues);
-    const patch = { owed: newOwed, updatedAt: new Date() };
-    if (paid > 0) patch.totalPaid = r2((Number(dues.totalPaid) || 0) + paid);
-    const unblocked = !isBlocked(newOwed, limit);
-    if (unblocked) patch.blockedSince = null;
-    await fsSet(env, `seller_dues/${sellerId}`, patch, true);
+// `owedFor` is either the new balance or a function (currentDues) → new balance. The balance is recomputed from a fresh read and
+// written with an updateTime precondition (retried), so a new order registered at the same moment can no longer be overwritten.
+async function settleBalance(env, sellerId, owedFor, paid, cfg) {
+    let newOwed = 0, unblocked = false;
+    for (let attempt = 0; ; attempt++) {
+        const dues = await getDues(env, sellerId);
+        newOwed = typeof owedFor === 'function' ? owedFor(dues) : owedFor;
+        const limit = limitFor(cfg, dues);
+        const patch = { owed: newOwed, updatedAt: new Date() };
+        if (paid > 0) patch.totalPaid = r2((Number(dues.totalPaid) || 0) + paid);
+        unblocked = !isBlocked(newOwed, limit);
+        if (unblocked) patch.blockedSince = null;
+        if (!dues._updateTime) { await fsSet(env, `seller_dues/${sellerId}`, patch, true); break; }   // no ledger doc yet: nothing to race with
+        try { await fsCommit(env, [writeUpdate(env, `seller_dues/${sellerId}`, patch, { updateTime: dues._updateTime })]); break; }
+        catch (e) { if (attempt >= 4) throw e; }
+    }
     const released = unblocked ? await releaseHeld(env, sellerId) : 0;
     return { unblocked, released };
 }
@@ -482,14 +490,13 @@ async function reviewProof(env, auth, body) {
         await notify(env, proof.sellerId, '✅ تم تفعيل باقتك', `باقة «${proof.planName || ''}» اتفعلت لحد ${g.subscriptionUntil.toLocaleDateString('ar-EG')}${g.clicksLimited ? ' — نقرات متاحة: ' + g.clicksLeft : ''}.`);
         return { ok: true, status: 'approved', plan: true };
     }
-    const dues = await getDues(env, proof.sellerId);
     const amount = r2(body.amount === undefined || body.amount === '' ? Number(proof.amount) : Number(body.amount));
     if (!(amount > 0)) throw err(400, 'المبلغ غير صالح');
     // Claim the proof first (precondition) so a double click can't subtract twice.
     try { await fsCommit(env, [writeUpdate(env, `dues_proofs/${id}`, { status: 'approved', approvedAmount: amount, reviewedBy: auth.uid, reviewedAt: new Date(), note: clean(body.note, 200) }, { updateTime: proof._updateTime })]); }
     catch (_) { throw err(409, 'الإثبات ده اتراجع قبل كده'); }
-    const { newOwed } = applyPayment(dues.owed, amount, limitFor(cfg, dues));
-    const res = await settleBalance(env, proof.sellerId, newOwed, amount, cfg);
+    let newOwed = 0;
+    const res = await settleBalance(env, proof.sellerId, (d) => (newOwed = applyPayment(d.owed, amount, limitFor(cfg, d)).newOwed), amount, cfg);
     await notify(env, proof.sellerId, '✅ تم تأكيد الدفع', res.released ? `تم تأكيد دفعك وتفعيل متجرك، وظهرت ${res.released} طلب كانت محجوبة.` : 'تم تأكيد دفعك وتحديث رصيد المستحقات.');
     return { ok: true, status: 'approved', newOwed, released: res.released };
 }
@@ -500,7 +507,7 @@ async function adminZero(env, auth, body) {
     const cfg = await getCfg(env);
     const dues = await getDues(env, sellerId);
     const owed = r2(Number(dues.owed) || 0);
-    const res = await settleBalance(env, sellerId, 0, owed, cfg);
+    const res = await settleBalance(env, sellerId, 0, owed, cfg);   // (the amount shown in the adjustment log is the balance at click time)
     await fsCreate(env, 'dues_adjustments', { sellerId, by: auth.uid, kind: 'zero', before: owed, note: clean(body.note, 200), createdAt: new Date() }).catch(() => {});
     if (res.released) await notify(env, sellerId, '✅ تم تفعيل متجرك', `تم تصفير رصيد المستحقات وظهرت ${res.released} طلب كانت محجوبة.`);
     return { ok: true, released: res.released };
@@ -524,8 +531,7 @@ async function adminSetLimit(env, auth, body) {
     const v = Number(body.limit);
     const cfg = await getCfg(env);
     await fsSet(env, `seller_dues/${sellerId}`, { limitOverride: v > 0 ? r2(Math.min(1000000, v)) : 0, updatedAt: new Date() }, true);
-    const dues = await getDues(env, sellerId);
-    const res = await settleBalance(env, sellerId, r2(Number(dues.owed) || 0), 0, cfg);
+    const res = await settleBalance(env, sellerId, (d) => r2(Number(d.owed) || 0), 0, cfg);
     return { ok: true, released: res.released };
 }
 
@@ -543,8 +549,8 @@ async function reverseCore(env, orderId) {
         totalSales: Math.max(0, r2((Number(dues.totalSales) || 0) - (Number(ledger.base) || 0))),
         ordersCount: Math.max(0, (Number(dues.ordersCount) || 0) - 1),
     }, true);
-    const { newOwed } = applyPayment(dues.owed, ledger.commission, limitFor(cfg, dues));
-    const res = await settleBalance(env, ledger.sellerId, newOwed, 0, cfg);
+    let newOwed = 0;
+    const res = await settleBalance(env, ledger.sellerId, (d) => (newOwed = applyPayment(d.owed, ledger.commission, limitFor(cfg, d)).newOwed), 0, cfg);
     return { ok: true, newOwed, released: res.released };
 }
 async function reverseOrder(env, auth, body) {

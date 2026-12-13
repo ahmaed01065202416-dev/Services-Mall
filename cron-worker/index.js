@@ -1,6 +1,6 @@
 // cron-worker/index.js — Cloudflare Worker with Cron Trigger
 // Runs daily (see cron schedule in wrangler.toml): calls the Pages site's
-// /api/ai-generate to bulk-generate blog drafts, /api/quality-score to
+// /api/ai-generate (action "tick": obeys the dashboard switch), /api/quality-score to
 // recompute seller rankings, /api/subscription to bill due subscriptions,
 // then pings Google's sitemap endpoint.
 //
@@ -39,10 +39,12 @@ async function runDailyJob(env) {
         'Content-Type': 'application/json',
         ...(env.ADMIN_SECRET ? { 'X-Admin-Token': env.ADMIN_SECRET } : {}),
       },
-      body: JSON.stringify({ action: 'bulk', count: 2 }),
+      // 'tick' obeys the dashboard switch (settings/seoAuto.enabled) and publishMode; the old 'bulk' call wrote
+      // articles every day no matter what the switch said (and collided with the marketing agent's articles).
+      body: JSON.stringify({ action: 'tick' }),
     });
     const result = await res.json();
-    console.log('[CRON] Generated:', result.count, 'articles');
+    console.log('[CRON] SEO tick:', JSON.stringify(result).slice(0, 300));
 
     // Ping Google sitemap
     const pingUrl = `https://www.google.com/ping?sitemap=${encodeURIComponent(baseUrl + '/sitemap.xml')}`;

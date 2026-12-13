@@ -801,6 +801,14 @@ window.safeFileUrl = safeFileUrl;
 
 // encodeURIComponent() leaves  ' ( ) ! * ~  untouched, which is enough to break out of a JS string inside an
 // inline handler such as onerror="this.src='...${name}...'" (e.g. a store named  '-alert(1)-' ). encName() encodes them too.
+// Public display name for anything other people can read (reviews…). Never exposes an e-mail address: a missing name falls
+// back to a neutral label, and an e-mail used as a name is masked (ab***).
+window.publicPersonName = function (n, fallback) {
+    n = String(n == null ? '' : n).trim();
+    if (!n) return fallback || 'مشتري';
+    if (n.indexOf('@') !== -1) { const local = n.split('@')[0]; return (local.slice(0, 2) || 'م') + '***'; }
+    return n.slice(0, 60);
+};
 window.encName = function (v) {
     return encodeURIComponent(String(v == null ? '' : v)).replace(/['()!*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 };

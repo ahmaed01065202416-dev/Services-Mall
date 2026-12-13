@@ -111,6 +111,9 @@ service cloud.firestore {
                     && request.resource.data.get('returnDays', 0) is number
                     && request.resource.data.get('returnDays', 0) >= 0
                     && request.resource.data.get('returnDays', 0) <= 90
+                    // SECURITY: this document is readable by EVERYONE. The paid content of a digital product (download
+                    // link / file / activation code) lives in services/{id}/private/delivery — never on the listing.
+                    && !('digitalDelivery' in request.resource.data)
                     && !('supplierProductId' in request.resource.data)
                     && !('supplierId' in request.resource.data)
                      // external-link (affiliate) listings are mirrored ONLY by functions/api/affiliate.js
@@ -130,7 +133,7 @@ service cloud.firestore {
                       request.resource.data.diff(resource.data).affectedKeys()
                         .hasOnly(['title','description','category','price','deliveryDays',
                                   'revisions','image','images','tags','active','status','recurring','updatedAt',
-                                  'listingType','digitalDelivery','stockLimit','expiryDate',
+                                  'listingType','digitalDelivery','hasDigitalDelivery','stockLimit','expiryDate',
                                   'orderMode','orderRules','structuredFields','shippingFee','shippingMode','returnDays','storeId',
                                   'sellerName','sellerAvatar','priceUnit','priceNote','sortOrder','storePin','subCategory','isDigitalService','digitalInfo'])
                       && request.resource.data.get('subCategory', '') is string && request.resource.data.get('subCategory', '').size() <= 40
@@ -138,6 +141,10 @@ service cloud.firestore {
                       && request.resource.data.get('priceUnit', '') is string && request.resource.data.get('priceUnit', '').size() <= 20
                       && request.resource.data.get('priceNote', '') is string && request.resource.data.get('priceNote', '').size() <= 80
                       && request.resource.data.get('sortOrder', 0) is number && request.resource.data.get('storePin', false) is bool
+                      // digitalDelivery may only be REMOVED from a listing (legacy copy) — it can never be written back to the public doc
+                      && (!('digitalDelivery' in request.resource.data)
+                          || request.resource.data.get('digitalDelivery', null) == resource.data.get('digitalDelivery', null))
+                      && request.resource.data.get('hasDigitalDelivery', false) is bool
                       && request.resource.data.price is number && request.resource.data.price > 0
                       && request.resource.data.get('returnDays', 0) is number
                       && request.resource.data.get('returnDays', 0) >= 0
@@ -151,6 +158,20 @@ service cloud.firestore {
       // the owner cannot delete a listing the admin removed: the record must stay (evidence); only the admin can
       allow delete: if (isSellerOwner(resource.data.sellerId) && !resource.data.get('isAffiliate', false)
                         && !(resource.data.get('moderation', {}).get('state', '') in ['hidden', 'removed'])) || isAdmin();
+
+      // ── services/{id}/private/delivery — the PAID content of a digital product (link / file / code) ──────
+      // Only the listing's owner (and an admin) can read or write it. Buyers never read it from here: the server copies it
+      // into the buyer's own order document at payment time (functions/api/payment.js finalizePendingPayment).
+      match /private/{docId} {
+        allow read: if isSignedIn() && (isAdmin()
+                    || get(/databases/$(database)/documents/services/$(serviceId)).data.sellerId == request.auth.uid);
+        allow create, update: if isSeller() && !sellerBlocked() && docId == 'delivery'
+                    && get(/databases/$(database)/documents/services/$(serviceId)).data.sellerId == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['value', 'sellerId', 'updatedAt'])
+                    && request.resource.data.sellerId == request.auth.uid;
+        allow delete: if isSignedIn() && (isAdmin()
+                    || get(/databases/$(database)/documents/services/$(serviceId)).data.sellerId == request.auth.uid);
+      }
     }
 
     // ── moderation_actions: why a listing was hidden / removed (written ONLY by functions/api/moderation.js) ──
@@ -812,6 +833,10 @@ service cloud.firestore {
     match /dues_adjustments/{aid} {
       allow read:  if isAdmin();
       allow write: if false;
+    }
+    // invoiceKey -> what the invoice was created for (webhook replay protection). Server only.
+    match /gateway_invoices/{id} {
+      allow read, write: if false;
     }
     match /seller_pay_info/{uid} {
       allow read, write: if false;   // returned to the buyer of an order only, by /api/dues orderPayInfo

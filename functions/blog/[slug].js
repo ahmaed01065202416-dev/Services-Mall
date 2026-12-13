@@ -30,7 +30,7 @@ const BRAND = 'مول الخدمات';
 // Renamed articles (the old slug carried a company name): permanent redirect to the new URL.
 const RENAMED = { 'paymob-instapay-guide': 'online-payment-guide-egypt' };
 
-const STATIC_SLUGS = new Set([
+export const STATIC_SLUGS = new Set([
   'افضل-خدمات-رقمية-في-مصر-2025',
   'بوابات-الدفع-الالكتروني-مصر',
   'كيفية-الربح-من-الانترنت-مصر',

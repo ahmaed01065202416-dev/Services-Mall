@@ -1,4 +1,5 @@
 import { tfetch } from './tfetch.js';
+import { bindInvoice } from './invoice-binding.js';
 /**
  * functions/_shared/gateway.js — the ONE place that talks to the payment gateway for the
  * marketer program (subscriptions + dues). Everything else calls createInvoice() and never
@@ -41,5 +42,6 @@ export async function createInvoice(env, { amount, itemName, customer, payLoad, 
     });
     let data = {}; try { data = await res.json(); } catch (_) {}
     if (data.status !== 'success' || !data.data || !data.data.url) throw fail(502, data.message || 'تعذر إنشاء فاتورة الدفع');
+    await bindInvoice(env, data.data.invoiceKey, payLoad);
     return { url: data.data.url };
 }

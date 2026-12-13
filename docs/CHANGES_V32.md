@@ -55,3 +55,32 @@
 - رقم الكاش: `mall-local-v3.62-v41`.
 - فضل: `recruitment/listing-starter-pack.csv` و`ads.txt` و`google…html` و`scripts/load-test.*` و`set-domain.mjs` (أدوات تشغيل، مش كود ميت).
 - `scripts/check-seo.mjs`: صفحات `/products` و`/services` (Pages Functions) بقت تتحسب صفحات موجودة بدل ما تتعلّم كخطأ في الـ sitemap.
+
+## v32.5 — مراجعة كود الـ backend + أمان + سرعة
+- **أمان (تسريب أخطاء):** كل endpoint عام كان بيرجّع `err.message` للمتصفح عند أي فشل داخلي (مسارات Firestore، نص أخطاء Google/RTDB، أسماء متغيرات البيئة). اتضاف `functions/_shared/errors.js` (`safeError`) وبقت الرسائل الداخلية بتتسجّل في اللوج بس، ورسائل الأعمال العربي بتعدّي زي ما هي. اتطبّق على payment / ads / dropship / affiliate / disputes / ratings / stores / link-chat-participant / home-stats / quality-score. اختبار: `tests/errors.test.mjs`.
+- **أمان (tabnabbing):** `js/dues.js` — النافذة اللي بتتفتح لبوابة الدفع بقت بتتفصل (`opener = null`) قبل التحويل، زي `affiliate.js`.
+- **حذف مسار Kashier الميت:** `handleKashier` و`kashierPay` و`functions/api/kashier-webhook.js` و`KASHIER_API_KEY` من `.env.example` (الواجهة عمرها ما نادته، وكان دايماً بيرمي استثناء). التعديلات المرتبطة في middleware والاختبارات.
+- **سرعة:** استعلامات checkout بقت متوازية (`Promise.all`) من غير تغيير ترتيب التحقق: تحميل خدمات السلة في `payment.js` (+ حد أقصى 50 عنصر في السلة)، وفحص تفعيل الكوبونات وخصومات التجار التلقائية في `coupons-store.js`، وأسماء التجار في لوحة الكوبونات.
+- **بناء الإنتاج:** `build-dist` بيشيل `console.log/debug` من الـ JS المصغّر (المصدر زي ما هو).
+- رقم الكاش: `mall-local-v3.62-v42`.
+- راجعت من غير ما أحتاج تعديل: قواعد Firestore/RTDB (القراءة العامة كلها بيانات كتالوج عامة، و`seller_pay_public` من غير أرقام)، حماية `users.role` من الترقية الذاتية، بوابة `admin-tool`، وكشف eval / open-redirect / Math.random للتوكنز / postMessage (لا يوجد).
+
+## v32.6 — المرحلة 1 من القراءة كود بكود (الدفع والعمولات) — ثغرات اتقفلت
+**لازم بعد النشر:** (1) `firebase deploy --only firestore:rules` (2) سجّل دخول كأدمن وشغّل زرار «الترحيل» في لوحة الأدمن مرة واحدة (`/api/admin-migrate-private-fields`): بينقل محتوى المنتجات الرقمية القديم لمكان خاص وبينضّف إيميلات المراجعين.
+- 🔴 **تسريب المنتجات الرقمية المدفوعة:** `digitalDelivery` (لينك/ملف/كود التسليم) كان بيتخزّن جوّه مستند `services/{id}` اللي قراءته عامة لأي زائر. اتنقل لـ `services/{id}/private/delivery` (مالك الإعلان والأدمن بس)، والسيرفر بيقراه ويحطه في أوردر المشتري وقت الدفع. القواعد بتمنع كتابته على المستند العام، وفيه fallback للقديم لحد ما الترحيل يشتغل. اختبارات: `tests/digital-delivery-private.test.mjs`.
+- 🔴 **ربط الفاتورة بالطلب (webhook replay):** توقيع Fawaterak مش بيغطي `pay_load`، فكان ممكن إعادة استخدام webhook موقّع من دفعة رخيصة لتفعيل طلب/اشتراك/إعلان أغلى. دلوقتي `_shared/invoice-binding.js` بيسجّل `invoiceKey → pay_load` عند إنشاء الفاتورة (6 أماكن) والـ webhook بيرفض أي عدم تطابق. الفواتير القديمة (من غير ربط) بتتقبل مع تحذير؛ فعّل `FAWATERAK_STRICT_BINDING=true` بعد ما القديمة تنتهي. اختبارات: `tests/webhook-invoice-binding.test.mjs`.
+- 🟠 **خصوصية:** التقييمات (قراءة عامة) كانت بتخزّن إيميل المراجع كاسم لو مفيش اسم، وبتبعته لـ ui-avatars.com. اتصلّح عند الكتابة والعرض (`window.publicPersonName`)، وفي أسماء الأوردرات والشات، والترحيل بينضّف القديم. اختبارات: `tests/review-privacy.test.mjs`.
+- 🟠 **المخزون:** النقص كان read-modify-write (طلبين في نفس اللحظة = بيع زيادة) → بقى atomic في `_shared/stock.js` (online + direct). وكان المخزون بيقل للمنتجات الرقمية بس؛ المنتجات الفعلية ما كانتش بتقل بعد الدفع الأونلاين.
+- 🟠 **رصيد العمولات:** `settleBalance` (موافقة الأدمن/التصفير/إلغاء طلب) كان بيكتب رصيد مطلق وممكن يمسح عمولة طلب اتسجّل في نفس اللحظة → بقى بـ updateTime precondition وإعادة محاولة.
+- 🟡 تاريخ انتهاء المنتج بقى بيتفحص في السيرفر (كان في الواجهة بس). السحب: تقريب المبلغ لقرشين وتحديد طول `method`. حد 50 عنصر للسلة.
+- رقم الكاش: `mall-local-v3.62-v43`.
+
+## v32.7 — دمج حزمة «ناشر» (mall-services-changes.zip)
+- **جديد:** `functions/api/agency-hook.js` — webhook بيستقبل مقالات وكيل التسويق «ناشر» ويحفظها في `blog_posts`. التوقيع HMAC-SHA256 على الـ body الخام بسر `NASHIR_WEBHOOK_SECRET` (من غيره الـ endpoint بيرفض كل حاجة بـ 503)، ونافذة ضد الإعادة 10 دقايق، وتنظيف HTML بقائمة سماح، ومنع تكرار نفس المقال (نفس الـ slug + العنوان). الاختبارات: `tests/agency-hook.test.mjs`.
+- `functions/blog/[slug].js`: `STATIC_SLUGS` بقت exported (الـ webhook بيحجز الـ slugs الثابتة).
+- `functions/_middleware.js`: حد 30 طلب/دقيقة لـ `/api/agency-hook`. `_headers` و`security-headers.js`: السماح بصور `images.pexels.com` في `img-src`.
+- `cron-worker/index.js`: التوليد اليومي بقى `action: 'tick'` (بيحترم مفتاح لوحة التحكم) بدل `bulk`.
+- `.env.example`: توثيق `NASHIR_WEBHOOK_SECRET`. `scripts/post-deploy-check.mjs`: فحص إن الطلب غير الموقّع مرفوض.
+- ⚠️ الحزمة كانت متعدّلة على نسخة قديمة فيها مسار Kashier — دمجت التعديلات بتاعتها بس ومرجّعتش اللي اتشال.
+- **المطلوب منك:** `npx wrangler pages secret put NASHIR_WEBHOOK_SECRET` بنفس القيمة اللي في إعدادات الموقع داخل ناشر، وانشر الـ cron-worker من جديد (`cd cron-worker && npx wrangler deploy`).
+- رقم الكاش: `mall-local-v3.62-v44`.

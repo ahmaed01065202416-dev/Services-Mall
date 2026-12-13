@@ -15,6 +15,7 @@
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeUpdate, writeCreate, writeIncrement } from '../_shared/gcp.js';
 import { getAffSettings, counterField, computeOrderFee, accessStatus, toMs, planGrant, freeClaimWait, listingIdOf, affListingDoc } from '../_shared/affiliate.js';
 import { createInvoice } from '../_shared/gateway.js';
+import { safeError } from '../_shared/errors.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
 const safeId = v => { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_\-]{1,128}$/.test(s) ? s : null; };
@@ -461,6 +462,6 @@ export async function onRequest(context) {
         return json(200, CORS, { success: true, ...(await handlers[body.action](body, env, auth)) });
     } catch (e) {
         if (!e.status) console.error(`[affiliate] ${body.action} failed:`, e.message);
-        return json(e.status || 500, CORS, { error: e.message || 'Internal server error' });
+        return json(e.status || 500, CORS, { error: safeError(e, 'Internal server error') });
     }
 }

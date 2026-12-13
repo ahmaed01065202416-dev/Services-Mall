@@ -99,10 +99,9 @@ export async function onRequest(context) {
             const items = rows.map(publicCoupon);
             if (isAdmin) {                                   // merchant names for the admin table
                 const names = {};
-                for (const sid of [...new Set(items.map((i) => i.sellerId).filter(Boolean))].slice(0, 60)) {
-                    const u = await fsGet(env, `users/${sid}`).catch(() => null);
-                    names[sid] = (u && (u.name || u.displayName)) || sid.slice(0, 6);
-                }
+                const sids = [...new Set(items.map((i) => i.sellerId).filter(Boolean))].slice(0, 60);
+                const users = await Promise.all(sids.map((sid) => fsGet(env, `users/${sid}`).catch(() => null)));
+                sids.forEach((sid, k) => { const u = users[k]; names[sid] = (u && (u.name || u.displayName)) || sid.slice(0, 6); });
                 items.forEach((i) => { if (i.sellerId) i.sellerName = names[i.sellerId] || ''; });
             }
             return json(200, CORS, { success: true, enabled, storeEnabled, items });

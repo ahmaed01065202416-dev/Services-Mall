@@ -659,7 +659,7 @@
                     var uid = AppState.currentUser && AppState.currentUser.uid;
                     var isOwnService = uid && uid === s.sellerId;
                     var isAdm = AppState.currentUser && AppState.currentUser.role === 'admin';
-                    var editDataStr = JSON.stringify({id:s.id,title:s.title||'',description:s.description||'',category:s.category||'',price:s.price||0,deliveryDays:s.deliveryDays||3,revisions:s.revisions||2,image:s.image||'',listingType:s.listingType||'service',orderMode:s.orderMode||'request_first',digitalDelivery:s.digitalDelivery||null,stockLimit:s.stockLimit ?? null,expiryDate:s.expiryDate||null,orderRules:s.orderRules||'',priceUnit:s.priceUnit||'',priceNote:s.priceNote||'',subCategory:s.subCategory||''}).replace(/"/g,'&quot;');
+                    var editDataStr = JSON.stringify({id:s.id,title:s.title||'',description:s.description||'',category:s.category||'',price:s.price||0,deliveryDays:s.deliveryDays||3,revisions:s.revisions||2,image:s.image||'',listingType:s.listingType||'service',orderMode:s.orderMode||'request_first',stockLimit:s.stockLimit ?? null,expiryDate:s.expiryDate||null,orderRules:s.orderRules||'',priceUnit:s.priceUnit||'',priceNote:s.priceNote||'',subCategory:s.subCategory||''}).replace(/"/g,'&quot;');
                     var serviceDataStr = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;');
                     var lang = AppState.language;
                     if (s.isAffiliate) {
@@ -896,10 +896,10 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                             return `
                             <div class="bg-gray-50 rounded-xl p-4">
                               <div class="flex items-center gap-3 mb-2">
-                                <img loading="lazy" decoding="async" src="https://ui-avatars.com/api/?name=${encodeURIComponent(r.reviewerName||'U')}&background=0284c7&color=fff"
+                                <img loading="lazy" decoding="async" src="https://ui-avatars.com/api/?name=${encodeURIComponent(window.publicPersonName(r.reviewerName))}&background=0284c7&color=fff"
                                   class="w-8 h-8 rounded-full">
                                 <div>
-                                  <p class="font-bold text-gray-900 text-sm">${escapeHtml(r.reviewerName || '—')}</p>
+                                  <p class="font-bold text-gray-900 text-sm">${escapeHtml(window.publicPersonName(r.reviewerName))}</p>
                                   <div class="flex gap-0.5">${Array.from({length:5},(_,i)=>`<i class="fa-solid fa-star text-xs ${i<stars?'text-yellow-400':'text-gray-300'}"></i>`).join('')}</div>
                                 </div>
                                 <span class="ms-auto text-xs text-gray-400">${formatTimeAgo(r.createdAt)}</span>
@@ -1692,7 +1692,8 @@ document.getElementById('svcDigitalNotice')?.classList.toggle('hidden', isProduc
                 if (!editId) data.sellerId = user.uid;
                 { const ss = document.getElementById('svcStoreId'); if (ss && ss.value) data.storeId = ss.value; }   // every listing (product OR service) belongs to the chosen store
                 if (listingType === 'product') {
-                    data.digitalDelivery = digitalDelivery;
+                    // the paid content is saved to services/{id}/private/delivery below — NEVER on this publicly readable doc
+                    data.hasDigitalDelivery = !!digitalDelivery;
                     if (!(_editing && _editing.dropship)) data.stockLimit = stockLimit;   // null = unlimited — dropship stock belongs to the supplier (kept in sync by the server)
                     data.expiryDate = expiryDate;   // null = no expiry
                     if (category !== 'digital') {
@@ -1742,7 +1743,12 @@ data.returnDays = Math.max(0, Math.min(90, Math.round(parseFloat(document.getEle
                     // which WIPED a seller's real accumulated stats back to zero
                     // on every single edit (even a typo fix). Those fields are
                     // server/trust data now — never touched here.
+                    if (listingType === 'product') data.digitalDelivery = window.firebase.firestore.FieldValue.delete();   // drop a legacy public copy
                     await window.db.collection(COLLECTIONS.SERVICES).doc(editId).update(data);
+                    if (listingType === 'product' && digitalDelivery) {
+                        await window.db.collection(COLLECTIONS.SERVICES).doc(editId).collection('private').doc('delivery')
+                            .set({ value: digitalDelivery, sellerId: user.uid, updatedAt: serverTimestamp() });
+                    }
                 } else {
                     data.sellerVerified = false;     // rules require the neutral default on create; admin/server sets it later
                     data.active        = true;
@@ -1754,7 +1760,16 @@ data.returnDays = Math.max(0, Math.min(90, Math.round(parseFloat(document.getEle
                     data.ordersCount   = 0;           // ← SellerDash reads this field
                     data.views         = 0;           // ← SellerDash reads this field
                     data.createdAt     = serverTimestamp();
-                    await window.db.collection(COLLECTIONS.SERVICES).add(data);
+                    const newRef = await window.db.collection(COLLECTIONS.SERVICES).add(data);
+                    if (listingType === 'product' && digitalDelivery) {
+                        try {
+                            await newRef.collection('private').doc('delivery').set({ value: digitalDelivery, sellerId: user.uid, updatedAt: serverTimestamp() });
+                        } catch (privErr) {
+                            // a product that sells without its content would be worse than no product: roll the listing back
+                            try { await newRef.delete(); } catch (_) {}
+                            throw privErr;
+                        }
+                    }
                 }
 
                 // ⚠️ ADDED: category-suggestion → admin review queue. Doesn't
@@ -1932,6 +1947,12 @@ data.returnDays = Math.max(0, Math.min(90, Math.round(parseFloat(document.getEle
                     if (editingService.id) {
                         const snap = await window.db.collection(COLLECTIONS.SERVICES).doc(editingService.id).get();
                         if (snap.exists) full = { id: snap.id, ...snap.data() };
+                        if (full.listingType === 'product') {
+                            try {
+                                const pd = await window.db.collection(COLLECTIONS.SERVICES).doc(editingService.id).collection('private').doc('delivery').get();
+                                if (pd.exists && pd.data().value) full.digitalDelivery = pd.data().value;
+                            } catch (e) { console.warn('[Edit] could not load delivery content:', e.message); }
+                        }
                     }
                 } catch (e) { console.warn('[Edit] could not load full listing, using partial data:', e.message); }
                 if (full.sellerId && full.sellerId !== user.uid && user.role !== 'admin') {

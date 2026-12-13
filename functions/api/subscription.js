@@ -37,6 +37,7 @@ import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeCreate }
 import { hmacHex, timingSafeEqual } from './payment.js';
 
 import { tfetch } from '../_shared/tfetch.js';
+import { bindInvoice } from '../_shared/invoice-binding.js';
 function json(status, headers, obj) { return new Response(JSON.stringify(obj), { status, headers }); }
 // SECURITY: ids from the request body are placed inside Firestore REST paths — only plain tokens are allowed
 // (otherwise '../orders/<id>' would redirect a write to a different collection).
@@ -128,6 +129,7 @@ async function handleSubscribe(body, env, CORS, auth) {
     if (resp.status !== 'success' || !resp.data?.url) {
         return json(502, CORS, { error: resp.message || 'تعذر إنشاء فاتورة الاشتراك' });
     }
+    await bindInvoice(env, resp.data.invoiceKey, { subscriptionId: subId });
     return json(200, CORS, { redirectUrl: resp.data.url, subscriptionId: subId });
 }
 

@@ -19,6 +19,7 @@
  * _linkChatParticipant() calls this endpoint instead of writing directly.
  */
 import { verifyIdToken, fsGet, rtdbUpdate } from '../_shared/gcp.js';
+import { safeError } from '../_shared/errors.js';
 
 function json(statusCode, headers, obj) {
   return new Response(JSON.stringify(obj), { status: statusCode, headers });
@@ -60,6 +61,6 @@ export async function onRequest(context) {
     return json(200, CORS, { success: true });
   } catch (err) {
     console.error('[link-chat-participant] error:', err);
-    return json(500, CORS, { error: err.message || 'Internal error' });
+    return json(500, CORS, { error: safeError(err, 'Internal error') });
   }
 }

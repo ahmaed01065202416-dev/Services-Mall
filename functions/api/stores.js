@@ -18,6 +18,8 @@ import { verifyIdToken, fsGet, fsSet, fsCreate, fsCommit, writeUpdate } from '..
 import { purgeEdge } from '../_shared/edge-cache.js';
 
 import { tfetch } from '../_shared/tfetch.js';
+import { safeError } from '../_shared/errors.js';
+import { bindInvoice } from '../_shared/invoice-binding.js';
 const DAY = 86400000;
 function json(status, headers, obj) { return new Response(JSON.stringify(obj), { status, headers }); }
 function safeId(v) { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_\-]{1,128}$/.test(s) ? s : null; }
@@ -76,7 +78,7 @@ export async function onRequest(context) {
         }
     } catch (err) {
         console.error('[stores]', body.action, err.message);
-        return json(err.status || 500, CORS, { error: err.message || 'Internal error' });
+        return json(err.status || 500, CORS, { error: safeError(err, 'Internal error') });
     }
 }
 
@@ -134,6 +136,7 @@ async function buyPlan(body, env, CORS, auth) {
         await fsSet(env, `store_subscriptions/${subId}`, { status: 'cancelled' }, true);
         return json(502, CORS, { error: resp.message || 'تعذر إنشاء فاتورة الدفع' });
     }
+    await bindInvoice(env, resp.data.invoiceKey, { storeSubId: subId });
     return json(200, CORS, { subId, redirectUrl: resp.data.url });
 }
 

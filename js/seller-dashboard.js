@@ -541,7 +541,7 @@
                 category: s.category||'', price: s.price||0,
                 deliveryDays: s.deliveryDays||3, revisions: s.revisions||2, image: s.image||'',
                 listingType: s.listingType||'service', orderMode: s.orderMode||'request_first',
-                digitalDelivery: s.digitalDelivery||null, stockLimit: s.stockLimit ?? null, expiryDate: s.expiryDate||null,
+                stockLimit: s.stockLimit ?? null, expiryDate: s.expiryDate||null,
             }).replace(/"/g,'&quot;');
             const createdStr = s.createdAt ? (s.createdAt.toDate ? s.createdAt.toDate().toLocaleDateString('ar-EG') : new Date(s.createdAt.seconds*1000).toLocaleDateString('ar-EG')) : '—';
 

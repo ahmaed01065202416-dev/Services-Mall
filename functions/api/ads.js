@@ -36,6 +36,8 @@ import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeIncremen
 import { timingSafeEqual } from './payment.js';
 
 import { tfetch } from '../_shared/tfetch.js';
+import { safeError } from '../_shared/errors.js';
+import { bindInvoice } from '../_shared/invoice-binding.js';
 const DAY = 86400000;
 
 function json(status, headers, obj) { return new Response(JSON.stringify(obj), { status, headers }); }
@@ -256,6 +258,7 @@ async function handleCreate(body, env, CORS, auth) {
         await fsSet(env, `ads/${adId}`, { status: 'cancelled' }, true);
         return json(502, CORS, { error: resp.message || 'تعذر إنشاء فاتورة الدفع' });
     }
+    await bindInvoice(env, resp.data.invoiceKey, { adId });
     return json(200, CORS, { adId, redirectUrl: resp.data.url });
 }
 
@@ -305,7 +308,7 @@ async function handleReview(body, env, CORS, auth) {
         const placement = await fsGet(env, `ad_placements/${ad.placementKey}`);
         if (!placement) return json(404, CORS, { error: 'مكان الإعلان اتحذف' });
         try { const r = await activateAd(env, ad, placement); return json(200, CORS, { success: true, ...r }); }
-        catch (e) { return json(e.status || 500, CORS, { error: e.message }); }
+        catch (e) { return json(e.status || 500, CORS, { error: safeError(e, 'Internal server error') }); }
     }
     if (body.decision === 'reject') {
         await fsSet(env, `ads/${adId}`, { status: 'rejected', reviewNote: note, reviewedAt: new Date() }, true);
@@ -357,7 +360,7 @@ async function handleAdminCreate(body, env, CORS, auth) {
     const adId = crypto.randomUUID();
     await fsCreate(env, 'ads', doc, adId);
     try { const r = await activateAd(env, { ...doc, id: adId }, placement); return json(200, CORS, { success: true, adId, ...r }); }
-    catch (e) { await fsSet(env, `ads/${adId}`, { status: 'cancelled' }, true); return json(e.status || 500, CORS, { error: e.message }); }
+    catch (e) { await fsSet(env, `ads/${adId}`, { status: 'cancelled' }, true); return json(e.status || 500, CORS, { error: safeError(e, 'Internal server error') }); }
 }
 
 // ── Cron: expire finished ads + 3-day (configurable) reminder ───────────────
@@ -447,6 +450,6 @@ export async function onRequest(context) {
         return json(400, CORS, { error: `Unknown action: ${action}` });
     } catch (err) {
         console.error(`[ads] ${action} failed:`, err.message);
-        return json(err.status || 500, CORS, { error: err.message || 'Internal server error' });
+        return json(err.status || 500, CORS, { error: safeError(err, 'Internal server error') });
     }
 }

@@ -14,6 +14,7 @@ import { edgeCached } from '../_shared/edge-cache.js';
 // homepage can't run these counts from the browser. This runs with the
 // service account (same trust level as the rest of functions/api/*).
 import { fsCount, fsAggregate } from '../_shared/gcp.js';
+import { safeError } from '../_shared/errors.js';
 
 const CORS = {
     'Access-Control-Allow-Origin': '*',
@@ -55,7 +56,7 @@ async function handle(context) {
         return new Response(JSON.stringify({ success: true, services, users, sellers, completedOrders, reviews, avgRating, ts: Date.now() }), { status: 200, headers: CORS });
     } catch (err) {
         console.error('[home-stats]', err.message);
-        return new Response(JSON.stringify({ success: false, error: err.message }), { status: 500, headers: { ...CORS, 'Cache-Control': 'no-store' } });
+        return new Response(JSON.stringify({ success: false, error: safeError(err, 'Internal server error') }), { status: 500, headers: { ...CORS, 'Cache-Control': 'no-store' } });
     }
 }
 export const onRequest = (context) => edgeCached(context, { params: [], cap: 120, ttl: 120, swr: 600 }, () => handle(context));

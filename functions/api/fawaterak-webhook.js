@@ -17,6 +17,7 @@ import { activateSubscriptionToken } from './subscription.js';
 import { activateAdPayment } from './ads.js';
 import { activateStorePayment } from './stores.js';
 import { activateMarketerPayment } from './affiliate.js';
+import { invoiceMatches } from '../_shared/invoice-binding.js';
 
 export async function onRequest(context) {
     const { request, env } = context;
@@ -61,6 +62,17 @@ export async function onRequest(context) {
         // Fawaterak echoes it back as-is (may arrive as a JSON string or object).
         let payLoad = data.pay_load;
         if (typeof payLoad === 'string') { try { payLoad = JSON.parse(payLoad); } catch (_) { payLoad = null; } }
+
+        // The signature above does NOT cover pay_load, so confirm this signed invoice was really created for the item
+        // pay_load names (see _shared/invoice-binding.js). Otherwise a replayed/edited pay_load could activate someone else's item.
+        if (payLoad) {
+            const m = await invoiceMatches(env, data.invoice_key, payLoad);
+            if (!m.ok) {
+                console.error('[FawaterakWebhook] invoice/pay_load mismatch — refused:', m.reason);
+                return new Response('Invoice mismatch', { status: 400 });
+            }
+            if (m.legacy) console.warn('[FawaterakWebhook] invoice has no binding (created before binding existed) — accepted');
+        }
 
         if (payLoad && payLoad.subscriptionId) {
             // ⚠️ See functions/api/subscription.js header note: the exact field

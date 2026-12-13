@@ -39,7 +39,8 @@ function overLimit(key, limit, now = Date.now()) {
 }
 // [pattern, requests per minute per IP; null = not limited here]
 const API_TIERS = [
-  [/^\/api\/(fawaterak|kashier)-webhook$/, null],                              // payment-provider callbacks (shared IPs, they verify signatures themselves)
+  [/^\/api\/agency-hook$/, 30],                                              // marketing-agent webhook (HMAC-verified inside; a handful of calls a day is normal)
+  [/^\/api\/fawaterak-webhook$/, null],                                        // payment-provider callbacks (shared IPs, they verify signatures themselves)
   [/^\/api\/dues-link$/, 20],                                                 // public pay-link (secret token) — keep it tight
   [/^\/api\/admin-users$/, 60],                                              // admin user lookup (admin-verified inside; this only caps abuse)
   [/^\/api\/dues-callback$/, null],                                           // payment hub (Pay-me) callback: HMAC-verified, then re-verified against the hub

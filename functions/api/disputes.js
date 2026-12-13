@@ -18,6 +18,7 @@
  */
 import { verifyIdToken, fsGet, fsQuery, fsSet, fsCommit, writeUpdate, writeCreate } from '../_shared/gcp.js';
 import { REASONS, getDisputeCfg, isBuyerBlocked } from '../_shared/trust.js';
+import { safeError } from '../_shared/errors.js';
 
 const HOUR = 3600000, DAY = 86400000;
 const MIN_DESC = 30;
@@ -76,7 +77,7 @@ export async function onRequest(context) {
         }
     } catch (err) {
         console.error('[disputes]', body.action, err.message);
-        return json(err.status || 500, CORS, { error: err.message || 'Internal error' });
+        return json(err.status || 500, CORS, { error: safeError(err, 'Internal error') });
     }
 }
 

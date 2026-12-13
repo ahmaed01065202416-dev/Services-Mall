@@ -23,6 +23,7 @@ import { isDefaultStoreName } from '../_shared/store-identity.js';
 import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, rtdbUpdate } from '../_shared/gcp.js';
 import { getDropshipSettings, minAllowedPrice, syncListings } from '../_shared/dropship.js';
 import { timingSafeEqual } from './payment.js';
+import { safeError } from '../_shared/errors.js';
 
 function json(status, headers, obj) { return new Response(JSON.stringify(obj), { status, headers }); }
 function safeId(v) { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_\-]{1,128}$/.test(s) ? s : null; }
@@ -288,6 +289,6 @@ export async function onRequest(context) {
         return json(400, CORS, { error: `Unknown action: ${action}` });
     } catch (e) {
         if (!e.status) console.error(`[dropship] ${action} failed:`, e.message);
-        return json(e.status || 500, CORS, { error: e.message || 'Internal server error' });
+        return json(e.status || 500, CORS, { error: safeError(e, 'Internal server error') });
     }
 }

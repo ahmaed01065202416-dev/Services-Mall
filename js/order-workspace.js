@@ -1113,7 +1113,7 @@
         try {
             await window.rtdb.ref(`chats/${_currentOrderId}/messages`).push({
                 senderId:   AppState.currentUser.uid,
-                senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'User',
+                senderName: window.publicPersonName(AppState.currentUser.displayName, 'User'),
                 text:       sanitizeInput(text),
                 type:       'text',
                 createdAt:  firebase.database.ServerValue.TIMESTAMP,
@@ -1192,7 +1192,7 @@
                 hideLoading();
                 await window.rtdb.ref(`chats/${_currentOrderId}/messages`).push({
                     senderId:   userId,
-                    senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'User',
+                    senderName: window.publicPersonName(AppState.currentUser.displayName, 'User'),
                     type:       isImg ? 'image' : 'file',
                     file:       { name: file.name, url, size: file.size, type: file.type },
                     createdAt:  firebase.database.ServerValue.TIMESTAMP,
@@ -1288,7 +1288,7 @@
             // Delivery message goes to Realtime Database, same as the rest of chat (not awaited: the server ack can lag).
             window.rtdb.ref(`chats/${_currentOrderId}/messages`).push({
                 senderId:   AppState.currentUser.uid,
-                senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'Seller',
+                senderName: window.publicPersonName(AppState.currentUser.displayName, 'Seller'),
                 type:       'delivery',
                 note:       sanitizeInput(note),
                 files:      uploadedFiles,
@@ -1325,7 +1325,7 @@
             });
             await window.rtdb.ref(`chats/${orderId}/messages`).push({
                 senderId:   AppState.currentUser.uid,
-                senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'Buyer',
+                senderName: window.publicPersonName(AppState.currentUser.displayName, 'Buyer'),
                 text:       `${isAr ? 'طلب مراجعة' : 'Revision Request'}: ${sanitizeInput(note)}`,
                 type:       'text',
                 createdAt:  firebase.database.ServerValue.TIMESTAMP,
@@ -1444,7 +1444,7 @@
                 targetId: reportedUserId || '', targetName: reportedUserName || '',
                 reason: `${input.reasonLabel}: ${input.description}`,
                 reporterPhone: input.phone || '',
-                reportedBy: user.uid, reporterName: user.displayName || user.email || '',
+                reportedBy: user.uid, reporterName: window.publicPersonName(user.displayName, ''),
                 orderId, status: 'new', createdAt: _ts(),
             });
             batch.set(window.db.collection(COLLECTIONS.NOTIFICATIONS).doc(), {
@@ -1488,7 +1488,7 @@
             batch.set(window.db.collection(COLLECTIONS.REVIEWS).doc(), {
                 orderId, rating, text: sanitizeInput(text),
                 reviewerId:   AppState.currentUser.uid,
-                reviewerName: AppState.currentUser.displayName || AppState.currentUser.email,
+                reviewerName: window.publicPersonName(AppState.currentUser.displayName),
                 sellerId:     order?.sellerId,
                 serviceId:    order?.serviceId,
                 createdAt:    _ts(),
@@ -1702,7 +1702,7 @@
             // Send as chat message (Realtime Database)
             await window.rtdb.ref(`chats/${orderId}/messages`).push({
                 senderId:   AppState.currentUser.uid,
-                senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'Buyer',
+                senderName: window.publicPersonName(AppState.currentUser.displayName, 'Buyer'),
                 type:       'buyer_instructions',
                 text:       sanitizeInput(text),
                 files:      uploadedFiles,
@@ -1850,7 +1850,7 @@
             if (window.rtdb) {
                 await window.rtdb.ref(`chats/${orderId}/messages`).push({
                     senderId: AppState.currentUser.uid,
-                    senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'Seller',
+                    senderName: window.publicPersonName(AppState.currentUser.displayName, 'Seller'),
                     type: 'shipping_update', shippingStatus: 'delivered',
                     createdAt: firebase.database.ServerValue.TIMESTAMP,
                 });
@@ -2052,7 +2052,7 @@
                         if (window.rtdb) {
                             window.rtdb.ref(`chats/${orderId}/messages`).push({
                                 senderId:   AppState.currentUser.uid,
-                                senderName: AppState.currentUser.displayName || AppState.currentUser.email || 'Seller',
+                                senderName: window.publicPersonName(AppState.currentUser.displayName, 'Seller'),
                                 type:       'text',
                                 text:       direct
                                     ? (isAr ? '✅ وافقت على طلبك — تقدر تدفع لي مباشرة على البيانات المعروضة وتبلغني هنا.' : '✅ I accepted your request — pay me directly using the details shown and tell me here.')
