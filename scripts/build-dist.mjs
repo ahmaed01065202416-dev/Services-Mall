@@ -12,7 +12,7 @@ cpSync('.', 'dist', { recursive: true, filter: s => !/^(node_modules|dist|\.git|
 const files = ['dist/js', 'dist/js/p'].flatMap(d => { try { return readdirSync(d).filter(f => f.endsWith('.js')).map(f => d + '/' + f); } catch { return []; } }); // js/p = scripts extracted from inline <script> blocks (strict CSP)
 let before = 0, after = 0;
 for (const f of files) before += statSync(f).size;
-await build({ entryPoints: files, outdir: 'dist/js', allowOverwrite: true, minifyWhitespace: true, minifySyntax: true, minifyIdentifiers: false, legalComments: 'none', target: 'es2019', logLevel: 'warning' });
+await build({ entryPoints: files, outdir: 'dist/js', allowOverwrite: true, minifyWhitespace: true, minifySyntax: true, minifyIdentifiers: false, pure: ['console.log', 'console.debug'], legalComments: 'none', target: 'es2019', logLevel: 'warning' });
 for (const f of files) after += statSync(f).size;
 console.log(`js: ${(before / 1024).toFixed(0)} KiB -> ${(after / 1024).toFixed(0)} KiB (${files.length} files)`);
 

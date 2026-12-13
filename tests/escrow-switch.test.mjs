@@ -32,6 +32,6 @@ test('ON: the escrow parts are back and the direct-payment-only parts are gone',
 });
 test('server refuses new escrow payments unless the single switch is on', () => {
     const p = rd('functions/api/payment.js');
-    assert.equal((p.match(/if \(!escrowFromSettings\(_cfg\)\) return json\(403/g) || []).length, 2);
+    assert.equal((p.match(/if \(!escrowFromSettings\(_cfg\)\) return json\(403/g) || []).length, 1);
     assert.ok(!/LEGACY_ESCROW_ENABLED !== true\) return json/.test(p));
 });

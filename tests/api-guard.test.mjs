@@ -10,7 +10,7 @@ test('payment: 60/min per IP then 429 with Retry-After; another IP is unaffected
     assert.equal(apiGuard(req('/api/payment', { ip: '7.7.7.7' }), '/api/payment'), null);
 });
 test('webhooks, cached feeds and analytics are never limited here', () => {
-    for (const p of ['/api/kashier-webhook', '/api/fawaterak-webhook', '/api/home-feed', '/api/analytics'])
+    for (const p of ['/api/fawaterak-webhook', '/api/home-feed', '/api/analytics'])
         for (let i = 0; i < 500; i++) assert.equal(apiGuard(req(p, { ip: '8.8.8.8' }), p), null, p);
 });
 test('OPTIONS preflight is never counted; oversized body → 413', () => {

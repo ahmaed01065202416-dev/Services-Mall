@@ -46,6 +46,8 @@ for (const a of ['report', 'migrateIdentity']) {
 }
 { const r = await get('/api/admin-users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'search', q: 'test' }) });
   rep(r.status === 403, '4. anonymous cannot call admin-users', String(r.status)); }
+{ const r = await get('/api/agency-hook', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event: 'article', ts: Date.now(), payload: {} }) });
+  rep(r.status === 401 || r.status === 503, '4. unsigned request to the marketing-agent webhook is refused (401, or 503 if no secret is set)', String(r.status)); }
 const eb = await get('/blog/escrow-payment-protection/');
 rep(eb.status === 301, 'escrow article redirects to the blog while escrow is OFF', String(eb.status));
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed');

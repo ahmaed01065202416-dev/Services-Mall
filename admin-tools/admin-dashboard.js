@@ -1482,8 +1482,8 @@
                         const data = await resp.json().catch(() => ({}));
                         if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
                         const msg = isAr
-                          ? `تم الفحص: ${data.scanned} · تم الترحيل: ${data.migrated} · متخطّى (أصلًا محدّث): ${data.skipped}${data.errors?.length ? ` · أخطاء: ${data.errors.length}` : ''}`
-                          : `Scanned: ${data.scanned} · Migrated: ${data.migrated} · Already up to date: ${data.skipped}${data.errors?.length ? ` · Errors: ${data.errors.length}` : ''}`;
+                          ? `تم الفحص: ${data.scanned} · تم الترحيل: ${data.migrated} · متخطّى (أصلًا محدّث): ${data.skipped} · منتجات رقمية اتأمّنت: ${data.deliveryMoved || 0} · تقييمات اتنضّفت: ${data.reviewsMasked || 0}${data.errors?.length ? ` · أخطاء: ${data.errors.length}` : ''}`
+                          : `Scanned: ${data.scanned} · Migrated: ${data.migrated} · Already up to date: ${data.skipped} · Digital products secured: ${data.deliveryMoved || 0} · Reviews cleaned: ${data.reviewsMasked || 0}${data.errors?.length ? ` · Errors: ${data.errors.length}` : ''}`;
                         if (resultEl) resultEl.innerHTML = `<span class="text-teal-700 font-bold">✅ ${msg}</span>`;
                         showToast(isAr ? '✅ اكتمل الترحيل' : '✅ Migration complete', 'success');
                     } catch (e) {
