@@ -585,7 +585,8 @@
               <!-- Thumbnail -->
               <div class="relative overflow-hidden bg-gray-50">
                 <img loading="lazy" decoding="async" width="400" height="300" src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'}"
-                  class="w-full h-48 object-contain group-hover:scale-105 transition-transform duration-500"
+                  data-style="${s.listingType === 'product' ? 'aspect-ratio:1/1;object-fit:cover' : ''}"
+                   class="w-full ${s.listingType === 'product' ? '' : 'h-48'} object-contain group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"
                   data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'">
                 ${s.featured ? '<span class="absolute top-3 start-3 bg-gradient-to-r from-navy-700 to-turquoise-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow"><i class="fa-solid fa-star"></i> مميز</span>' : ''}
