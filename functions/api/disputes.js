@@ -183,7 +183,11 @@ async function respondDispute(body, env, CORS, auth) {
     if (text.length < 20) return json(400, CORS, { error: 'اكتب رد واضح (20 حرف على الأقل) مع إثبات الشحن/التسليم' });
     const evidence = cleanPhotos(body.evidence, SELLER_PHOTOS);
     const late = Date.now() > toMs(d.sellerDeadline);
-    await fsSet(env, `disputes/${disputeId}`, { sellerResponse: { text, evidence, at: new Date(), late }, updatedAt: new Date() }, true);
+    // "one reply, ever": the check above and this write used to be separate, so two simultaneous submits could both pass.
+    // The updateTime precondition lets exactly one of them win.
+    try {
+        await fsCommit(env, [writeUpdate(env, `disputes/${disputeId}`, { sellerResponse: { text, evidence, at: new Date(), late }, updatedAt: new Date() }, { updateTime: d._updateTime })]);
+    } catch (_) { return json(409, CORS, { error: 'رديت قبل كده — الرد يتسجل مرة واحدة فقط' }); }
     await note(env, 'ADMIN', 'رد البائع على نزاع', `طلب #${String(d.orderId).slice(-8)}${late ? ' (رد متأخر)' : ''}`, d.orderId);
     await note(env, d.buyerId, 'البائع رد على بلاغك', 'الإدارة بتراجع الطرفين وهتحكم قريبًا.', d.orderId);
     return json(200, CORS, { success: true, late });

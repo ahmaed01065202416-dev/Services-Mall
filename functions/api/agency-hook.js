@@ -12,6 +12,8 @@
  *                        already happened inside ناشر; in "manual"/"semi" mode nothing is sent
  *                        before the owner approves). Answers {url, image_url} so ناشر can
  *                        promote the article on social media.
+ *   • event "stats"    → {campaigns:[{campaign, visitors, accounts}]} for the last N days (default 14): how many visitors / accounts
+ *                        came from each campaign name (utm_campaign), counted by /api/analytics. ناشر uses it to judge which audience works.
  *   • anything else    → {ignored:true}  (ناشر shows it as a manual task). This endpoint NEVER
  *                        edits the existing pages of the site (home-seo tests, JSON-LD, CSP).
  *
@@ -20,6 +22,7 @@
  * ============================================================================
  */
 import { fsQueryStrict, fsCreate } from '../_shared/gcp.js';
+import { dayKey, dayMinus } from '../_shared/analytics.js';
 import { pingIndexNow } from '../_shared/seo-writer.js';
 import { STATIC_SLUGS } from '../blog/[slug].js';
 
@@ -115,6 +118,14 @@ async function saveArticle(env, p) {
   return reply(slug, saved && saved.id);
 }
 
+async function campaignStats(env, days) {
+  const n = Math.min(90, Math.max(1, Math.round(Number(days) || 14)));
+  const rows = await fsQueryStrict(env, { from: [{ collectionId: 'campaign_daily' }], where: { fieldFilter: { field: { fieldPath: 'day' }, op: 'GREATER_THAN_OR_EQUAL', value: { stringValue: dayMinus(dayKey(), n - 1) } } }, limit: 2000 });
+  const by = new Map();
+  for (const r of rows) { const k = String(r.campaign || ''); if (!k) continue; const o = by.get(k) || { campaign: k, visitors: 0, accounts: 0 }; o.visitors += Number(r.visitors) || 0; o.accounts += Number(r.accounts) || 0; by.set(k, o); }
+  return { ok: true, days: n, campaigns: [...by.values()].sort((a, b) => b.visitors - a.visitors).slice(0, 50) };
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   if (request.method !== 'POST') return json(405, { error: 'POST only' });
@@ -135,6 +146,7 @@ export async function onRequest(context) {
 
   try {
     if (msg.event === 'ping') return json(200, { ok: true });
+    if (msg.event === 'stats') return json(200, await campaignStats(env, (msg.payload || {}).days));
     if (msg.event === 'article') {
       const r = await saveArticle(env, msg.payload || {});
       return json(r.status, r.body);

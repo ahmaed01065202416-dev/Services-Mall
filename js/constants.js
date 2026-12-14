@@ -157,6 +157,22 @@ function fetchHomeFeed(section) {
 window.fetchHomeFeed = fetchHomeFeed;
 /** Forget every in-page copy of the home feed (used after a delete so the next read is fresh). */
 window.resetHomeFeedCache = function () { for (const k in _feedMemo) delete _feedMemo[k]; _bundleP = null; };
+/** Call right after a listing / store was created, edited, paused or deleted: forgets this page's copies AND asks the server to drop
+ *  its cached copies (home feed, listing pages, the item's page) so the change shows on the next load, not after 3-4 refreshes.
+ *  Best effort: a failure here never breaks the save that already succeeded. */
+window.freshenAfterWrite = function (o) {
+    try {
+        window.resetHomeFeedCache();
+        if (window.ServicesManager && typeof window.ServicesManager.invalidate === 'function') window.ServicesManager.invalidate();
+        const u = window.auth && window.auth.currentUser;
+        if (!u) return;
+        const b = o || {};
+        u.getIdToken().then(function (t) {
+            return fetch('/api/stores', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + t },
+                body: JSON.stringify({ action: 'purgeFeed', listingId: b.listingId || '', storeId: b.storeId || '', category: b.category || '' }) });
+        }).catch(function () {});
+    } catch (_) { /* optional */ }
+};
 
 /** Keeps the flag, the legacy key and the html class (which hides client-rendered escrow bits) in sync. */
 function applyEscrowState(on) {

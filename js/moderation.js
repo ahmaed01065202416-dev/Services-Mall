@@ -178,7 +178,7 @@ window.MOD_REASONS = [
                 .sort(function (a, b) { return toMs(b.createdAt) - toMs(a.createdAt); });
             if (!rows.length) { el.innerHTML = ''; return; }
             el.innerHTML = '<div class="bg-red-50 border border-red-100 rounded-2xl p-4 mb-5"><h4 class="font-black text-red-700 mb-1"><i class="fa-solid fa-shield-halved me-2"></i>' + (en ? 'Content removed by the admin' : 'محتوى تمت إزالته بواسطة الإدارة') + '</h4>' +
-                '<p class="text-xs text-gray-600 mb-3">' + (en ? 'You can object once per item within 14 days. ' : 'يمكنك الاعتراض مرة واحدة على كل إجراء خلال ١٤ يومًا. ') + '<a href="/content-policy/" target="_blank" class="underline">' + (en ? 'Content policy' : 'سياسة المحتوى') + '</a></p>' +
+                '<p class="text-xs text-gray-600 mb-3">' + (en ? 'You can object once per item within 14 days. ' : 'يمكنك الاعتراض مرة واحدة على كل إجراء خلال ١٤ يومًا. ') + '<a href="/content-policy/" target="_blank" rel="noopener noreferrer" class="underline">' + (en ? 'Content policy' : 'سياسة المحتوى') + '</a></p>' +
                 rows.map(function (x) {
                     var ref = String(x.id).toUpperCase(), a = x.appeal;
                     var appealLine = a ? '<p class="text-xs mt-1 ' + (a.state === 'rejected' ? 'text-red-700' : a.state === 'accepted' ? 'text-green-700' : 'text-amber-700') + ' font-bold">' +

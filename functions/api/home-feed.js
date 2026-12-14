@@ -20,7 +20,7 @@ import { applyStoreIdentity } from '../_shared/store-identity.js';
 import { edgeCached } from '../_shared/edge-cache.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' };
-const ok = (body, maxAge) => new Response(JSON.stringify({ success: true, ...body }), { status: 200, headers: { ...JSON_HEADERS, 'Cache-Control': `public, max-age=${maxAge}, s-maxage=${maxAge}` } });
+const ok = (body, maxAge) => new Response(JSON.stringify({ success: true, ...body }), { status: 200, headers: { ...JSON_HEADERS, 'Cache-Control': `public, max-age=0, s-maxage=${maxAge}` } });
 const fail = (status, msg) => new Response(JSON.stringify({ success: false, error: msg }), { status, headers: { ...JSON_HEADERS, 'Cache-Control': 'no-store' } });
 
 // Same shape the browser's safeUrl() accepts for an https image.
@@ -129,4 +129,4 @@ async function handle(context) {
     }
 }
 
-export const onRequest = (context) => edgeCached(context, { params: ['section'], cap: 300, ttl: 300, swr: 900 }, () => handle(context));
+export const onRequest = (context) => edgeCached(context, { params: ['section'], cap: 120, ttl: 120, swr: 180 }, () => handle(context));

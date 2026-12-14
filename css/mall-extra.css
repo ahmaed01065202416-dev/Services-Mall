@@ -92,3 +92,30 @@ html.dark .cat-chip{background:#16254A;border-color:rgba(244,238,225,.2);color:#
 html.dark .cat-chip:hover{border-color:#14B8A6}
 html.dark .cat-chip.on{background:#14B8A6;border-color:#14B8A6;color:#0E1A33}
 html.dark .st-tag{background:rgba(244,238,225,.12);color:#CBD5E1}
+
+/* ===== Phone (< 640px): two product cards per row =====
+   The product grids used to be one column on phones. Keyed by the grid ids so no other grid is touched; the one-column
+   "list" layout a store can pick (class max-w-3xl) is left alone. Cards are compacted to fit ~165px. */
+@media (max-width: 639px) {
+  #homeProductsGrid, #featuredServices, #servicesGrid, #digitalProductsGrid, #storeProductsGrid:not(.max-w-3xl) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: .625rem !important;
+  }
+  /* home cards (div > media + body + footer) */
+  #homeProductsGrid > div .p-4, #featuredServices > div .p-4 { padding: .625rem !important; }
+  #homeProductsGrid > div h3, #featuredServices > div h3 { font-size: .75rem; line-height: 1.35; min-height: 2.1rem; }
+  #featuredServices > div .flex-wrap { display: none; }
+  #homeProductsGrid > div > div:last-child, #featuredServices > div > div:last-child { flex-wrap: wrap; gap: .4rem; }
+  #homeProductsGrid > div > div:last-child > span, #featuredServices > div > div:last-child > div { font-size: .8rem; width: 100%; }
+  #homeProductsGrid > div > div:last-child > button, #featuredServices > div > div:last-child > button { width: 100%; justify-content: center; padding: .45rem .5rem; font-size: .7rem; }
+  /* service-card (services page, digital page, store page) */
+  #servicesGrid .service-card .p-4, #digitalProductsGrid .service-card .p-4, #storeProductsGrid .service-card .p-4 { padding: .625rem !important; }
+  #servicesGrid .service-card h3, #digitalProductsGrid .service-card h3, #storeProductsGrid .service-card h3 { font-size: .75rem; min-height: 2.1rem !important; margin-bottom: .4rem; }
+  #servicesGrid .service-card img.h-48, #digitalProductsGrid .service-card img.h-48, #storeProductsGrid .service-card img.h-48 { height: 8rem; }
+  #servicesGrid .service-card .if-escrow, #servicesGrid .service-card .if-no-escrow,
+  #digitalProductsGrid .service-card .if-escrow, #digitalProductsGrid .service-card .if-no-escrow,
+  #storeProductsGrid .service-card .if-escrow, #storeProductsGrid .service-card .if-no-escrow { display: none !important; }
+  #servicesGrid .service-card .flex.items-center.justify-between, #digitalProductsGrid .service-card .flex.items-center.justify-between,
+  #storeProductsGrid .service-card .flex.items-center.justify-between { flex-wrap: wrap; gap: .25rem; }
+  #servicesGrid .service-card .flex.gap-2.mt-4, #digitalProductsGrid .service-card .flex.gap-2.mt-4, #storeProductsGrid .service-card .flex.gap-2.mt-4 { flex-wrap: wrap; gap: .375rem; margin-top: .5rem; }
+  #servicesGrid .service-card .flex.gap-2.mt-4 > *, #digitalProductsGrid .service-card .flex.gap-2.mt-4 > *, #storeProductsGrid .service-card .flex.gap-2.mt-4 > * { flex: 1 1 100%; padding: .45rem .4rem; font-size: .7rem; }
+}

@@ -673,7 +673,7 @@
 
                 window._adminToggleFeatured = async (id, val) => {
                     try {
-                        await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ featured: val, updatedAt: serverTimestamp() });
+                        await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ featured: val, updatedAt: serverTimestamp() }); if (window.freshenAfterWrite) window.freshenAfterWrite({ listingId: id });
                         showToast(val?(isAr?'✅ تم التمييز':'✅ Featured'):(isAr?'تم إلغاء التمييز':'Unfeatured'),'success');
                         adminTab('services');
                     } catch(e) { showToast(e.message,'error'); }
@@ -681,7 +681,7 @@
                 window._adminToggleActive = async (id, currentlyActive) => {
                     const newVal = !currentlyActive;
                     try {
-                        await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ active: newVal, updatedAt: serverTimestamp() });
+                        await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ active: newVal, updatedAt: serverTimestamp() }); if (window.freshenAfterWrite) window.freshenAfterWrite({ listingId: id });
                         showToast(newVal?(isAr?'✅ تم التفعيل':'✅ Activated'):(isAr?'⏸ تم الإيقاف':'⏸ Deactivated'),'success');
                         adminTab('services');
                     } catch(e) { showToast(e.message,'error'); }
@@ -1146,7 +1146,7 @@
                   <div class="space-y-2 mb-4" id="gatewayStatusList">
                     <div class="text-center text-xs text-amber-500 py-2"><i class="fa-solid fa-spinner fa-spin me-1"></i>${isAr?'جاري الفحص...':'Checking...'}</div>
                   </div>
-                  <a href="https://dash.cloudflare.com/?to=/:account/pages" target="_blank"
+                  <a href="https://dash.cloudflare.com/?to=/:account/pages" target="_blank" rel="noopener noreferrer"
                      class="flex items-center justify-center gap-2 py-2.5 px-4 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 transition">
                     <i class="fa-solid fa-arrow-up-right-from-square"></i>
                     ${isAr ? 'افتح Cloudflare Pages (اختر مشروعك → Settings → Environment Variables)' : 'Open Cloudflare Pages (pick your project → Settings → Environment Variables)'}

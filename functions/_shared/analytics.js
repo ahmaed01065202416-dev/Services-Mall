@@ -69,6 +69,7 @@ export function visitorSplit(rows, today, periodDays = 30) {
 
 const COUNTS = (o) => o && o.paymentStatus === 'paid' && o.status !== 'refunded' && o.status !== 'cancelled';
 const ms = (t) => { if (!t) return 0; if (typeof t === 'number') return t; const n = new Date(t).getTime(); return Number.isNaN(n) ? 0 : n; };
+export const isPurchase = COUNTS;
 
 /** Customer behaviour from real orders: who bought, who came back, how long between orders. */
 export function customerStats(orders, { topN = 10 } = {}) {
@@ -114,4 +115,13 @@ export function funnel(rows, buyerIds) {
         if (r.uid) { withAccount++; if (buyerIds.has(r.uid)) bought++; }
     }
     return { visitors, withAccount, bought, anonymous: visitors - withAccount, accountNoPurchase: withAccount - bought };
+}
+
+// Campaign attribution (first touch): the browser sends the campaign name found in the landing URL (utm_campaign / utm_source / utm_medium).
+// Only [a-z0-9_-] up to 40 chars survives; anything else is dropped. Nothing personal is added.
+export function cleanSrc(src) {
+    const f = (v) => { const s = String(v == null ? '' : v).toLowerCase(); return /^[a-z0-9_-]{1,40}$/.test(s) ? s : ''; };
+    if (!src || typeof src !== 'object') return null;
+    const c = f(src.c);
+    return c ? { c, s: f(src.s), m: f(src.m) } : null;
 }

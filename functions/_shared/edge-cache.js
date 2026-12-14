@@ -48,6 +48,13 @@ const _refreshing = new Set();
 // ── layer 1: per-isolate memory (text only; bounded) ────────────────────────────────────────────────────────────────
 const _mem = new Map();
 const MEM_MAX = 150, MEM_BODY_MAX = 262144;
+// Every isolate has its OWN memory copy. If it could be served for the whole TTL + SWR window (up to 20-45 min), two refreshes
+// landing on two isolates showed two different versions of the same page after an edit ("I have to refresh 3-4 times").
+// So when the shared Cache API exists, a memory copy is trusted for 30 s only; after that the request goes to the Cache API
+// (one copy per location, free, and purge-able) - no extra Firestore reads. Where the Cache API is a no-op the memory layer
+// keeps the full TTL, exactly as before.
+const MEM_FRESH_MAX = 30;
+const hasSharedCache = () => typeof caches !== 'undefined' && !!caches.default;
 
 function computeTtl(res, cap, forced) {
     if (!(res.status === 200 || res.status === 404)) return 0;
@@ -63,7 +70,9 @@ async function memStore(url, res, ttl, swr, sie = 0) {
     if (body.length > MEM_BODY_MAX) return;
     if (_mem.size >= MEM_MAX) _mem.delete(_mem.keys().next().value);
     const now = Date.now();
-    _mem.set(url, { status: res.status, headers: [...res.headers], body, fresh: now + ttl * 1000, stale: now + (ttl + (res.status === 200 ? swr : 0)) * 1000, dead: now + (ttl + (res.status === 200 ? swr + sie : 0)) * 1000 });
+    const memTtl = hasSharedCache() ? Math.min(ttl, MEM_FRESH_MAX) : ttl;
+    const memSwr = memTtl < ttl ? 0 : swr;            // a shortened memory copy is never served stale: it falls through to the Cache API
+    _mem.set(url, { status: res.status, headers: [...res.headers], body, fresh: now + memTtl * 1000, stale: now + (memTtl + (res.status === 200 ? memSwr : 0)) * 1000, dead: now + (ttl + (res.status === 200 ? swr + sie : 0)) * 1000 });
 }
 
 function memGet(url) {

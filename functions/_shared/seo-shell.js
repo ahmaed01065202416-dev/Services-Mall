@@ -50,7 +50,7 @@ export async function notFound(env, request, what = 'الصفحة') {
 }
 
 export const unavailable = () => new Response('Service temporarily unavailable', { status: 503, headers: { 'Retry-After': '120', 'Cache-Control': 'no-store' } });
-export const htmlResponse = (html) => new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300, s-maxage=300' } });
+export const htmlResponse = (html) => new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=0, must-revalidate, s-maxage=120' } });
 
 /** Pure (unit-testable). o = { title, desc, url, image, ogType, ld:[objects], boot:{k,v}, seoHtml:'<h2>…', noindex } */
 export function buildShell(html, o) {
@@ -95,4 +95,4 @@ export function buildShell(html, o) {
 // ── Protection for the public pages that read Firestore (/s/, /service/, /c/) ───────────────────────────────────
 // Same edge cache as the public APIs (see edge-cache.js): rendered once per TTL per Cloudflare location, expired copies are
 // served instantly while refreshed in the background, uncached work is throttled per IP.
-export const cachedPage = (context, render) => edgeCached(context, { params: [], cap: 300, limit: 40, swr: 1800 }, render);
+export const cachedPage = (context, render) => edgeCached(context, { params: [], cap: 120, limit: 40, swr: 180 }, render);

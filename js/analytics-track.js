@@ -3,7 +3,8 @@
  * ----------------------------------------------------------------------------
  * Sends to /api/analytics at most: one "visit" per browser session, one "store" per merchant per session, and the
  * account link (the same call with the login token) once the person is signed in. Stored on the server: a random
- * browser id, the days it visited and — after login — the account uid. No IP, no user-agent (see privacy.html).
+ * browser id, the days it visited, the campaign name from the landing URL (utm_campaign) if any and — after login — the account uid.
+ * No IP, no user-agent (see privacy.html).
  * Nothing here can break the site: every failure is swallowed.
  * ========================================================================== */
 (function () {
@@ -22,11 +23,20 @@
     function seen(key) {
         try { if (sessionStorage.getItem(key)) return true; sessionStorage.setItem(key, '1'); return false; } catch (_) { return false; }
     }
+    // campaign name from the landing URL (?utm_campaign=...): lets the platform see which campaign brought visitors / accounts. Nothing else is read.
+    function campaign() {
+        try {
+            var q = new URLSearchParams(location.search), ok = /^[a-z0-9_-]{1,40}$/, c = String(q.get('utm_campaign') || '').toLowerCase();
+            if (!ok.test(c)) return undefined;
+            var s = String(q.get('utm_source') || '').toLowerCase(), m = String(q.get('utm_medium') || '').toLowerCase();
+            return { c: c, s: ok.test(s) ? s : '', m: ok.test(m) ? m : '' };
+        } catch (_) { return undefined; }
+    }
     async function send(kind, sellerId, serviceId) {
         var id = vid(); if (!id) return;
         var headers = { 'Content-Type': 'application/json' };
         try { if (window.auth && window.auth.currentUser) headers.Authorization = 'Bearer ' + await window.auth.currentUser.getIdToken(); } catch (_) {}
-        try { await fetch(ENDPOINT, { method: 'POST', headers: headers, body: JSON.stringify({ action: 'track', vid: id, kind: kind, sellerId: sellerId || undefined, serviceId: serviceId || undefined }), keepalive: true }); } catch (_) {}
+        try { await fetch(ENDPOINT, { method: 'POST', headers: headers, body: JSON.stringify({ action: 'track', vid: id, kind: kind, sellerId: sellerId || undefined, serviceId: serviceId || undefined, src: campaign() }), keepalive: true }); } catch (_) {}
     }
 
     function visit() { if (!seen('ms_s_visit')) send('visit'); }
@@ -81,4 +91,5 @@
         var tries2 = 0, t2 = setInterval(function () { tries2++; hook(); if ((window.StoresManager && window.StoresManager.openStore.__tracked && window.ServicesManager && window.ServicesManager.openServiceDetail.__tracked) || tries2 > 40) clearInterval(t2); }, 500);
     }
     if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
+    window.MallTrack = { visit: visit, store: store, listing: listing };
 })();

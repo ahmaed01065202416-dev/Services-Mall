@@ -17,7 +17,7 @@
  * Actions (POST JSON):  track (public, token optional) · sellerReport · adminReport · lookup (admin)
  */
 import { verifyIdToken, fsGet, fsSet, fsQuery, fsCount, fsCommit } from '../_shared/gcp.js';
-import { dayKey, dayMinus, recordDay, retention, visitorSplit, customerStats, compareStores, funnel } from '../_shared/analytics.js';
+import { dayKey, dayMinus, recordDay, retention, visitorSplit, customerStats, compareStores, funnel, cleanSrc } from '../_shared/analytics.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
 const safeId = (v) => { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_-]{1,128}$/.test(s) ? s : null; };
@@ -63,11 +63,21 @@ async function handleTrack(body, env, CORS, auth, ip) {
     const v = await fsGet(env, `visitors/${vid}`).catch(() => null);
     const rec = recordDay(v && v.days, today);
     const uid = (auth && auth.uid) || (v && v.uid) || '';
-    if (rec.isNewDay || (auth && (!v || v.uid !== auth.uid))) {
+    // campaign attribution, first touch only: the campaign name in the landing URL is kept on the visitor (never overwritten)
+    const src = cleanSrc(body.src), newCampaign = !!src && !(v && v.campaign);
+    if (rec.isNewDay || newCampaign || (auth && (!v || v.uid !== auth.uid))) {
         await fsSet(env, `visitors/${vid}`, {
             firstDay: (v && v.firstDay) || today, lastDay: today, days: rec.days, uid, hasUid: !!uid, updatedAt: new Date(),
             ...(v ? {} : { createdAt: new Date() }),
+            ...(newCampaign ? { campaign: src.c, campaignSource: src.s, campaignMedium: src.m } : {}),
         }, true);
+    }
+    const campaign = (v && v.campaign) || (src && src.c) || '';
+    const newAccount = !!(auth && campaign && !(v && v.uid) && !(v && v.campaignAccount));     // first time this campaign visitor is linked to an account
+    if (newCampaign || newAccount) {
+        await fsCommit(env, [counterWrite(env, `campaign_daily/${today}_${campaign}`, { day: today, campaign },
+            [...(newCampaign ? [incr('visitors')] : []), ...(newAccount ? [incr('accounts')] : [])])]).catch((e) => console.warn('[analytics] campaign', e.message));
+        if (newAccount) await fsSet(env, `visitors/${vid}`, { campaignAccount: true }, true).catch(() => {});
     }
     if (rec.isNewDay) {
         await fsCommit(env, [counterWrite(env, `analytics_daily/${today}`, { day: today },

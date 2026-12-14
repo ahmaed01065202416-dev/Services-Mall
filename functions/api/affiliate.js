@@ -169,17 +169,38 @@ function hostOk(h) {
 }
 const decodeEnt = t => String(t || '').replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (_, e) => { e = e.toLowerCase(); if (e[0] === '#') { const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ' '; } return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' })[e] || ' '; });
 const stripTags = t => decodeEnt(String(t || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
-async function getText(url, env) {
+// Every hop of a request to a marketer-supplied address is checked (https + public host), redirects are followed by hand, and
+// the body is read with a hard size cap — a huge or endless response can no longer exhaust the Worker's memory.
+async function safeFetch(url, init, maxHops = 5) {
     let cur = url;
-    for (let hop = 0; hop < 6; hop++) {
+    for (let hop = 0; hop <= maxHops; hop++) {
         const u = new URL(cur);
         if (u.protocol !== 'https:' || !hostOk(u.hostname)) throw err(400, 'الرابط ده مش مسموح');
-        const res = await fetch(u.toString(), { redirect: 'manual', headers: { 'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'ar-EG,ar;q=0.9,en;q=0.8' }, signal: AbortSignal.timeout(8000) });
+        const res = await fetch(u.toString(), { ...init, redirect: 'manual' });
         if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { cur = new URL(res.headers.get('location'), u).toString(); continue; }
-        const buf = await res.arrayBuffer();
-        return { status: res.status, finalUrl: u.toString(), html: new TextDecoder('utf-8').decode(buf.byteLength > 3e6 ? buf.slice(0, 3e6) : buf) };
+        return { res, finalUrl: u.toString() };
     }
     throw err(400, 'الرابط بيحوّل كتير — جرّب الرابط الأصلي');
+}
+// → { bytes, truncated } ; reads at most `max` bytes
+async function readCapped(res, max) {
+    const len = Number(res.headers.get('content-length') || 0);
+    if (!res.body) { const all = new Uint8Array(await res.arrayBuffer()); return { bytes: all.subarray(0, max), truncated: all.length > max }; }
+    const reader = res.body.getReader(), chunks = []; let n = 0, truncated = len > max;
+    while (n < max) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value); n += value.length;
+    }
+    if (n >= max) { truncated = true; try { await reader.cancel(); } catch (_) { /* already closed */ } }
+    const out = new Uint8Array(Math.min(n, max)); let off = 0;
+    for (const c of chunks) { const take = c.subarray(0, Math.max(0, out.length - off)); out.set(take, off); off += take.length; if (off >= out.length) break; }
+    return { bytes: out, truncated };
+}
+async function getText(url, env) {
+    const { res, finalUrl } = await safeFetch(url, { headers: { 'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'ar-EG,ar;q=0.9,en;q=0.8' }, signal: AbortSignal.timeout(8000) });
+    const { bytes } = await readCapped(res, 3e6);
+    return { status: res.status, finalUrl, html: new TextDecoder('utf-8').decode(bytes) };
 }
 function metas(html) {
     const out = {};
@@ -231,12 +252,12 @@ async function grabImages(urls) {
     for (const u of urls) {
         if (out.length >= 5 || total > 700000) break;
         try {
-            const x = new URL(u); if (x.protocol !== 'https:' || !hostOk(x.hostname)) continue;
-            const res = await fetch(x.toString(), { headers: { 'User-Agent': UA, 'Accept': 'image/*' }, signal: AbortSignal.timeout(6000) });
+            const { res } = await safeFetch(u, { headers: { 'User-Agent': UA, 'Accept': 'image/*' }, signal: AbortSignal.timeout(6000) }, 3);
             const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
             if (!res.ok || !/^image\/(jpeg|png|webp)$/.test(ct)) continue;
-            const buf = await res.arrayBuffer(); if (buf.byteLength < 2000 || buf.byteLength > 330000) continue;
-            const d = `data:${ct};base64,${toB64(buf)}`; if (total + d.length > 800000) continue;
+            const { bytes, truncated } = await readCapped(res, 330001);
+            if (truncated || bytes.byteLength < 2000 || bytes.byteLength > 330000) continue;
+            const d = `data:${ct};base64,${toB64(bytes)}`; if (total + d.length > 800000) continue;
             out.push(d); total += d.length;
         } catch (_) { /* skip this image */ }
     }

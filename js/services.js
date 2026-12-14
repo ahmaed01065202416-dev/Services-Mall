@@ -145,6 +145,9 @@
         },
 
         // ── Load All Services ─────────────────────────────────────────────────
+        /** Forget the loaded list so the next visit to the page fetches again (called after the user's own create / edit / delete). */
+        invalidate() { _loadedKey = '\u0000'; },
+
         async loadServices(reset = true) {
             if (_loading) { if (reset) _pendingReload = true; return; }
             _loading = true;
@@ -863,7 +866,7 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                           </div>
                         </div>
                       </div>
-                      <div class="px-6 pb-4 -mt-2 text-center"><button type="button" data-on-click="ServicesManager.reportListing('${escapeHtml(s.id)}')" class="text-xs text-red-600 hover:text-red-700 font-bold underline"><i class="fa-solid fa-flag me-1"></i>${AppState.language === 'en' ? 'Report a violation' : 'إبلاغ عن مخالفة'}</button> <a href="/content-policy/" target="_blank" class="text-xs text-gray-400 underline ms-2">${AppState.language === 'en' ? 'Content policy' : 'سياسة المحتوى'}</a>${(AppState.currentUser && AppState.currentUser.role === 'admin' && AppState.currentUser.uid !== s.sellerId) ? ` <button type="button" data-on-click="ModerationUI.open('${escapeHtml(s.id)}', ${escapeHtml(JSON.stringify(s.title || ''))})" class="text-xs text-red-700 font-bold underline ms-2"><i class="fa-solid fa-ban me-1"></i>${AppState.language === 'en' ? 'Remove listing' : 'إزالة الإعلان'}</button>` : ''}</div>
+                      <div class="px-6 pb-4 -mt-2 text-center"><button type="button" data-on-click="ServicesManager.reportListing('${escapeHtml(s.id)}')" class="text-xs text-red-600 hover:text-red-700 font-bold underline"><i class="fa-solid fa-flag me-1"></i>${AppState.language === 'en' ? 'Report a violation' : 'إبلاغ عن مخالفة'}</button> <a href="/content-policy/" target="_blank" rel="noopener noreferrer" class="text-xs text-gray-400 underline ms-2">${AppState.language === 'en' ? 'Content policy' : 'سياسة المحتوى'}</a>${(AppState.currentUser && AppState.currentUser.role === 'admin' && AppState.currentUser.uid !== s.sellerId) ? ` <button type="button" data-on-click="ModerationUI.open('${escapeHtml(s.id)}', ${escapeHtml(JSON.stringify(s.title || ''))})" class="text-xs text-red-700 font-bold underline ms-2"><i class="fa-solid fa-ban me-1"></i>${AppState.language === 'en' ? 'Remove listing' : 'إزالة الإعلان'}</button>` : ''}</div>
                     </div>`;
                     modal.insertAdjacentHTML('beforeend', '<div id="serviceReviewsHost"></div>');
                     openModal('serviceModal');
@@ -1185,7 +1188,7 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                       <div id="svcCustomFieldsContainer" class="space-y-2"></div>
                     </div>
 
-                    <div class="bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl p-3 mb-4"><i class="fa-solid fa-shield-halved me-1"></i>${isAr?'ممنوع نشر صور أو نصوص عارية أو جنسية أو عنيفة أو مخدرات أو أسلحة. الصور بتتفحص تلقائياً والمخالفة بتوقف الإعلان والحساب.':'Nudity, sexual, violent content, drugs and weapons are not allowed. Images are scanned automatically.'} <a href="/content-policy/" target="_blank" class="underline font-bold">${isAr?'سياسة المحتوى':'Content policy'}</a></div>
+                    <div class="bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl p-3 mb-4"><i class="fa-solid fa-shield-halved me-1"></i>${isAr?'ممنوع نشر صور أو نصوص عارية أو جنسية أو عنيفة أو مخدرات أو أسلحة. الصور بتتفحص تلقائياً والمخالفة بتوقف الإعلان والحساب.':'Nudity, sexual, violent content, drugs and weapons are not allowed. Images are scanned automatically.'} <a href="/content-policy/" target="_blank" rel="noopener noreferrer" class="underline font-bold">${isAr?'سياسة المحتوى':'Content policy'}</a></div>
                     <div>
                       <label class="block text-sm font-bold text-gray-700 mb-2">${isAr?'شروطك وملاحظاتك على الطلب (اختياري)':"Your order rules/notes (optional)"}</label>
                       <textarea id="svcOrderRules" rows="3" class="form-input" maxlength="1000"
@@ -1295,7 +1298,7 @@ ${[0,3,7,14,30].map(v => `<button type="button" data-on-click="document.getEleme
 
                 </div>
 
-                <p class="text-xs text-gray-500 text-center mb-3">${isAr ? 'بنشرك الإعلان فأنت توافق على <a href="/content-policy/" target="_blank" class="underline">سياسة المحتوى</a>. الإعلانات المخالفة تُخفى أو تُزال مع إشعارك بالسبب.' : 'By publishing you agree to the <a href="/content-policy/" target="_blank" class="underline">Content Policy</a>. Violating listings are hidden or removed and you are told why.'}</p>
+                <p class="text-xs text-gray-500 text-center mb-3">${isAr ? 'بنشرك الإعلان فأنت توافق على <a href="/content-policy/" target="_blank" rel="noopener noreferrer" class="underline">سياسة المحتوى</a>. الإعلانات المخالفة تُخفى أو تُزال مع إشعارك بالسبب.' : 'By publishing you agree to the <a href="/content-policy/" target="_blank" rel="noopener noreferrer" class="underline">Content Policy</a>. Violating listings are hidden or removed and you are told why.'}</p>
                 <button type="submit" class="btn-primary w-full py-5 text-lg">
                   <i class="fa-solid fa-plus me-2"></i>${isEdit ? (isAr?'حفظ التعديلات':'Save Changes') : (isAr?'نشر الإعلان':'Publish Listing')}
                 </button>
@@ -1746,6 +1749,7 @@ data.returnDays = Math.max(0, Math.min(90, Math.round(parseFloat(document.getEle
                     // server/trust data now — never touched here.
                     if (listingType === 'product') data.digitalDelivery = window.firebase.firestore.FieldValue.delete();   // drop a legacy public copy
                     await window.db.collection(COLLECTIONS.SERVICES).doc(editId).update(data);
+                    if (window.freshenAfterWrite) window.freshenAfterWrite({ listingId: editId, category: data.category });
                     if (listingType === 'product' && digitalDelivery) {
                         await window.db.collection(COLLECTIONS.SERVICES).doc(editId).collection('private').doc('delivery')
                             .set({ value: digitalDelivery, sellerId: user.uid, updatedAt: serverTimestamp() });
@@ -1762,6 +1766,7 @@ data.returnDays = Math.max(0, Math.min(90, Math.round(parseFloat(document.getEle
                     data.views         = 0;           // ← SellerDash reads this field
                     data.createdAt     = serverTimestamp();
                     const newRef = await window.db.collection(COLLECTIONS.SERVICES).add(data);
+                    if (window.freshenAfterWrite) window.freshenAfterWrite({ listingId: newRef.id, category: data.category });
                     if (listingType === 'product' && digitalDelivery) {
                         try {
                             await newRef.collection('private').doc('delivery').set({ value: digitalDelivery, sellerId: user.uid, updatedAt: serverTimestamp() });

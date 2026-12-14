@@ -19,7 +19,7 @@
  *  6. Runtime cache is capped (it used to grow without limit); Range requests (audio/video) are not touched.
  *  7. A 5xx from the origin falls back to the cached copy when we have one (stale-if-error).
  */
-const LOCAL_CACHE = 'mall-local-v3.62-v44'; // bump on every release: old caches are deleted on activate
+const LOCAL_CACHE = 'mall-local-v3.63-v46'; // bump on every release: old caches are deleted on activate
 
 const LOCAL_ASSETS = [
   '/index.html',
@@ -35,7 +35,7 @@ const LOCAL_ASSETS = [
   '/icons/logo-mark-128.webp',
   '/icons/icon.svg',
   '/css/bundle-base.css?v=07065f75',
-  '/css/bundle-mall.css?v=d96faadc',
+  '/css/bundle-mall.css?v=a6c50b11',
   '/css/tailwind.css',
   '/css/mall-theme.css',
   '/css/mall-home.css',

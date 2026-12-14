@@ -74,6 +74,7 @@ export async function onRequest(context) {
             case 'adminGrant': return await adminGrant(body, env, CORS, auth);
             case 'adminStop':  return await adminStop(body, env, CORS, auth);
             case 'purge':      return await purgeAfterDelete(body, env, CORS, request);
+            case 'purgeFeed':  return await purgeAfterWrite(body, env, CORS, request, auth);
             default: return json(400, CORS, { error: 'Unknown action' });
         }
     } catch (err) {
@@ -99,6 +100,13 @@ async function buyPlan(body, env, CORS, auth) {
     const days = Math.max(1, Number(plan.days) || 0), price = Math.max(0, Number(plan.price) || 0);
     if (!days) return json(400, CORS, { error: 'الباقة غير مضبوطة' });
 
+    // A free package is a once-per-period gift. Without this a seller could call buyPlan in a loop and stack featured days
+    // for ever (every call extends featuredUntil). Claim atomically (updateTime precondition) so parallel calls can't both pass.
+    if (price <= 0) {
+        if (toMs(store.lastFreeClaimAt) + days * DAY > Date.now()) return json(409, CORS, { error: `الباقة المجانية بتتاخد مرة واحدة كل ${days} يوم` });
+        try { await fsCommit(env, [writeUpdate(env, `stores/${storeId}`, { lastFreeClaimAt: new Date() }, { updateTime: store._updateTime })]); }
+        catch (_) { return json(409, CORS, { error: 'حصل تضارب — جرّب تاني' }); }
+    }
     const subId = crypto.randomUUID();
     const base = { sellerId: auth.uid, storeId, storeName: store.name || '', planId, planName: plan.nameAr || '', days, price, rank: Number(plan.rank) || 0,
         status: price > 0 ? 'pending_payment' : 'active', createdAt: new Date() };
@@ -183,13 +191,43 @@ async function adminGrant(body, env, CORS, auth) {
 // After a store is deleted the public home feed (edge-cached 5 min) would keep listing it. The client calls this right after
 // its delete succeeded. SAFE BY CONSTRUCTION: it only purges when the store document is really gone, so it can never be used
 // to force-refresh a live store, and it only touches the three public feed URLs.
+const _purge = { t: 0 };
 async function purgeAfterDelete(body, env, CORS, request) {
     const storeId = safeId(body.storeId);
     if (!storeId) return json(400, CORS, { error: 'storeId مطلوب' });
+    // any id of a store that does not exist "passes" the check below, so this must be throttled: otherwise a logged-in user could
+    // purge the cached home feed in a loop and push every visitor to Firestore (daily quota). At most one purge per 30 s per isolate;
+    // the feed cache lives 5 minutes anyway.
+    if (Date.now() - _purge.t < 30000) return json(200, CORS, { success: true, purged: false, throttled: true });
     if (await fsGet(env, `stores/${storeId}`)) return json(409, CORS, { error: 'المتجر لسه موجود' });
+    _purge.t = Date.now();
     const origin = new URL(request.url).origin;
     const purged = await purgeEdge(['bundle', 'stores', 'services', 'products'].map(s => `${origin}/api/home-feed?section=${s}`));
     return json(200, CORS, { success: true, purged });
+}
+
+// After a listing/store is created, edited, paused or deleted, the cached public copies (home feed, listing pages, the item's own page)
+// would keep showing the OLD version until their short TTL ends. The client calls this right after its write succeeded.
+// It only INVALIDATES cache entries (nothing is read or written in Firestore, no data comes back), needs a login, and is throttled
+// per user (8 s) and per isolate (20 / min) so it cannot be used to push every visitor to Firestore.
+const _pf = { users: new Map(), win: 0, n: 0 };
+const CAT_RE = /^[a-z0-9_-]{1,40}$/i;
+async function purgeAfterWrite(body, env, CORS, request, auth) {
+    const now = Date.now();
+    if (now - _pf.win > 60000) { _pf.win = now; _pf.n = 0; }
+    const last = _pf.users.get(auth.uid) || 0;
+    if (now - last < 8000 || _pf.n >= 20) return json(200, CORS, { success: true, purged: 0, throttled: true });
+    if (_pf.users.size > 2000) _pf.users.clear();
+    _pf.users.set(auth.uid, now); _pf.n++;
+    const origin = new URL(request.url).origin;
+    const urls = ['bundle', 'stores', 'services', 'products'].map(s => `${origin}/api/home-feed?section=${s}`);
+    urls.push(`${origin}/`, `${origin}/products`, `${origin}/services`, `${origin}/api/services-list`, `${origin}/api/services-list?type=product`, `${origin}/api/services-list?type=service`);
+    const listingId = safeId(body.listingId), storeId = safeId(body.storeId);
+    const cat = CAT_RE.test(String(body.category || '')) ? String(body.category) : '';
+    if (listingId) urls.push(`${origin}/service/${encodeURIComponent(listingId)}`);
+    if (storeId) urls.push(`${origin}/s/${encodeURIComponent(storeId)}`);
+    if (cat) urls.push(`${origin}/api/services-list?cat=${encodeURIComponent(cat)}`, `${origin}/api/services-list?cat=${encodeURIComponent(cat)}&type=product`, `${origin}/api/services-list?cat=${encodeURIComponent(cat)}&type=service`, `${origin}/c/${encodeURIComponent(cat)}`);
+    return json(200, CORS, { success: true, purged: await purgeEdge(urls) });
 }
 
 async function adminStop(body, env, CORS, auth) {

@@ -116,7 +116,7 @@
         _TTL: 60000,
         _cacheGet(k) { try { const o = JSON.parse(sessionStorage.getItem('stc_' + k) || 'null'); return o && Date.now() - o.t < this._TTL ? o.v : null; } catch (_) { return null; } },
         _cacheSet(k, v) { try { sessionStorage.setItem('stc_' + k, JSON.stringify({ t: Date.now(), v })); } catch (_) {} },
-        _cacheBust() { try { Object.keys(sessionStorage).filter(k => k.startsWith('stc_')).forEach(k => sessionStorage.removeItem(k)); } catch (_) {} },
+        _cacheBust(o) { try { Object.keys(sessionStorage).filter(k => k.startsWith('stc_')).forEach(k => sessionStorage.removeItem(k)); } catch (_) {} if (window.freshenAfterWrite) window.freshenAfterWrite(o); },
         // Stores deleted from THIS browser stay hidden for 30 min even if a cached feed (edge cache, up to ~5 min) still lists them.
         _deletedSet() { try { const o = JSON.parse(localStorage.getItem('mall_deleted_stores') || '{}'), now = Date.now(), out = {}; Object.keys(o).forEach(k => { if (now - o[k] < 1800000) out[k] = o[k]; }); return out; } catch (_) { return {}; } },
         _markDeleted(id) { try { const o = this._deletedSet(); o[id] = Date.now(); localStorage.setItem('mall_deleted_stores', JSON.stringify(o)); } catch (_) {} },
@@ -782,7 +782,7 @@
         },
         addProduct(type) { AppState.pendingStoreId = this._D.cur; ServicesManager.openAddServiceForm(type); },
         async toggleListing(id, isOn) {
-            try { await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ active: !isOn, status: isOn ? 'paused' : 'active', updatedAt: serverTimestamp() }); await this._reloadDash(); this._renderDash(); }
+            try { await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ active: !isOn, status: isOn ? 'paused' : 'active', updatedAt: serverTimestamp() }); this._cacheBust({ listingId: id }); await this._reloadDash(); this._renderDash(); }
             catch (e) { showToast(e.message, 'error'); }
         },
         // ── display order inside the store ──
@@ -792,7 +792,7 @@
             catch (e) { showToast(e.message, 'error'); }
         },
         async togglePin(id, isPinned) {
-            try { await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ storePin: !isPinned, updatedAt: serverTimestamp() }); const x = this._D.listings.find(l => l.id === id); if (x) x.storePin = !isPinned; this._cacheBust(); this._renderDash(); }
+            try { await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ storePin: !isPinned, updatedAt: serverTimestamp() }); const x = this._D.listings.find(l => l.id === id); if (x) x.storePin = !isPinned; this._cacheBust({ listingId: id }); this._renderDash(); }
             catch (e) { showToast(e.message, 'error'); }
         },
         // Moves one listing up (-1) / down (+1) and switches the store to manual mode so the order is kept.
@@ -810,7 +810,7 @@
             } catch (e) { showToast(e.message, 'error'); }
         },
         async moveListing(id, storeId) {
-            try { await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ storeId, updatedAt: serverTimestamp() }); showToast(isAr() ? '✅ تم النقل' : '✅ Moved', 'success'); await this._reloadDash(); this._renderDash(); }
+            try { await window.db.collection(COLLECTIONS.SERVICES).doc(id).update({ storeId, updatedAt: serverTimestamp() }); this._cacheBust({ listingId: id, storeId }); showToast(isAr() ? '✅ تم النقل' : '✅ Moved', 'success'); await this._reloadDash(); this._renderDash(); }
             catch (e) { showToast(e.message, 'error'); }
         },
 

@@ -140,8 +140,9 @@ async function importProduct(body, env, auth) {
     if (title.length < 3) throw err(400, 'عنوان غير صالح');
     if (LEAK.test(title)) throw err(400, 'ممنوع وضع بيانات تواصل في العنوان');
 
-    const mine = await fsQuery(env, { from: [{ collectionId: 'services' }], where: eq('sellerId', auth.uid), limit: 1000 });
-    if (mine.some(s => s.supplierProductId === spId)) throw err(409, 'انت مستورد المنتج ده قبل كده');
+    // a targeted lookup (it used to read up to 1000 of the seller's listings — a Firestore read each — just to look for one)
+    const already = await fsQuery(env, { from: [{ collectionId: 'services' }], where: { compositeFilter: { op: 'AND', filters: [eq('sellerId', auth.uid), eq('supplierProductId', spId)] } }, limit: 1 });
+    if (already.length) throw err(409, 'انت مستورد المنتج ده قبل كده');
 
     const id = 'ds_' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
     await fsCreate(env, 'services', {

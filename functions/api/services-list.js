@@ -110,11 +110,11 @@ async function handle(context) {
         const body = pageBody(page.docs);
         body.items = await applyStoreIdentity(env, body.items);
         body.next = page.next; body.hasMore = page.hasMore;
-        return new Response(JSON.stringify({ success: true, ...body }), { status: 200, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=60' } });
+        return new Response(JSON.stringify({ success: true, ...body }), { status: 200, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=0, s-maxage=60' } });
     } catch (err) {
         console.error('[services-list]', err && err.message);
         return fail(500, 'listing unavailable');
     }
 }
 
-export const onRequest = (context) => edgeCached(context, { params: ['cursor', 'type', 'cat'], cap: 300, ttl: 180, swr: 900, limit: 60 }, () => handle(context));
+export const onRequest = (context) => edgeCached(context, { params: ['cursor', 'type', 'cat'], cap: 120, ttl: 120, swr: 180, limit: 60 }, () => handle(context));

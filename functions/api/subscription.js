@@ -33,7 +33,7 @@
  * Route: /api/subscription
  * ============================================================================
  */
-import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeCreate } from '../_shared/gcp.js';
+import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeCreate, writeUpdate } from '../_shared/gcp.js';
 import { hmacHex, timingSafeEqual } from './payment.js';
 
 import { tfetch } from '../_shared/tfetch.js';
@@ -60,6 +60,8 @@ async function apiPost(url, body, headers = {}) {
 async function handleSubscribe(body, env, CORS, auth) {
     const serviceId = safeId(body.serviceId);
     if (!serviceId) return json(400, CORS, { error: 'serviceId مطلوب' });
+    // same rule as every other payment entry point (payment.js): a verified e-mail first
+    if (!auth.emailVerified) return json(403, CORS, { error: 'لازم تفعّل بريدك الإلكتروني الأول — تحقق من صندوق الوارد بتاعك', code: 'EMAIL_NOT_VERIFIED' });
 
     const svc = await fsGet(env, `services/${serviceId}`);
     if (!svc) return json(404, CORS, { error: 'الخدمة غير موجودة' });
@@ -70,6 +72,15 @@ async function handleSubscribe(body, env, CORS, auth) {
 
     const amount = Number(svc.price) || 0;
     if (amount <= 0) return json(400, CORS, { error: 'سعر غير صالح' });
+
+    // no second subscription to the same service while one is running, and no flood of unpaid invoices (each call opens a gateway invoice)
+    const mine = await fsQuery(env, { from: [{ collectionId: 'subscriptions' }], where: { compositeFilter: { op: 'AND', filters: [
+        { fieldFilter: { field: { fieldPath: 'buyerId' }, op: 'EQUAL', value: { stringValue: auth.uid } } },
+        { fieldFilter: { field: { fieldPath: 'serviceId' }, op: 'EQUAL', value: { stringValue: serviceId } } }] } }, limit: 20 }).catch(() => []);
+    if (mine.some((s) => s.status === 'active' || s.status === 'payment_failed')) return json(409, CORS, { error: 'انت مشترك في الخدمة دي بالفعل' });
+    const hourAgo = Date.now() - 3600000;
+    const recentPending = mine.filter((s) => s.status === 'pending_first_payment' && (Date.parse(s.createdAt) || 0) > hourAgo).length;
+    if (recentPending >= 3) return json(429, CORS, { error: 'عندك محاولات اشتراك لسه مدفوعتش — كمّل واحدة منها أو استنى ساعة' });
 
     const subId = crypto.randomUUID();
     await fsCreate(env, 'subscriptions', {
@@ -95,6 +106,8 @@ async function handleSubscribe(body, env, CORS, auth) {
     }
 
     const base = env.FAWATERAK_BASE_URL || 'https://app.fawaterk.com';
+    // ALLOWED_ORIGINS can list several origins (comma separated) — a redirect must use ONE
+    const site = String(env.SITE_URL || (env.ALLOWED_ORIGINS || '').split(',')[0] || '').trim().replace(/\/+$/, '');
     const user = await fsGet(env, `users/${auth.uid}`).catch(() => ({}));
     // ⚠️ CHANGED (privacy audit): phone now lives in users/{uid}/private/contact,
     // not on the main doc — see firestore.rules and js/auth.js. Falls back to
@@ -120,9 +133,9 @@ async function handleSubscribe(body, env, CORS, auth) {
         cartItems: [{ name: `اشتراك شهري: ${svc.title || ''}`, price: amount, quantity: 1 }],
         payLoad: { subscriptionId: subId },
         redirectionUrls: {
-            successUrl: `${env.ALLOWED_ORIGINS}?subscription_success=true&sub_id=${subId}#wallet`,
-            failUrl:    `${env.ALLOWED_ORIGINS}?subscription_success=false&sub_id=${subId}#wallet`,
-            webhookUrl: `${env.SITE_URL || env.ALLOWED_ORIGINS}/api/fawaterak-webhook`,
+            successUrl: `${site}/?subscription_success=true&sub_id=${subId}#wallet`,
+            failUrl:    `${site}/?subscription_success=false&sub_id=${subId}#wallet`,
+            webhookUrl: `${site}/api/fawaterak-webhook`,
         },
     }, { Authorization: `Bearer ${env.FAWATERAK_API_KEY}` });
 
@@ -193,7 +206,9 @@ async function handleChargeDue(env, CORS) {
             compositeFilter: {
                 op: 'AND',
                 filters: [
-                    { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'active' } } },
+                    // 'payment_failed' must stay in the run: it used to be left out, so a failed renewal was never retried and
+                    // the "3 failed attempts → cancel" rule below could never be reached.
+                    { fieldFilter: { field: { fieldPath: 'status' }, op: 'IN', value: { arrayValue: { values: [{ stringValue: 'active' }, { stringValue: 'payment_failed' }] } } } },
                     { fieldFilter: { field: { fieldPath: 'nextBillingDate' }, op: 'LESS_THAN_OR_EQUAL', value: { timestampValue: now.toISOString() } } },
                 ],
             },
@@ -209,6 +224,12 @@ async function handleChargeDue(env, CORS) {
                 await fsSet(env, `subscriptions/${sub.id}`, { nextBillingDate: new Date(Date.now() + 30 * 86400000) }, true);
                 continue;
             }
+            // CLAIM this billing cycle before touching the card: push nextBillingDate forward with an updateTime precondition.
+            // A concurrent/retried cron run then finds nothing due (or loses the precondition) → the card is never charged twice
+            // for one cycle, even if a write after the charge fails.
+            try {
+                await fsCommit(env, [writeUpdate(env, `subscriptions/${sub.id}`, { nextBillingDate: new Date(Date.now() + 30 * 86400000), billingClaimedAt: now }, { updateTime: sub._updateTime })]);
+            } catch (_) { results.push({ id: sub.id, skipped: 'claimed_by_another_run' }); continue; }
             const signature = await hmacHex(env.FAWATERAK_API_KEY,
                 `customerUniqueId=${sub.buyerId}&customerCardToken=${sub.customerToken}`, 'SHA-256');
             const resp = await apiPost(`${base}/api/v2/createTokenizationPayRequest`, {
@@ -218,11 +239,12 @@ async function handleChargeDue(env, CORS) {
 
             if (resp.status === 'success') {
                 const orderId = crypto.randomUUID();
+                try {
                 await fsCommit(env, [
                     writeCreate(env, `orders/${orderId}`, {
                         serviceId: sub.serviceId, serviceTitle: sub.title,
                         buyerId: sub.buyerId, sellerId: sub.sellerId,
-                        price: sub.amount, status: 'payment_held', paymentMethod: 'fawaterak_recurring',
+                        price: sub.amount, status: 'payment_held', paymentMethod: 'fawaterak_recurring', paymentStatus: 'paid', currency: 'EGP',
                         subscriptionId: sub.id, escrowHeld: true, escrowAmount: sub.amount,
                         chatEnabled: true, filesEnabled: true,
                         deliveryDeadline: new Date(Date.now() + 3 * 86400000).toISOString(),
@@ -233,16 +255,23 @@ async function handleChargeDue(env, CORS) {
                         status: 'held', method: 'fawaterak_recurring', currency: 'EGP', createdAt: new Date(),
                     }),
                 ]);
-                await fsSet(env, `subscriptions/${sub.id}`, {
-                    nextBillingDate: new Date(Date.now() + 30 * 86400000), failedAttempts: 0, lastOrderId: orderId,
-                }, true);
+                } catch (orderErr) {
+                    // the card WAS charged but the order/escrow could not be written: never silent — tell the admin to fix it by hand
+                    console.error('[Subscription] CHARGED but order creation failed for', sub.id, orderErr.message);
+                    await fsCreate(env, 'notifications', { userId: 'ADMIN', type: 'subscription_charge_unrecorded', title: '🚨 اشتراك اتخصم من غير ما الطلب يتسجّل',
+                        message: `اشتراك ${sub.id} (${sub.amount} جنيه) اتخصم بنجاح لكن الطلب/الضمان ما اتسجلوش — سجّلهم يدوياً.`, read: false, createdAt: new Date() }).catch(() => {});
+                    results.push({ id: sub.id, ok: false, chargedButUnrecorded: true });
+                    continue;
+                }
+                await fsSet(env, `subscriptions/${sub.id}`, { failedAttempts: 0, status: 'active', lastOrderId: orderId }, true);
                 results.push({ id: sub.id, ok: true, orderId });
             } else {
                 const failedAttempts = (sub.failedAttempts || 0) + 1;
                 const cancelled = failedAttempts >= 3;
                 await fsSet(env, `subscriptions/${sub.id}`, {
                     failedAttempts, status: cancelled ? 'cancelled' : 'payment_failed',
-                    lastError: resp.message || 'charge failed',
+                    nextBillingDate: new Date(Date.now() + 86400000),   // retry tomorrow (the cycle was claimed above)
+                    lastError: String(resp.message || 'charge failed').slice(0, 200),
                 }, true);
                 await fsCreate(env, 'notifications', {
                     userId: sub.buyerId, type: 'subscription_payment_failed',

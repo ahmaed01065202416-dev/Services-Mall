@@ -80,4 +80,4 @@ async function render(context, type) {
 /** Pure (unit-testable): a safe search term (?q=) — max 60 chars, no control characters. */
 export const cleanQuery = (v) => String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 
-export const listingHandler = (type) => (context) => edgeCached(context, { params: ['q'], cap: 300, limit: 40, swr: 1800 }, () => render(context, type));
+export const listingHandler = (type) => (context) => edgeCached(context, { params: ['q'], cap: 120, limit: 40, swr: 180 }, () => render(context, type));

@@ -243,7 +243,7 @@ async function handleCreate(body, env, CORS, auth) {
     const resp = await apiPost(`${env.FAWATERAK_BASE_URL || 'https://app.fawaterk.com'}/api/v2/createInvoiceLink`, {
         cartTotal: price, currency: 'EGP',
         customer: { first_name: nameParts[0] || 'Seller', last_name: nameParts.slice(1).join(' ') || 'N/A', email: user.email || auth.email || '', phone },
-        cartItems: [{ name: `إعلان: ${svc.title || ''} — ${placement.nameAr || placementKey} (${days} يوم)`, price, quantity: 1 }],
+        cartItems: [{ name: `إعلان: ${(svc && svc.title) || (media && media.title) || ''} — ${placement.nameAr || placementKey} (${days} يوم)`, price, quantity: 1 }],
         payLoad: { adId },
         redirectionUrls: {
             successUrl: `${origin}/?ad_payment=success&ad_id=${adId}#seller`,
@@ -273,6 +273,14 @@ async function maybeAutoApprove(env, ad, placement, out) {
 // Called by fawaterak-webhook.js after the signature check passes.
 export async function activateAdPayment(env, adId, invoiceId) {
     const ad = await fsGet(env, `ads/${adId}`);
+    if (ad && ad.status === 'cancelled' && !ad.paid && Number(ad.price) > 0) {
+        // The seller cancelled (or the unpaid request was swept) but the invoice was still paid: the gateway already took the
+        // money, so it must not just disappear — record it and give it back to the seller's wallet like any cancelled paid ad.
+        await fsSet(env, `ads/${adId}`, { paid: true, paidAmount: Number(ad.price) || 0, paidAt: new Date(), invoiceId: String(invoiceId || '') }, true);
+        await refundToWallet(env, { ...ad, id: adId }, await getSettings(env), 'دفع بعد إلغاء الطلب');
+        if (ad.sellerId) await notify(env, ad.sellerId, '↩️ اتدفع إعلان كنت لغيته', 'اتردّ المبلغ لمحفظتك (بعد خصم رسوم البوابة فقط).', { adId });
+        return { refunded: true };
+    }
     if (!ad || ad.status !== 'pending_payment') return { skipped: true };      // idempotent
     await fsSet(env, `ads/${adId}`, { paid: true, paidAmount: Number(ad.price) || 0, paidAt: new Date(), invoiceId: String(invoiceId || ''), status: 'pending_review' }, true);
     const placement = await fsGet(env, `ad_placements/${ad.placementKey}`).catch(() => null);
@@ -394,17 +402,19 @@ async function handleExpireSweep(env, CORS) {
 }
 
 // ── Public: impression / click counters (best-effort, rate limited) ─────────
+// Best-effort per-IP throttle for the public counters, kept in the isolate's memory: the old Firestore-backed limiter spent
+// 2-3 reads/writes per impression just to count requests — on the free plan that alone could eat the daily write quota.
+const _trackHits = new Map();
+function trackAllowed(ip) {
+    const minute = Math.floor(Date.now() / 60000), e = _trackHits.get(ip);
+    if (!e || e.minute !== minute) { if (_trackHits.size > 5000) _trackHits.clear(); _trackHits.set(ip, { minute, count: 1 }); return true; }
+    return ++e.count <= 60;
+}
+
 async function handleTrack(body, env, CORS, request) {
     const adId = safeId(body.adId), field = body.type === 'click' ? 'clicks' : body.type === 'view' ? 'views' : null;
     if (!adId || !field) return json(400, CORS, { error: 'bad request' });
-    const ip = (request.headers.get('cf-connecting-ip') || 'unknown').replace(/[:.]/g, '_');
-    const docId = `adtrack_${ip}_${Math.floor(Date.now() / 60000)}`;
-    try {
-        const rl = await fsGet(env, `rate_limits/${docId}`);
-        if (!rl) await fsCreate(env, 'rate_limits', { count: 1, createdAt: new Date() }, docId).catch(() => {});
-        else if ((rl.count || 0) >= 60) return json(429, CORS, { error: 'slow down' });
-        else await fsCommit(env, [writeIncrement(env, `rate_limits/${docId}`, 'count', 1)]);
-    } catch (_) { /* fail open */ }
+    if (!trackAllowed(request.headers.get('cf-connecting-ip') || 'unknown')) return json(429, CORS, { error: 'slow down' });
     const ad = await fsGet(env, `ads/${adId}`);
     if (!ad || ad.status !== 'active') return json(200, CORS, { ok: false });
     await fsCommit(env, [writeIncrement(env, `ads/${adId}`, field, 1)]);

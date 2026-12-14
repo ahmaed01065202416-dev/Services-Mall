@@ -8,7 +8,7 @@ export async function installFake(payme) {
     const pem = '-----BEGIN PRIVATE KEY-----\n' + Buffer.from(await crypto.subtle.exportKey('pkcs8', kp.privateKey)).toString('base64') + '\n-----END PRIVATE KEY-----';
     const docs = new Map(); let tick = 0;
     const stamp = () => new Date(Date.UTC(2030, 0, 1) + (++tick) * 1000).toISOString();
-    const hooks = { beforeCommit: null, paymeCalls: [] };
+    const hooks = { beforeCommit: null, paymeCalls: [], external: null };   // external(url, init): answers fetches to any other host (e.g. the payment gateway)
     const fsdoc = path => { const d = docs.get(path); return d ? { name: `projects/p/databases/(default)/documents/${path}`, fields: d.fields, updateTime: d.t } : null; };
     const env = { FIREBASE_PROJECT_ID: 'p', FIREBASE_SERVICE_ACCOUNT: JSON.stringify({ client_email: 'sa@x', private_key: pem }), PAYME_URL: 'https://pay.example', PAYME_API_KEY: 'KEY', PAYME_CALLBACK_SECRET: 'cbsec', SITE_URL: 'https://mall.example', ADMIN_UIDS: 'admin1' };
     const js = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
@@ -17,6 +17,7 @@ export async function installFake(payme) {
         if (f.compositeFilter) return f.compositeFilter.filters.every(x => matches(d, x));
         const ff = f.fieldFilter, cur = d.fields[ff.field.fieldPath]; const want = raw(ff.value), have = cur ? raw(cur) : undefined;
         if (ff.op === 'EQUAL') return have === want;
+        if (ff.op === 'IN') return (ff.value.arrayValue.values || []).map(raw).includes(have);
         if (ff.op === 'GREATER_THAN') return Number(have) > Number(want);
         if (ff.op === 'GREATER_THAN_OR_EQUAL') return have !== undefined && String(have) >= String(want);
         if (ff.op === 'LESS_THAN_OR_EQUAL') return have !== undefined && String(have) <= String(want);
@@ -40,8 +41,9 @@ export async function installFake(payme) {
     globalThis.fetch = async (url, init = {}) => {
         url = String(url); const method = (init.method || 'GET').toUpperCase(); let body = null; try { body = init.body ? JSON.parse(init.body) : null; } catch (e) { body = null; }
         if (url.startsWith('https://oauth2.googleapis.com/token')) return js({ access_token: 'T', expires_in: 3600 });
-        if (url.startsWith('https://identitytoolkit.googleapis.com/')) { const t = body.idToken || ''; return js(t.startsWith('tok_') ? { users: [{ localId: t.slice(4), email: t.slice(4) + '@x' }] } : {}); }
+        if (url.startsWith('https://identitytoolkit.googleapis.com/')) { const t = body.idToken || ''; return js(t.startsWith('tok_') ? { users: [{ localId: t.slice(4), email: t.slice(4) + '@x', emailVerified: true }] } : {}); }
         if (url.startsWith('https://pay.example')) { hooks.paymeCalls.push({ url, method, body, headers: init.headers }); return payme(url, method, body, init.headers || {}); }
+        if (!url.startsWith(BASE) && hooks.external) return hooks.external(url, init);
         if (!url.startsWith(BASE)) throw new Error('unexpected fetch ' + url);
         const rest = url.slice(BASE.length);
         if (rest === ':commit') {

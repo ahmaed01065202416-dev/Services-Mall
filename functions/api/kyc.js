@@ -44,6 +44,7 @@
 import { verifyIdToken, fsGet, fsSet, fsQuery, fsCreate } from '../_shared/gcp.js';
 
 const MAX_ATTEMPTS = 5;
+const MAX_BODY_CHARS = 3 * 900000 + 20000;          // 3 photos at the per-photo cap + the text fields
 const MAX_IMG_CHARS = 900000;                      // per photo (data URL length) — well under Firestore's 1 MiB doc limit
 const IMG_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const FILE_KINDS = ['front', 'back', 'selfie'];
@@ -142,7 +143,12 @@ export async function onRequest(context) {
         if (!auth) return json(401, CORS, { error: 'سجّل دخولك الأول' });
 
         let body;
-        try { body = await request.json(); } catch (_) { return json(400, CORS, { error: 'Invalid JSON' }); }
+        try {
+            const raw = await request.text();
+            if (raw.length > MAX_BODY_CHARS) return json(413, CORS, { error: 'الطلب كبير جدًا — صغّر الصور' });
+            body = JSON.parse(raw);
+        } catch (_) { return json(400, CORS, { error: 'Invalid JSON' }); }
+        if (!body || typeof body !== 'object') return json(400, CORS, { error: 'Invalid JSON' });
         const action = String(body.action || '');
         const adminUids = (env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
         const isAdmin = adminUids.includes(auth.uid);
@@ -270,7 +276,8 @@ export async function onRequest(context) {
             if (files[3] && files[3].enc) { try { nationalId = await decryptText(encSecret(env), files[3].enc); } catch (_) { nationalId = ''; } }
             const history = (await fsQuery(env, { from: [{ collectionId: 'kyc_access_log' }],
                 where: { fieldFilter: { field: { fieldPath: 'targetUid' }, op: 'EQUAL', value: { stringValue: uid } } }, limit: 100 }).catch(() => [])) || [];
-            await fsCreate(env, 'kyc_access_log', { adminUid: auth.uid, targetUid: uid, action: logAction, at: new Date() }).catch(() => {});
+            // FAIL CLOSED: no log row → no documents. (A failed log write used to be swallowed and the ID photos were returned anyway.)
+            await fsCreate(env, 'kyc_access_log', { adminUid: auth.uid, targetUid: uid, action: logAction, at: new Date() });
             return {
                 app: publicApp(app), nationalId, nationalIdAvailable: !!nationalId,
                 images: { front: files[0]?.dataUrl || '', back: files[1]?.dataUrl || '', selfie: files[2]?.dataUrl || '' },

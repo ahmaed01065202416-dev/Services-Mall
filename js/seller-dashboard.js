@@ -609,6 +609,7 @@
                 await window.db.collection(COLLECTIONS.SERVICES).doc(serviceId).update({
                     active: newActive, status: newStatus, updatedAt: serverTimestamp()
                 });
+                if (window.freshenAfterWrite) window.freshenAfterWrite({ listingId: serviceId });
                 hideLoading();
                 showToast(newActive ? (isAr?'✅ تم تفعيل الخدمة':'✅ Service activated') : (isAr?'⏸ تم إيقاف الخدمة مؤقتاً':'⏸ Service paused'), 'success');
                 const activeTab = document.querySelector('.sd-tab-btn.active');
@@ -632,6 +633,7 @@
             showLoading(isAr ? 'جاري الحذف...' : 'Deleting...');
             try {
                 await window.db.collection(COLLECTIONS.SERVICES).doc(serviceId).delete();
+                if (window.freshenAfterWrite) window.freshenAfterWrite({ listingId: serviceId });
                 hideLoading();
                 showToast(isAr ? '✅ تم حذف الخدمة' : '✅ Service deleted', 'success');
                 const card = document.querySelector(`[data-service-id="${serviceId}"]`);
