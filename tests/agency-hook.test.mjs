@@ -106,7 +106,7 @@ test('article images: inline + cover from the agent\'s own domain are kept, othe
   assert.equal(f.image.stringValue, mine, 'غلاف من دومين ناشر');
   assert.equal((html.match(/<img /g) || []).length, 1); assert.match(html, /<img src="https:\/\/auto-publisher\.pages\.dev\/img\/a{24}\.jpg" alt="صورة &quot;أولى&quot;" loading="lazy">/);
   assert.ok(!/evil\.example|javascript:|http:\/\/auto/.test(html));
-  const other = await call(art({ slug: 'other-host', title: 'مقال تاني', image_url: 'https://auto-publisher.pages.dev/img/' + 'b'.repeat(24) + '.jpg' }), { e: { ...env, NASHIR_IMAGE_HOSTS: 'my-agent.example' } });
+  await call(art({ slug: 'other-host', title: 'مقال تاني', image_url: 'https://auto-publisher.pages.dev/img/' + 'b'.repeat(24) + '.jpg' }), { e: { ...env, NASHIR_IMAGE_HOSTS: 'my-agent.example' } });
   assert.match(docs.at(-1).raw.image.stringValue, /^https:\/\/images\.unsplash\.com\//, 'NASHIR_IMAGE_HOSTS بيغيّر الدومين المسموح');
 });
 

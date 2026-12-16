@@ -1,5 +1,15 @@
 
   <div class="max-w-7xl mx-auto px-4 py-8">
+    <!-- The admin console renders here (initAdminPage) - it is the main thing on this page -->
+    <div id="adminContent"></div>
+
+    <!-- Articles / AI / SEO tools: collapsed by default so they do not fill the page -->
+    <details id="blogAdminPanel" class="mt-8">
+      <summary class="cursor-pointer bg-white rounded-2xl border border-gray-100 shadow-card p-5 font-black text-gray-900 flex items-center justify-between">
+        <span>المقالات والـ SEO والذكاء الاصطناعي</span>
+        <span class="text-xs text-gray-500 font-bold">اضغط للفتح / الطي</span>
+      </summary>
+      <div class="pt-6">
 
     <!-- Header -->
     <div class="flex items-center justify-between mb-8 flex-wrap gap-4">
@@ -196,5 +206,6 @@
       </div>
     </div>
 
-    <div id="adminContent"></div>
+      </div>
+    </details>
   </div>

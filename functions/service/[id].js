@@ -16,7 +16,11 @@ export function buildServicePage(html, { id, svc, store, related, site }) {
     const title = clip(svc.title || id, 90);
     const isProduct = svc.listingType === 'product';
     const catLabel = isCategory(svc.category) ? CATEGORIES[svc.category] : '';
-    const desc = clip(svc.description || `${title} على ${BRAND}${catLabel ? ' — ' + catLabel : ''}. اطلب مباشرة من التاجر.`, 155);
+    const pageTitle = clip(svc.title || id, 46);   // <title> stays ≤ 60 chars with the brand suffix (Google truncates longer ones)
+    const baseDesc = String(svc.description || '').trim();
+    const descTail = `${catLabel ? catLabel + ' — ' : ''}اطلب على ${BRAND} بأمان وتواصل مباشر مع التاجر.`;
+    // A meta description of 100–160 chars: a short/missing seller description is completed with a neutral tail.
+    const desc = clip(baseDesc.length >= 100 ? baseDesc : (baseDesc ? `${baseDesc} · ${descTail}` : `${title} على ${BRAND}. ${descTail}`), 155);
     const url = `${site}/service/${encodeURIComponent(id)}`;
     const image = imageUrl(site, firstImage(svc), `s=${encodeURIComponent(id)}`, svc._updateTime);
     const storeId = svc.storeId || svc.sellerId;
@@ -43,7 +47,7 @@ export function buildServicePage(html, { id, svc, store, related, site }) {
         + (storeUrl ? `<p><a tabindex="-1" href="/s/${encodeURIComponent(storeId)}">${esc(clip(store.name || '', 70))}</a></p>` : '')
         + (rel ? `<ul>${rel}</ul>` : '') + `<p><a tabindex="-1" href="/">${BRAND}</a></p>`;
     return buildShell(html, {
-        title: `${title} | ${BRAND}`, desc, url, image, ogType: 'website', ld: [ld, bc], seoHtml,
+        title: `${pageTitle} | ${BRAND}`, desc, url, image, ogType: 'website', ld: [ld, bc], seoHtml,
         boot: { k: 'svc', v: String(id) },
     });
 }

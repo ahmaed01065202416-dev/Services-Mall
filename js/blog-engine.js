@@ -262,7 +262,8 @@
       // Increment views
       doc.ref.update({ views: (window.firebase?.firestore?.FieldValue?.increment(1) || (post.views||0)+1) }).catch(()=>{});
 
-      const shareURL = `${window.location.origin}/blog/${post.slug}`;
+      // The slug ends up inside href="…" and an inline handler string: percent-encode the characters that could close either.
+      const shareURL = `${window.location.origin}/blog/${String(post.slug || '').replace(/['"\\<>\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))}`;
       let cleanContent = _sanitize(post.content || '');
       // Optional video (YouTube only, privacy-enhanced embed). The id is regex-validated, so nothing else can reach the iframe src.
       const _ytm = String(post.video || '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/);

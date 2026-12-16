@@ -7,7 +7,7 @@
 import { fsQuery } from '../_shared/gcp.js';
 import { isPublic } from '../_shared/public-listings.js';
 import { CATEGORIES, isCategory } from '../_shared/catalog.js';
-import { BRAND, SAFE_ID, esc, clip, siteUrl, imageUrl, readAsset, notFound, unavailable, htmlResponse, buildShell, cachedPage, eq, and, str, bool } from '../_shared/seo-shell.js';
+import { BRAND, SAFE_ID, esc, clip, siteUrl, readAsset, notFound, unavailable, htmlResponse, buildShell, cachedPage, eq, and, str, bool } from '../_shared/seo-shell.js';
 
 export const REMOVED_CATEGORIES = { seo: '/c/marketing', video: '/c/design' };
 
@@ -16,13 +16,13 @@ export function buildCategoryPage(html, { cat, items, site }) {
     const url = `${site}/c/${cat}`;
     const list = (items || []).filter((x) => SAFE_ID.test(String(x.id || ''))).slice(0, 30);
     const title = `${label} — خدمات ومنتجات ${label} | ${BRAND}`;
-    const desc = clip(`تصفّح ${list.length ? 'أحدث' : ''} خدمات ومنتجات ${label} على ${BRAND}.`.replace('  ', ' '), 155);
+    const desc = clip(`تصفّح ${list.length ? 'أحدث ' : ''}خدمات ومنتجات ${label} على ${BRAND}: أسعار واضحة، تجّار ومقدّمو خدمات في مصر، وتواصل مباشر قبل الطلب.`, 155);
     const ld = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: `${label} | ${BRAND}`, description: desc, url,
         mainEntity: { '@type': 'ItemList', itemListElement: list.map((x, i) => ({ '@type': 'ListItem', position: i + 1, url: `${site}/service/${encodeURIComponent(x.id)}`, name: clip(x.title || '', 90) })) } };
     const bc = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: BRAND, item: site + '/' }, { '@type': 'ListItem', position: 2, name: label, item: url }] };
     const seoHtml = `<h2>${esc(label)}</h2><p>${esc(desc)}</p>${list.length ? `<ul>${list.map((x) => `<li><a tabindex="-1" href="/service/${encodeURIComponent(x.id)}">${esc(clip(x.title || '', 90))}</a></li>`).join('')}</ul>` : ''}<p><a tabindex="-1" href="/">${BRAND}</a></p>`;
     return buildShell(html, {
-        title, desc, url, image: imageUrl(site, list[0] && (list[0].image || (Array.isArray(list[0].images) ? list[0].images[0] : '')), list[0] ? `s=${encodeURIComponent(list[0].id)}` : '', list[0] && list[0]._updateTime),
+        title, desc, url, image: `${site}/icons/og-cover.png`,   // brand card, never the first listing's photo
         ld: [ld, bc], seoHtml, noindex: list.length === 0,
         boot: { k: 'cat', v: String(cat) },
     });

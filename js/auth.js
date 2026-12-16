@@ -364,7 +364,8 @@
             </div>`;
             return;
         }
-        const avatarFallback = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect fill='%230284c7' width='40' height='40' rx='8'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-size='18' font-family='Arial'>${encodeURIComponent((user.displayName||'U')[0].toUpperCase())}</text></svg>`;
+        // Quotes are percent-encoded (%27): the value is reused inside src="…" AND inside the inline onerror="this.src='…'" string.
+        const avatarFallback = `data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 40 40%27><rect fill=%27%230284c7%27 width=%2740%27 height=%2740%27 rx=%278%27/><text x=%2750%25%27 y=%2755%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 fill=%27white%27 font-size=%2718%27 font-family=%27Arial%27>${encodeURIComponent((user.displayName||'U')[0].toUpperCase()).replace(/'/g, '%27')}</text></svg>`;
         container.innerHTML = `
         <div class="max-w-xl mx-auto">
           <h1 class="text-2xl font-black text-gray-900 mb-8">${t('nav.profile')}</h1>

@@ -9,12 +9,11 @@
  */
 import { activeListings, listStores, isProduct, isDigital } from './_shared/public-listings.js';
 import { CATEGORIES, isCategory } from './_shared/catalog.js';
-import { BRAND, SAFE_ID, esc, clip, siteUrl, imageUrl, readAsset, htmlResponse, buildShell, cachedPage } from './_shared/seo-shell.js';
+import { BRAND, SAFE_ID, esc, clip, siteUrl, readAsset, htmlResponse, buildShell, cachedPage } from './_shared/seo-shell.js';
 
-export const HOME_TITLE = 'مول الخدمات | منصة عربية لبيع وشراء المنتجات والخدمات الرقمية في مصر';
+export const HOME_TITLE = 'مول الخدمات | سوق المنتجات والخدمات الرقمية في مصر';
 export const HOME_DESC = 'افتح متجرك أو تسوّق من متاجر موثّقة: منتجات رقمية جاهزة، منتجات مادية، وخدمات تصميم وبرمجة وتسويق. ابدأ البيع مجاناً على مول الخدمات.';
 const N = 12;
-const firstImage = (d) => d.image || (Array.isArray(d.images) ? d.images[0] : '') || '';
 
 /** Pure (unit-testable): the three homepage lists out of the raw documents. */
 export function pickHome(listings, storeLists) {
@@ -49,10 +48,9 @@ export function buildHomePage(html, { listings, storeLists, site }) {
         + (h.stores.length ? `<h2>متاجر على ${esc(BRAND)}</h2><ul>${h.stores.map((s) => `<li><a tabindex="-1" href="/s/${encodeURIComponent(s.id)}">${esc(clip(s.name || '', 70))}</a></li>`).join('')}</ul>` : '')
         + (h.services.length ? `<h2>خدمات رقمية مميزة</h2><ul>${h.services.map(li).join('')}</ul><p><a tabindex="-1" href="/services">كل الخدمات</a></p>` : '')
         + `<p>${Object.keys(CATEGORIES).map((k) => `<a tabindex="-1" href="/c/${k}">${esc(CATEGORIES[k])}</a>`).join(' · ')}</p>`;
-    const cover = h.products[0] || h.services[0];
     return buildShell(html, {
         title: HOME_TITLE, desc: HOME_DESC, url: `${site}/`,
-        image: cover ? imageUrl(site, firstImage(cover), `s=${encodeURIComponent(cover.id)}`, cover._updateTime) : `${site}/icons/og-cover.png`,
+        image: `${site}/icons/og-cover.png`,   // the site link always previews the brand card, never a product photo
         ld, seoHtml, twitterCard: 'summary_large_image',
     });
 }

@@ -859,6 +859,7 @@
 
     // ── Render a single message ───────────────────────────────────────────────
     function _renderMessage(msg, msgId) {
+        const safeMsgId = String(msgId).replace(/[^\w-]/g, '');   // used inside an inline handler string
         const userId     = AppState.currentUser?.uid;
         const isMine     = msg.senderId === userId;
         const isFile     = msg.type === 'file';
@@ -975,7 +976,7 @@
                 <div class="flex items-center gap-1 ${isMine ? 'flex-row-reverse' : ''}">
                   <div class="max-w-xs">${_fileDownloadCard(msg.file)}</div>
                   ${isMine ? `
-                  <button data-on-click="OrderWorkspace.deleteMessage('${msgId}')"
+                  <button data-on-click="OrderWorkspace.deleteMessage('${safeMsgId}')"
                     class="opacity-0 group-hover:opacity-100 transition text-gray-300 hover:text-red-500 w-6 h-6 flex items-center justify-center flex-shrink-0"
                     title="${isAr ? 'حذف' : 'Delete'}"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
                 </div>
@@ -997,7 +998,7 @@
                       loading="lazy" data-style="max-height:200px;object-fit:cover">
                   </a>
                   ${isMine ? `
-                  <button data-on-click="OrderWorkspace.deleteMessage('${msgId}')"
+                  <button data-on-click="OrderWorkspace.deleteMessage('${safeMsgId}')"
                     class="opacity-0 group-hover:opacity-100 transition text-gray-300 hover:text-red-500 w-6 h-6 flex items-center justify-center flex-shrink-0"
                     title="${isAr ? 'حذف' : 'Delete'}"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
                 </div>
@@ -1016,7 +1017,7 @@
                 <p class="text-sm leading-relaxed whitespace-pre-wrap break-words">${_linkify(_escapeHtml(msg.text || ''))}</p>
               </div>
               ${isMine ? `
-              <button data-on-click="OrderWorkspace.deleteMessage('${msgId}')"
+              <button data-on-click="OrderWorkspace.deleteMessage('${safeMsgId}')"
                 class="opacity-0 group-hover:opacity-100 transition text-gray-300 hover:text-red-500 w-6 h-6 flex items-center justify-center flex-shrink-0"
                 title="${isAr ? 'حذف الرسالة' : 'Delete message'}">
                 <i class="fa-solid fa-trash-can text-xs"></i>

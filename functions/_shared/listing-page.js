@@ -9,14 +9,13 @@ import { fsQueryStrict } from './gcp.js';
 import { isHiddenListing } from './public-listings.js';
 import { edgeCached } from './edge-cache.js';
 import { CATEGORIES, isCategory } from './catalog.js';
-import { BRAND, SAFE_ID, esc, clip, siteUrl, imageUrl, readAsset, unavailable, htmlResponse, buildShell } from './seo-shell.js';
+import { BRAND, SAFE_ID, esc, clip, siteUrl, readAsset, unavailable, htmlResponse, buildShell } from './seo-shell.js';
 
 export const LIST_SIZE = 40;
 const COPY = {
     product: { path: '/products', h1: 'المنتجات', title: 'المنتجات — منتجات من متاجر البائعين', other: { path: '/services', label: 'الخدمات' } },
     service: { path: '/services', h1: 'الخدمات', title: 'الخدمات — خدمات من مقدّمي الخدمة', other: { path: '/products', label: 'المنتجات' } },
 };
-const firstImage = (d) => d.image || (Array.isArray(d.images) ? d.images[0] : '') || '';
 
 /** Pure (unit-testable): the listings that belong on this page, newest first (digital products have their own page). */
 export function pickItems(docs, type) {
@@ -45,10 +44,9 @@ export function buildListingPage(html, { type, items, site, q = '' }) {
     const seoHtml = `<h1>${esc(c.h1)}</h1><p>${esc(desc)}</p>${list.length ? `<ul>${list.map(li).join('')}</ul>` : ''}`
         + `<p>${cats.map((k) => `<a tabindex="-1" href="/c/${k}">${esc(CATEGORIES[k])}</a>`).join(' · ')}</p>`
         + `<p><a tabindex="-1" href="${c.other.path}">${esc(c.other.label)}</a> · <a tabindex="-1" href="/">${BRAND}</a></p>`;
-    const cover = list[0];
     return buildShell(html, {
         title: `${c.title} | ${BRAND}`, desc, url,
-        image: imageUrl(site, cover && firstImage(cover), cover ? `s=${encodeURIComponent(cover.id)}` : '', cover && cover._updateTime),
+        image: `${site}/icons/og-cover.png`,   // lists and categories share the brand card, not the first product's photo
         ld: [ld, bc], seoHtml, noindex: list.length === 0 || !!q,   // a search result page is never indexed (canonical stays the plain list)
         boot: q ? { k: 'list', v: type, q } : { k: 'list', v: type },
     });

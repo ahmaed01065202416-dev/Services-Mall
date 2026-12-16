@@ -799,7 +799,13 @@ ${window.ESCROW_ENABLED === true ? `<span class="absolute top-3 start-3 bg-turqu
             setTimeout(() => BlogEngine.renderBlogList('home-blog-grid', { limit: 3 }), 300);
           }
           if (page === 'admin' && AppState.currentUser && AppState.currentUser.role === 'admin') {
-            AdminTools.ensure().then(() => { if (window.AdminAI) AdminAI.loadPosts(); }).catch(() => {});
+            // #adminContent only exists after the admin shell is injected. On the first visit initAdminPage() ran before that and
+            // returned early, so render the dashboard once the shell is in (not again on later visits, when it already rendered).
+            const adminShellMissing = !document.getElementById('adminContent');
+            AdminTools.ensure().then(() => {
+              if (adminShellMissing && typeof window.initAdminPage === 'function') window.initAdminPage();
+              if (window.AdminAI) AdminAI.loadPosts();
+            }).catch(() => {});
           }
         };
 

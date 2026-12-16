@@ -14,7 +14,7 @@ rep(/\/s\/[A-Za-z0-9_-]+/.test(home), '1. homepage HTML contains real store link
 const banned = ['escrow', 'توليد مقال', 'أدوات SEO', 'ملفات 3D', 'بوتات AI', 'فيديو وأنيميشن', 'SEO واستشارات', 'بنك المواضيع'];
 const hit = banned.filter((w) => home.toLowerCase().includes(w.toLowerCase()));
 rep(hit.length === 0, '2. view-source has none of the removed/admin/escrow wording (escrow switch must be OFF)', hit.join(', '));
-rep(/<title>[^<]*منصة عربية لبيع وشراء المنتجات والخدمات الرقمية في مصر/.test(home), 'title is the new marketing title');
+rep(/<title>[^<]*سوق المنتجات والخدمات الرقمية في مصر/.test(home), 'title is the new marketing title');
 rep((home.match(/<h1\b/g) || []).length === 1, 'exactly one <h1>');
 if (owner) rep(!home.includes(owner), '7. owner name is not in the homepage HTML', owner);
 

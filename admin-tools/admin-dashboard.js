@@ -777,10 +777,10 @@
                     <div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-8">
                       <h3 class="text-lg font-black text-gray-900 mb-5">${id?(isAr?'تعديل فئة':'Edit Category'):(isAr?'إضافة فئة':'Add Category')}</h3>
                       <div class="space-y-3">
-                        <div><label class="block text-xs font-bold text-gray-600 mb-1">${isAr?'الاسم عربي':'Name (AR)'}</label><input type="text" id="cat_name_ar" class="form-input w-full" value="${nameAr}"></div>
-                        <div><label class="block text-xs font-bold text-gray-600 mb-1">${isAr?'الاسم إنجليزي':'Name (EN)'}</label><input type="text" id="cat_name_en" class="form-input w-full" value="${nameEn}"></div>
-                        <div><label class="block text-xs font-bold text-gray-600 mb-1">${isAr?'أيقونة (emoji)':'Icon (emoji)'}</label><input type="text" id="cat_icon" class="form-input w-full" value="${icon}" placeholder="💻"></div>
-                        <div><label class="block text-xs font-bold text-gray-600 mb-1">${isAr?'الترتيب':'Order'}</label><input type="number" id="cat_order" class="form-input w-full" value="${order}" min="0"></div>
+                        <div><label class="block text-xs font-bold text-gray-600 mb-1">${isAr?'الاسم عربي':'Name (AR)'}</label><input type="text" id="cat_name_ar" class="form-input w-full" value="${escapeHtml(nameAr)}"></div>
+                        <div><label class="block text-xs font-bold text-gray-600 mb-1">${isAr?'الاسم إنجليزي':'Name (EN)'}</label><input type="text" id="cat_name_en" class="form-input w-full" value="${escapeHtml(nameEn)}"></div>
+                        <div><label class="block text-xs font-bold text-gray-600 mb-1">${isAr?'أيقونة (emoji)':'Icon (emoji)'}</label><input type="text" id="cat_icon" class="form-input w-full" value="${escapeHtml(icon)}" placeholder="💻"></div>
+                        <div><label class="block text-xs font-bold text-gray-600 mb-1">${isAr?'الترتيب':'Order'}</label><input type="number" id="cat_order" class="form-input w-full" value="${Number(order) || 0}" min="0"></div>
                       </div>
                       <div class="flex gap-3 mt-5">
                         <button data-on-click="document.getElementById('catFormModal').remove()" class="btn-secondary flex-1 py-2.5">${t('general.cancel')}</button>
