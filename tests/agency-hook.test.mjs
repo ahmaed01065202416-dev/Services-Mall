@@ -98,6 +98,18 @@ test('validation: short body, missing title, bad slug → 400; Firestore error �
   assert.equal(docs.length, n);
 });
 
+test('article images: inline + cover from the agent\'s own domain are kept, other hosts are dropped', async () => {
+  const mine = 'https://auto-publisher.pages.dev/img/' + 'a'.repeat(24) + '.jpg';
+  const r = await call(art({ slug: 'with-images', title: 'مقال بصور', image_url: mine, body_html: body.replace('<h2>مقدمة</h2>', `<h2>مقدمة</h2><p><img src="${mine}" alt="صورة &quot;أولى&quot;"></p><img src="https://evil.example/t.png"><img src="http://auto-publisher.pages.dev/img/x.jpg"><img src="javascript:alert(1)">`) }));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const f = docs.at(-1).raw, html = f.content.stringValue;
+  assert.equal(f.image.stringValue, mine, 'غلاف من دومين ناشر');
+  assert.equal((html.match(/<img /g) || []).length, 1); assert.match(html, /<img src="https:\/\/auto-publisher\.pages\.dev\/img\/a{24}\.jpg" alt="صورة &quot;أولى&quot;" loading="lazy">/);
+  assert.ok(!/evil\.example|javascript:|http:\/\/auto/.test(html));
+  const other = await call(art({ slug: 'other-host', title: 'مقال تاني', image_url: 'https://auto-publisher.pages.dev/img/' + 'b'.repeat(24) + '.jpg' }), { e: { ...env, NASHIR_IMAGE_HOSTS: 'my-agent.example' } });
+  assert.match(docs.at(-1).raw.image.stringValue, /^https:\/\/images\.unsplash\.com\//, 'NASHIR_IMAGE_HOSTS بيغيّر الدومين المسموح');
+});
+
 test('sanitizeHtml: allow-list only', () => {
   const s = sanitizeHtml('<h2 onclick="x()">عنوان</h2><svg><script>1</script></svg><a href="//evil.example">x</a><a href="/blog/x">داخلي</a><style>*{}</style><p style="x">ن</p>');
   assert.equal(s, '<h2>عنوان</h2><a>x</a><a href="/blog/x">داخلي</a><p>ن</p>');

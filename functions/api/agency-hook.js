@@ -31,6 +31,8 @@ const MAX_SKEW_MS = 10 * 60 * 1000;
 const DEFAULT_IMAGE = 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=1200&q=80';
 // Hosts allowed by the site's CSP `img-src` (a cover from any other host would simply be blocked in the browser).
 const COVER_HOSTS = new Set(['images.unsplash.com', 'images.pexels.com']);
+// ناشر بيولّد صور مجانية ويقدّمها من دومينه: NASHIR_IMAGE_HOSTS (مفصولة بفاصلة)، والافتراضي دومين ناشر. لازم نفس الدومين يكون في img-src بتاع الـ CSP.
+const imageHosts = (env) => new Set([...COVER_HOSTS, ...String(env.NASHIR_IMAGE_HOSTS || 'auto-publisher.pages.dev').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)]);
 
 const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const siteOf = (env) => String(env.SITE_URL || 'https://mall-services.pages.dev').trim().replace(/\/+$/, '');
@@ -54,12 +56,18 @@ const plain = (html) => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&nb
 const httpsUrl = (v) => { try { const u = new URL(String(v || '').trim()); return u.protocol === 'https:' && !u.username && !u.password && u.href.length <= 800 ? u.href : ''; } catch (_) { return ''; } };
 
 // Allow-list sanitizer (defence in depth: blog/index.html also renders through DOMPurify). Only plain article markup survives.
-const OK_TAGS = new Set(['h2', 'h3', 'h4', 'p', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'a', 'blockquote', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'br']);
-export function sanitizeHtml(src) {
+const OK_TAGS = new Set(['h2', 'h3', 'h4', 'p', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'a', 'blockquote', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'br', 'img']);
+export function sanitizeHtml(src, hosts = COVER_HOSTS) {
   let s = String(src || '').replace(/<(script|style|iframe|object|embed|form|svg|math|noscript|template)[\s\S]*?<\/\1\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
   s = s.replace(/<\/?([a-zA-Z][\w-]*)\b([^>]*)>/g, (m, tag, rest) => {
     const t = tag.toLowerCase(), closing = m.startsWith('</');
     if (!OK_TAGS.has(t)) return '';
+    if (t === 'img') {   // صور المقال: https ومن دومينات مسموحة بس (الباقي بيتشال)، وبنعيد كتابة الوسم بسمات آمنة
+      if (closing) return '';
+      const sm = rest.match(/\bsrc\s*=\s*"([^"]*)"|\bsrc\s*=\s*'([^']*)'/i) || [], am = rest.match(/\balt\s*=\s*"([^"]*)"|\balt\s*=\s*'([^']*)'/i) || [];
+      const u = httpsUrl(String(sm[1] ?? sm[2] ?? '').replace(/&amp;/g, '&'));
+      return u && hosts.has(new URL(u).hostname.toLowerCase()) ? `<img src="${esc(u)}" alt="${esc(String(am[1] ?? am[2] ?? '').replace(/&quot;/g, '"').slice(0, 160))}" loading="lazy">` : '';
+    }
     if (closing) return `</${t}>`;
     if (t === 'a') {
       const h = rest.match(/\bhref\s*=\s*"([^"]*)"|\bhref\s*=\s*'([^']*)'/i) || [];
@@ -76,7 +84,7 @@ const validSlug = (s) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s) && s.length >= 3 &
 
 async function saveArticle(env, p) {
   const title = str(p.title, 120), description = str(p.description, 170), keyword = str(p.keyword, 80);
-  const body = sanitizeHtml(p.body_html);
+  const hosts = imageHosts(env), body = sanitizeHtml(p.body_html, hosts);
   if (!title || plain(body).length < 300) return { status: 400, body: { error: 'article too short or missing title' } };
   let slug = str(p.slug, 80).toLowerCase();
   if (!validSlug(slug)) return { status: 400, body: { error: 'invalid slug (lowercase english letters, digits and dashes)' } };
@@ -99,7 +107,7 @@ async function saveArticle(env, p) {
   const faq = (Array.isArray(p.faq) ? p.faq : []).slice(0, 6).map(f => ({ q: str(f && f.q, 200), a: str(f && f.a, 800) })).filter(f => f.q && f.a);
   const content = [body, faq.length ? '<h2>أسئلة شائعة</h2>' + faq.map(f => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('') : ''].filter(Boolean).join('\n');
   const ts = new Date().toISOString();
-  const image = cover && COVER_HOSTS.has(new URL(cover).hostname) ? cover : DEFAULT_IMAGE;
+  const image = cover && hosts.has(new URL(cover).hostname.toLowerCase()) ? cover : DEFAULT_IMAGE;
   const post = {
     title, slug, content,
     excerpt: description || plain(content).slice(0, 155),

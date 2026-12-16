@@ -57,7 +57,7 @@
   // Links in article text must LOOK clickable. A real stylesheet (the CSP only allows 'self' styles, never an injected <style>).
   (function _linkStyle() {
     if (document.getElementById('mall-article-link-css')) return;
-    const l = document.createElement('link'); l.id = 'mall-article-link-css'; l.rel = 'stylesheet'; l.href = '/css/article-links.css?v=1';
+    const l = document.createElement('link'); l.id = 'mall-article-link-css'; l.rel = 'stylesheet'; l.href = '/css/article-links.css?v=2';
     (document.head || document.documentElement).appendChild(l);
   })();
 
