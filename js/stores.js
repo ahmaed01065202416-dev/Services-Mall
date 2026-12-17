@@ -135,7 +135,7 @@
                     else return;
                     this._cacheSet('home', raw);
                 }
-                const list = this._notDeleted(raw).filter(s => s.status !== 'paused').sort(sortStores).slice(0, 8);
+                const list = this._notDeleted(raw).filter(s => s.status !== 'paused').sort(sortStores).slice(0, 5);   // top 5 only — the full list is on the stores page
                 if (!list.length) { sec.classList.add('hidden'); return; }
                 grid.innerHTML = list.map(storeCard).join('');
                 const h = sec.querySelector('h2');   // "متاجر مميزة" only when a store is really featured; otherwise an honest title
@@ -227,18 +227,17 @@
                 store = ss.exists ? { id: ss.id, ...ss.data() } : null;
                 const isFirst = !store || store.id === store.ownerId;
                 const seen = new Set(); const ls = { docs: [...byStore.docs, ...(isFirst ? bySeller.docs : [])].filter(d => !seen.has(d.id) && seen.add(d.id)) };
-                items = ls.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.isAffiliate);   // link products have their own section below (AffiliateUI) — avoids showing them twice
+                items = ls.docs.map(d => ({ id: d.id, ...d.data() }));   // link (partner) products are normal listings too — same card, same page as every other product
                 if (isFirst) items = items.filter(x => !x.storeId || x.storeId === storeId);
             } catch (e) { if (head) head.innerHTML = `<p class="text-center text-red-500 py-8">${esc(e.message)}</p>`; return; }
             if (!store && !items.length) { if (head) head.innerHTML = `<p class="text-center text-gray-400 py-12">${isAr() ? 'المتجر غير موجود' : 'Store not found'}</p>`; return; }
 
             // The store's kind decides what its page shows: products → only products, services → only services, affiliate → only link products.
             const ty = typeOf(store);
+            if (ty === 'products' || isSvc(ty)) items = items.filter(x => !x.isAffiliate);   // these two kinds never show link products
             if (ty === 'products') items = items.filter(x => x.listingType === 'product');
             else if (isSvc(ty)) items = items.filter(x => x.listingType !== 'product');
-            else if (ty === 'affiliate') items = [];
-            let affCount = 0;
-            if (ty === 'affiliate') { try { const sn = await window.db.collection('affiliate_products').where('storeId', '==', storeId).where('active', '==', true).limit(100).get(); affCount = sn.docs.filter(d => !d.data().blocked).length; } catch (_) {} }
+            else if (ty === 'affiliate') items = items.filter(x => x.isAffiliate);
             const name = store ? store.name : (items[0].sellerName || '—');
             const color = (store && /^#[0-9a-fA-F]{6}$/.test(store.themeColor || '')) ? store.themeColor : '#0f172a';
             const f = store && isFeatured(store);
@@ -248,12 +247,12 @@
             this._items = items;
             // "Hero product" for themes that spotlight one item: best reviewed, else first with a picture.
             const heroItem = items.slice().sort((a, b) => ((Number(b.reviewCount) || 0) * (Number(b.rating) || 0)) - ((Number(a.reviewCount) || 0) * (Number(a.rating) || 0)))[0];
-            const hero = heroItem ? { id: heroItem.id, title: heroItem.title || '', price: heroItem.price || 0, image: (window.getServiceImage && getServiceImage(heroItem)) || '' } : null;
+            const hero = heroItem ? { id: heroItem.id, title: heroItem.title || '', price: heroItem.price || 0, image: (window.getServiceImage && getServiceImage(heroItem)) || '', product: heroItem.listingType === 'product' } : null;
             const themeId = (store && store.theme) || 'classic';
             if (window.StoreThemes) StoreThemes.apply(document.getElementById('storeThemeWrap'), themeId, color);
             if (head) head.innerHTML = window.StoreThemes ? StoreThemes.header(themeId, {
                 name, tagline: store && store.tagline, logo: store && store.logo, banner: store && store.banner, color, featured: !!f,
-                count: ty === 'affiliate' ? affCount : items.length, rev, avg, loc: [store && countryName(store.country), store && store.city].filter(Boolean).join(' — '),
+                count: items.length, rev, avg, loc: [store && countryName(store.country), store && store.city].filter(Boolean).join(' — '),
                 desc: store && store.description, announcement: store && store.announcement,
                 shippingPolicy: store && store.shippingPolicy, returnPolicy: store && store.returnPolicy, hero,
             }) : '';
@@ -267,12 +266,10 @@
             }
             const emptyEl = document.getElementById('storeProductsEmpty');
             if (emptyEl) emptyEl.textContent = isSvc(ty) ? (isAr() ? 'مفيش خدمات في المتجر ده لسه' : 'No services in this store yet') : (isAr() ? 'مفيش منتجات في المتجر ده لسه' : 'No products in this store yet');
-            if (ty === 'affiliate') { if (grid) grid.innerHTML = ''; if (emptyEl) emptyEl.classList.add('hidden'); }
-            else if (window.ServicesManager) ServicesManager._renderServiceCards(items, 'storeProductsGrid', 'storeProductsEmpty');
+            if (window.ServicesManager) ServicesManager._renderServiceCards(items, 'storeProductsGrid', 'storeProductsEmpty');
             if (window.StoreExtras) StoreExtras.setup('storeProductsGrid', store && store.productAnim, store && store.customTheme);
             const affBox = document.getElementById('storeAffGrid');
-            if (ty === 'products' || isSvc(ty)) { if (affBox) affBox.innerHTML = ''; }   // other kinds never show link products
-            else if (window.AffiliateUI) AffiliateUI.renderStoreProducts(storeId, affBox, { main: ty === 'affiliate' });
+            if (affBox) affBox.innerHTML = (window.AffiliateUI && items.some(x => x.isAffiliate)) ? AffiliateUI.partnerNote() : '';
         },
 
         /** Marketplace theme search box: filters the store's listings in place. */
@@ -291,9 +288,20 @@
             (this._shareNames = this._shareNames || {})[id] = name || '';
             const link = this.storeLink(id);
             const btn = (bg, ic, label, fn) => `<button type="button" data-on-click="StoresManager.${fn}('${esc(id)}')" class="px-3 py-2 text-xs font-bold rounded-xl" data-style="background:${bg};color:#fff"><i class="${ic} me-1"></i>${label}</button>`;
-            return `<div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 ${compact ? 'mt-4' : 'mb-6'}" dir="${isAr() ? 'rtl' : 'ltr'}">
+            if (compact) {   // public store page: one small line, same three actions
+                const sm = (bg, ic, label, fn) => `<button type="button" data-on-click="StoresManager.${fn}('${esc(id)}')" class="px-2.5 py-1 text-[11px] font-bold rounded-lg" data-style="background:${bg};color:#fff"><i class="${ic} me-1"></i>${label}</button>`;
+                return `<div class="mt-3 flex flex-wrap items-center gap-1.5" dir="${isAr() ? 'rtl' : 'ltr'}">
+                  <span class="text-[11px] font-bold text-gray-500"><i class="fa-solid fa-link me-1"></i>${isAr() ? 'رابط المتجر' : 'Store link'}</span>
+                  <input readonly value="${esc(link)}" data-on-click="this.select()" dir="ltr" aria-label="${isAr() ? 'رابط المتجر' : 'Store link'}" class="form-input text-[11px] py-1 px-2 w-40 max-w-full">
+                  ${sm('#1e293b', 'fa-solid fa-copy', isAr() ? 'نسخ الرابط' : 'Copy link', 'copyLink')}
+                  ${sm('#1877F2', 'fa-brands fa-facebook-f', 'Facebook', 'shareFacebook')}
+                  ${sm('#25D366', 'fa-brands fa-whatsapp', 'WhatsApp', 'shareWhatsApp')}
+                  ${navigator.share ? sm('#475569', 'fa-solid fa-share-nodes', isAr() ? 'مشاركة' : 'Share', 'shareNative') : ''}
+                </div>`;
+            }
+            return `<div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-6" dir="${isAr() ? 'rtl' : 'ltr'}">
               <p class="font-black text-gray-900 text-sm mb-1"><i class="fa-solid fa-link me-1 text-navy-600"></i>${isAr() ? 'رابط متجرك — شاركه على فيسبوك وواتساب وأي مكان' : 'Your store link — share it anywhere'}</p>
-              ${compact ? '' : `<p class="text-xs text-gray-500 mb-2">${isAr() ? 'أي حد يفتح الرابط هيشوف متجرك مباشرة، وهيظهر باسم المتجر وشعاره لما تنشره.' : 'Anyone opening it lands on your store; it previews with your store name and logo.'}</p>`}
+              <p class="text-xs text-gray-500 mb-2">${isAr() ? 'أي حد يفتح الرابط هيشوف متجرك مباشرة، وهيظهر باسم المتجر وشعاره لما تنشره.' : 'Anyone opening it lands on your store; it previews with your store name and logo.'}</p>
               <div class="flex flex-wrap items-center gap-2">
                 <input readonly value="${esc(link)}" data-on-click="this.select()" dir="ltr" class="form-input flex-1 min-w-[12rem] text-xs">
                 <button type="button" data-on-click="StoresManager.copyLink('${esc(id)}')" class="px-3 py-2 text-xs font-bold rounded-xl bg-navy-800 text-white"><i class="fa-solid fa-copy me-1"></i>${isAr() ? 'نسخ' : 'Copy'}</button>
@@ -327,11 +335,17 @@
             if (user.role !== 'seller' && user.role !== 'admin') {
                 box.innerHTML = `<div class="text-center py-16"><i class="fa-solid fa-lock text-gray-300 text-5xl mb-4"></i><h3 class="text-xl font-black text-gray-500 mb-3">${isAr() ? 'يجب أن تكون بائعًا' : 'Seller account required'}</h3><button data-on-click="AuthManager.upgradeToSeller()" class="btn-primary px-8">${isAr() ? 'الترقية لبائع' : 'Upgrade to Seller'}</button></div>`; return;
             }
-            const q = new URLSearchParams(location.search).get('store_payment');
+            const _qs = new URLSearchParams(location.search), q = _qs.get('store_payment'), m = _qs.get('mkt_payment');
             if (q === 'success') showToast(isAr() ? '✅ تم الدفع — الباقة هتتفعّل خلال لحظات' : '✅ Paid — package activates shortly', 'success');
             if (q === 'failed') showToast(isAr() ? 'فشل الدفع' : 'Payment failed', 'error');
+            // coming back from paying the marketing-products dues: say what happened, land on that tab, then clean the address
+            if (m === 'success') showToast(isAr() ? '✅ تم استلام الدفع — المستحقات بتتحدّث خلال لحظات' : '✅ Payment received — your balance updates shortly', 'success');
+            else if (m === 'failed') showToast(isAr() ? 'فشل الدفع' : 'Payment failed', 'error');
+            else if (m) showToast(isAr() ? 'الدفع قيد التأكيد — هيتحدّث الرصيد تلقائياً' : 'Payment is being confirmed — your balance will update automatically', 'info');
+            if (q || m) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (_) {} }
             box.innerHTML = '<div class="text-center py-10"><i class="fa-solid fa-spinner fa-spin text-navy-500 text-2xl"></i></div>';
             await this._reloadDash();
+            if (m) this._D.tab = 'affiliate'; else if (q) this._D.tab = 'promo';   // a tab this store doesn't have falls back to the overview (see _renderDashInner)
             this._renderDash();
         },
 
@@ -564,7 +578,7 @@
               ${box(ar ? 'أكتر المعروضات طلباً' : 'Top listings by orders', top.length ? '<div id="stInsTop"></div>' : `<p class="text-sm text-gray-400">${ar ? 'لسه مفيش طلبات تتحسب' : 'No orders yet'}</p>`)}
               ${box(ar ? 'عمولة المنصة والتسويق' : 'Platform commission & marketing', `
                 <div id="stInsDues" class="text-sm text-gray-400">${ar ? 'بنحمّل رصيد المستحقات…' : 'Loading balance…'}</div>
-                ${(ty === 'affiliate' || ty === '' || affs.length) ? `<div class="mt-4 pt-4 border-t border-gray-100 grid grid-cols-2 gap-3 text-center"><div><p class="text-xl font-black text-gray-900">${clicks}</p><p class="text-xs text-gray-500">${ar ? 'إجمالي ضغطات «اشتري»' : 'Total buy clicks'}</p></div><div><p class="text-xl font-black text-gray-900">${aconf}</p><p class="text-xs text-gray-500">${ar ? 'طلبات مؤكدة' : 'Confirmed'}</p></div></div><div id="stInsClicks" class="text-xs text-gray-500 mt-3 text-center"></div>${affs.length ? `<div class="mt-4"><p class="text-xs font-black text-gray-700 mb-2">${ar ? 'عدد الضغطات على كل منتج' : 'Clicks per product'}</p><div class="divide-y divide-gray-50 max-h-64 overflow-y-auto">${affs.slice().sort((a, b) => (Number(b.clicks) || 0) - (Number(a.clicks) || 0)).map(a => `<div class="flex items-center justify-between gap-3 py-2 text-sm"><span class="truncate text-gray-700">${esc(a.title || '')}</span><span class="font-black text-navy-700 whitespace-nowrap"><i class="fa-solid fa-hand-pointer me-1 text-xs"></i>${Number(a.clicks) || 0}</span></div>`).join('')}</div></div>` : ''}` : ''}`)}
+                ${(ty === 'affiliate' || ty === '' || affs.length) ? `<div class="mt-4 pt-4 border-t border-gray-100 grid grid-cols-2 gap-3 text-center"><div><p class="text-xl font-black text-gray-900">${clicks}</p><p class="text-xs text-gray-500">${ar ? 'إجمالي ضغطات «اشتر»' : 'Total buy clicks'}</p></div><div><p class="text-xl font-black text-gray-900">${aconf}</p><p class="text-xs text-gray-500">${ar ? 'طلبات مؤكدة' : 'Confirmed'}</p></div></div><div id="stInsClicks" class="text-xs text-gray-500 mt-3 text-center"></div>${affs.length ? `<div class="mt-4"><p class="text-xs font-black text-gray-700 mb-2">${ar ? 'عدد الضغطات على كل منتج' : 'Clicks per product'}</p><div class="divide-y divide-gray-50 max-h-64 overflow-y-auto">${affs.slice().sort((a, b) => (Number(b.clicks) || 0) - (Number(a.clicks) || 0)).map(a => `<div class="flex items-center justify-between gap-3 py-2 text-sm"><span class="truncate text-gray-700">${esc(a.title || '')}</span><span class="font-black text-navy-700 whitespace-nowrap"><i class="fa-solid fa-hand-pointer me-1 text-xs"></i>${Number(a.clicks) || 0}</span></div>`).join('')}</div></div>` : ''}` : ''}`)}
             </div>
             ${box(ar ? 'الزوار والعملاء العائدون (كل متاجرك)' : 'Visitors & repeat customers (all your stores)', `<div id="stInsVis" class="text-sm text-gray-400">${ar ? 'بنحمّل بيانات الزوار…' : 'Loading visitors…'}</div>`, 'mb-6')}
             ${direct ? `<p class="text-xs text-gray-400">${ar ? 'من الطلبات دي ' + direct + ' بيع مباشر (العميل دفع لك مباشرة).' : direct + ' of these orders are direct sales.'}</p>` : ''}`;
@@ -677,7 +691,7 @@
             const kpis = ty === 'affiliate'
                 ? `<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
                     ${card('fa-link', 'bg-blue-50 text-blue-600', itemCount, itemLabel)}
-                    ${card('fa-arrow-pointer', 'bg-amber-50 text-amber-600', affs.reduce((n, a) => n + (Number(a.clicks) || 0), 0), isAr() ? 'ضغطات على «اشتري»' : 'Buy clicks')}
+                    ${card('fa-arrow-pointer', 'bg-amber-50 text-amber-600', affs.reduce((n, a) => n + (Number(a.clicks) || 0), 0), isAr() ? 'ضغطات على «اشتر»' : 'Buy clicks')}
                     ${card('fa-circle-check', 'bg-green-50 text-green-600', affs.reduce((n, a) => n + (Number(a.confirmedCount) || 0), 0), isAr() ? 'طلبات مؤكدة' : 'Confirmed orders')}
                     ${card('fa-percent', 'bg-purple-50 text-purple-600', (() => { const c = affs.reduce((n, a) => n + (Number(a.clicks) || 0), 0), k = affs.reduce((n, a) => n + (Number(a.confirmedCount) || 0), 0); return c ? (k / c * 100).toFixed(1) + '%' : '—'; })(), isAr() ? 'نسبة التحويل' : 'Conversion')}
                   </div>`
@@ -776,7 +790,7 @@
                     <p class="text-xs text-gray-500">${formatCurrency(x.price || 0)} ${x.listingType === 'product' ? `· ${Number(x.shippingFee) > 0 ? (isAr() ? 'شحن ' + x.shippingFee + (x.shippingMode === 'cod' ? ' عند الاستلام' : ' أونلاين') : '') : (isAr() ? 'شحن مجاني' : 'free ship')}` : ''} · <span class="${on ? 'text-green-600' : 'text-gray-400'} font-bold">${on ? (isAr() ? 'نشط' : 'active') : (isAr() ? 'موقوف' : 'paused')}</span></p></div>
                   ${D.stores.length > 1 ? `<select data-on-change="StoresManager.moveListing('${x.id}',this.value)" class="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white" title="${isAr() ? 'نقل لمتجر' : 'Move to store'}">${D.stores.map(m => `<option value="${esc(m.id)}" ${m.id === st.id ? 'selected' : ''}>${esc(m.name || m.id)}</option>`).join('')}</select>` : ''}
                   <button data-on-click="StoresManager.toggleListing('${x.id}',${on})" class="text-xs px-3 py-1.5 rounded-lg font-bold ${on ? 'bg-gray-100 text-gray-700' : 'bg-green-100 text-green-700'}">${on ? (isAr() ? 'إيقاف' : 'Pause') : (isAr() ? 'تفعيل' : 'Activate')}</button>
-                  <button data-on-click="navigateTo('add-service',{id:'${x.id}'})" class="w-9 h-9 bg-navy-50 text-navy-700 rounded-lg hover:bg-navy-100"><i class="fa-solid fa-pen text-xs"></i></button>
+                  <button aria-label="تعديل" title="تعديل" data-on-click="navigateTo('add-service',{id:'${x.id}'})" class="w-9 h-9 bg-navy-50 text-navy-700 rounded-lg hover:bg-navy-100"><i class="fa-solid fa-pen text-xs"></i></button>
                 </div>`; }).join('')}</div>`
               : `<div class="text-center bg-white rounded-2xl border border-dashed border-gray-200 py-14 text-gray-400">${isSvc(ty) ? (isAr() ? 'مفيش خدمات لسه — أضف أول خدمة' : 'No services yet — add your first one') : (isAr() ? 'المتجر فاضي — أضف أول منتج' : 'Empty store — add your first listing')}</div>`}`;
         },
@@ -820,7 +834,7 @@
             <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 max-w-2xl space-y-4">
               ${inp('stName', isAr() ? 'اسم المتجر' : 'Store name', st.name, 60)}
               ${inp('stTagline', isAr() ? 'شعار مختصر' : 'Tagline', st.tagline, 80, isAr() ? 'مثال: أفضل الإلكترونيات بأقل سعر' : '')}
-              <div><label class="text-xs font-bold text-gray-600 block mb-1">${isAr() ? 'وصف المتجر' : 'Description'}</label><textarea id="stDesc" rows="3" maxlength="500" class="form-input w-full">${esc(st.description || '')}</textarea></div>
+              <div><label class="text-xs font-bold text-gray-600 block mb-1">${isAr() ? 'عن المتجر — تفاصيل تظهر للعملاء في أول صفحة متجرك' : 'About the store — shown to customers at the top of your store page'}</label><textarea id="stDesc" rows="5" maxlength="500" data-on-input="document.getElementById('stDescN').textContent=this.value.length" placeholder="${isAr() ? 'اكتب عن متجرك: إيه اللي بتبيعه، خبرتك، طريقة الشحن والتواصل، وأي حاجة تطمّن العميل' : 'Tell customers about your store: what you sell, your experience, shipping and contact info'}" class="form-input w-full">${esc(st.description || '')}</textarea><p class="text-[11px] text-gray-400 mt-1"><span id="stDescN">${(st.description || '').length}</span> / 500</p></div>
               <div class="grid grid-cols-2 gap-3">
                 <div><label class="text-xs font-bold text-gray-600 block mb-1">${isAr() ? 'الدولة' : 'Country'}</label><select id="stCountry" class="form-input w-full">${COUNTRIES.map(c => `<option value="${c[0]}" ${(st.country || 'EG') === c[0] ? 'selected' : ''}>${isAr() ? c[1] : c[2]}</option>`).join('')}</select></div>
                 ${inp('stCity', isAr() ? 'المدينة' : 'City', st.city, 40)}
@@ -1035,7 +1049,7 @@
                                     <p class="text-xs text-gray-500">${formatCurrency(p.price || 0)} · ${p.days || 0} ${isAr() ? 'يوم' : 'days'} · ${isAr() ? 'أولوية' : 'Priority'}: ${p.rank || 0} ${p.description ? '· ' + esc(p.description) : ''}</p>
                   ${Array.isArray(p.features) && p.features.length ? `<ul class="mt-1 text-[11px] text-gray-600 list-disc ${isAr()?'pr-4':'pl-4'}">${p.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>` : ''}</div>
                 <label class="text-xs flex items-center gap-1"><input type="checkbox" ${p.enabled !== false ? 'checked' : ''} data-on-change="StoresAdmin.togglePlan('${p.id}',this.checked)"> ${isAr() ? 'مفعّلة' : 'enabled'}</label>
-                <button data-on-click="StoresAdmin.delPlan('${p.id}')" class="w-8 h-8 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-600 hover:text-white"><i class="fa-solid fa-trash-can text-xs"></i></button>
+                <button aria-label="حذف" title="حذف" data-on-click="StoresAdmin.delPlan('${p.id}')" class="w-8 h-8 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-600 hover:text-white"><i class="fa-solid fa-trash-can text-xs"></i></button>
               </div>`).join('') : `<p class="text-sm text-gray-400 text-center py-4">${isAr() ? 'لسه مفيش باقات' : 'No packages yet'}</p>`}</div>
             <h3 class="font-black text-gray-900 mb-3">${isAr() ? `المتاجر (${stores.length})` : `Stores (${stores.length})`}</h3>
             <div class="space-y-2">${stores.map(s => `

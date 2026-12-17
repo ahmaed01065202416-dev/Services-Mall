@@ -94,7 +94,7 @@
           <!-- ── Top Bar ─────────────────────────────────────────────────── -->
           <div class="bg-white border-b border-gray-200 px-4 py-4 sticky top-0 z-40 shadow-sm">
             <div class="max-w-6xl mx-auto flex items-center gap-4">
-              <button data-on-click="navigateTo('orders')"
+              <button aria-label="رجوع" title="رجوع" data-on-click="navigateTo('orders')"
                 class="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center text-gray-600 hover:bg-gray-200 transition">
                 <i class="fa-solid fa-arrow-${isAr ? 'right' : 'left'}"></i>
               </button>
@@ -231,7 +231,7 @@
                           <input type="file" class="hidden" data-on-change="OrderWorkspace.sendFile(this)" multiple accept="image/*">
                         </label>
                         <!-- Send -->
-                        <button data-on-click="OrderWorkspace.sendMessage()"
+                        <button aria-label="إرسال" title="إرسال" data-on-click="OrderWorkspace.sendMessage()"
                           class="w-10 h-10 bg-secondary text-white rounded-xl flex items-center justify-center hover:bg-secondary-600 transition active:scale-95">
                           <i class="fa-solid fa-paper-plane"></i>
                         </button>

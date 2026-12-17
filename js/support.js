@@ -30,7 +30,7 @@
                     <h3 class="text-xl font-black text-gray-900"><i class="fa-solid fa-headset text-navy-600 me-2"></i>${ar?'طلب دعم / اقتراح':'Support / Suggestion'}</h3>
                     <p class="text-sm text-gray-500 mt-1">${ar?'اكتب مشكلتك أو اقتراحك أو رأيك في تطوير الموقع. الطلب يوصل للأدمن مباشرة.':'Describe your issue, suggestion, or feedback. It goes directly to admin.'}</p>
                   </div>
-                  <button id="supClose" class="w-9 h-9 rounded-xl bg-gray-100 text-gray-600 hover:bg-gray-200"><i class="fa-solid fa-xmark"></i></button>
+                  <button aria-label="إغلاق" title="إغلاق" id="supClose" class="w-9 h-9 rounded-xl bg-gray-100 text-gray-600 hover:bg-gray-200"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <div class="space-y-3 mt-4">
                   <div>

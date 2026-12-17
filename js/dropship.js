@@ -126,7 +126,7 @@
     function openImport(p, ds) {
         if (!p) return;
         var floor = floorPrice(p.wholesalePrice, ds), start = Math.max(floor, Number(p.suggestedPrice) || floor);
-        modal('<div class="flex justify-between items-start mb-3"><h3 class="font-black text-lg text-gray-900">' + (ar() ? 'استيراد منتج' : 'Import product') + '</h3><button id="dsX" class="text-gray-400 text-xl">&times;</button></div>' +
+        modal('<div class="flex justify-between items-start mb-3"><h3 class="font-black text-lg text-gray-900">' + (ar() ? 'استيراد منتج' : 'Import product') + '</h3><button aria-label="إغلاق" title="إغلاق" id="dsX" class="text-gray-400 text-xl">&times;</button></div>' +
             '<div class="flex gap-3 mb-4"><img loading="lazy" decoding="async" src="' + esc(p.image) + '" class="w-20 h-20 rounded-xl object-contain bg-gray-50" alt=""><div><p class="font-bold text-sm">' + esc(p.title) + '</p><p class="text-xs text-gray-500">' + (ar() ? 'سعر الجملة ' : 'Wholesale ') + money(p.wholesalePrice) + ' • ' + (ar() ? 'أقل سعر بيع ' : 'min price ') + money(floor) + '</p></div></div>' +
             '<div class="space-y-3">' + field(ar() ? 'عنوان المنتج عندك' : 'Your listing title', '<input id="dsImpTitle" class="input-field w-full mt-1" maxlength="120" value="' + esc(p.title) + '">') +
             field((ar() ? 'سعر البيع (ج.م) — الحد الأدنى ' : 'Selling price — min ') + floor, '<input id="dsImpPrice" type="number" min="' + floor + '" step="0.01" class="input-field w-full mt-1" value="' + start + '">') +
@@ -172,14 +172,14 @@
         g.innerHTML = state.photos.map(function (p, i) {
             if (p.file && !p.preview) p.preview = URL.createObjectURL(p.file);
             return '<div class="relative"><img loading="lazy" decoding="async" src="' + esc(p.file ? p.preview : p.url) + '" class="w-full h-16 object-cover rounded-lg border-2 ' + (i === 0 ? 'border-turquoise-500' : 'border-gray-200') + '" alt="">' + (i === 0 ? '<span class="absolute bottom-1 start-1 text-[10px] font-black bg-turquoise-600 text-white px-1 rounded">' + (ar() ? 'الغلاف' : 'Cover') + '</span>' : '') +
-                '<button type="button" data-rm="' + i + '" class="absolute -top-1.5 -end-1.5 w-5 h-5 bg-red-500 text-white rounded-full text-xs">×</button></div>';
+                '<button aria-label="حذف الصورة" title="حذف الصورة" type="button" data-rm="' + i + '" class="absolute -top-1.5 -end-1.5 w-5 h-5 bg-red-500 text-white rounded-full text-xs">×</button></div>';
         }).join('');
         g.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { state.photos.splice(parseInt(b.getAttribute('data-rm'), 10), 1); photoGrid(); }; });
         var c = document.getElementById('dsPhotoCount'); if (c) c.textContent = '(' + state.photos.length + '/5)';
     }
     function openProductForm(p, container, opts) {
         opts = opts || {}; p = p || {}; state.photos = [].concat(p.image ? [p.image] : [], (p.images || []).filter(function (u) { return u !== p.image; })).slice(0, 5).map(function (u) { return { url: u }; });
-        modal('<div class="flex justify-between items-start mb-3"><h3 class="font-black text-lg">' + (p.id ? (ar() ? 'تعديل المنتج' : 'Edit product') : (ar() ? 'منتج جديد' : 'New product')) + '</h3><button id="dsX" class="text-gray-400 text-xl">&times;</button></div><div class="space-y-3">' +
+        modal('<div class="flex justify-between items-start mb-3"><h3 class="font-black text-lg">' + (p.id ? (ar() ? 'تعديل المنتج' : 'Edit product') : (ar() ? 'منتج جديد' : 'New product')) + '</h3><button aria-label="إغلاق" title="إغلاق" id="dsX" class="text-gray-400 text-xl">&times;</button></div><div class="space-y-3">' +
             field(ar() ? 'العنوان' : 'Title', '<input id="spTitle" class="input-field w-full mt-1" maxlength="120" value="' + esc(p.title || '') + '">') +
             field(ar() ? 'الوصف' : 'Description', '<textarea id="spDesc" rows="3" class="input-field w-full mt-1" maxlength="2000">' + esc(p.description || '') + '</textarea>') +
             '<div class="grid grid-cols-2 gap-3">' + field(ar() ? 'التصنيف' : 'Category', '<select id="spCat" class="input-field w-full mt-1">' + CATS.map(function (c) { return '<option value="' + c[0] + '"' + (p.category === c[0] ? ' selected' : '') + '>' + (ar() ? c[1] : c[2]) + '</option>'; }).join('') + '</select>') +
@@ -235,7 +235,7 @@
     }
     function openShip(orderId, container, refresh) {
         refresh = refresh || function () { renderSellerTab(container); };
-        modal('<div class="flex justify-between mb-3"><h3 class="font-black text-lg">' + (ar() ? 'بيانات الشحن' : 'Shipping details') + '</h3><button id="dsX" class="text-gray-400 text-xl">&times;</button></div><div class="space-y-3">' +
+        modal('<div class="flex justify-between mb-3"><h3 class="font-black text-lg">' + (ar() ? 'بيانات الشحن' : 'Shipping details') + '</h3><button aria-label="إغلاق" title="إغلاق" id="dsX" class="text-gray-400 text-xl">&times;</button></div><div class="space-y-3">' +
             field(ar() ? 'شركة الشحن' : 'Carrier', '<input id="shCar" class="input-field w-full mt-1" maxlength="60">') + field(ar() ? 'رقم التتبع' : 'Tracking number', '<input id="shTrk" class="input-field w-full mt-1" dir="ltr" maxlength="80">') +
             '<button id="shGo" class="btn-primary w-full py-2.5">' + (ar() ? 'تأكيد الشحن' : 'Confirm shipment') + '</button></div>');
         document.getElementById('dsX').onclick = closeModal;
@@ -292,7 +292,7 @@
         var u = window.AppState && window.AppState.currentUser;
         if (!u) { if (typeof window.navigateTo === 'function') window.navigateTo('login'); return; }
         if (u.role === 'admin') return toast(ar() ? 'حساب الإدارة مش محتاج تسجيل كمسوّق' : 'Admins do not need this', 'info');
-        modal('<div class="flex justify-between items-start mb-3"><h3 class="font-black text-lg text-gray-900"><i class="fa-solid fa-bullhorn me-1 text-turquoise-600"></i>' + (ar() ? 'ابدأ كمسوّق' : 'Start as a marketer') + '</h3><button id="mkX" class="text-gray-400 text-xl">&times;</button></div>' +
+        modal('<div class="flex justify-between items-start mb-3"><h3 class="font-black text-lg text-gray-900"><i class="fa-solid fa-bullhorn me-1 text-turquoise-600"></i>' + (ar() ? 'ابدأ كمسوّق' : 'Start as a marketer') + '</h3><button aria-label="إغلاق" title="إغلاق" id="mkX" class="text-gray-400 text-xl">&times;</button></div>' +
             '<p class="text-xs text-gray-600 mb-3">' + (ar() ? 'هيتم تحويل حسابك لبائع وإنشاء متجرك الأول. بعدها من «متجري ← منتجات التسويق» ضيف رابط أي منتج من المنصة اللي بتسوّق لها، وهيظهر في متجرك. العميل بيدفع على المنصة الخارجية، وإحنا بنتتبع طلبك.' : 'Your account becomes a seller account and your first store is created. Then add links to products from the platform you promote; customers pay there and we track your orders.') + '</p>' +
             field(ar() ? 'اسم متجرك' : 'Store name', '<input id="mkName" class="input-field w-full mt-1 mb-3" maxlength="60" value="' + esc(u.name || u.displayName || '') + '">') +
             '<button id="mkGo" class="btn-primary w-full py-2.5">' + (ar() ? 'ابدأ الآن' : 'Start now') + '</button>');

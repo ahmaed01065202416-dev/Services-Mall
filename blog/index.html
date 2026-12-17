@@ -61,7 +61,7 @@
       <p>مقالات ونصائح للبائعين والمشترين — أفكار عملية للأعمال الرقمية في مصر والوطن العربي</p>
       <div class="search-wrap">
         <input type="search" class="search-input" id="blog-search" placeholder="ابحث في المقالات..." data-on-input="BlogEngine.filterSearch(this.value)">
-        <button class="search-btn"><i class="fa-solid fa-magnifying-glass"></i></button>
+        <button type="button" aria-label="بحث" title="بحث" data-on-click="BlogEngine.filterSearch(document.getElementById('blog-search').value)" class="search-btn"><i class="fa-solid fa-magnifying-glass"></i></button>
       </div>
     </div>
   </section>

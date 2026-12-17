@@ -596,20 +596,20 @@
                 ${(Number(s.deliveryDays) || 3) <= 1 ? '<span class="absolute top-3 end-3 bg-orange-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow flex items-center gap-1"><i class="fa-solid fa-bolt"></i> سريع</span>' : ''}
                 ${s.recurring ? '<span class="absolute top-3 end-3 bg-purple-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow flex items-center gap-1" data-style="' + ((Number(s.deliveryDays)||3)<=1 ? 'top:2.6rem' : '') + '"><i class="fa-solid fa-rotate"></i> اشتراك شهري</span>' : ''}
                 <div class="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-all duration-300 flex items-center justify-center gap-3 opacity-0 group-hover:opacity-100">
-                  <button data-on-click="event.stopPropagation();ServicesManager.openServiceDetail('${s.id}')"
+                  <button aria-label="عرض التفاصيل" title="عرض التفاصيل" data-on-click="event.stopPropagation();ServicesManager.openServiceDetail('${s.id}')"
                     class="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid fa-eye text-navy-700"></i>
                   </button>
                   ${s.isAffiliate ? `
-                  <button data-on-click="event.stopPropagation();AffiliateUI.order('${window.safeId(s.affiliateProductId || '')}')"
+                  <button aria-label="اشتر" title="اشتر" data-on-click="event.stopPropagation();AffiliateUI.order('${window.safeId(s.affiliateProductId || '')}')"
                     class="w-10 h-10 bg-turquoise-600 rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid fa-arrow-up-right-from-square text-white"></i>
                   </button>` : s.dropship ? '' : s.listingType === 'product' ? `
-                  <button data-on-click="event.stopPropagation();addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})"
+                  <button aria-label="أضف للسلة" title="أضف للسلة" data-on-click="event.stopPropagation();addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})"
                     class="w-10 h-10 bg-turquoise-600 rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid fa-cart-plus text-white"></i>
                   </button>` : `
-                  <button data-on-click="event.stopPropagation();${s.orderMode==='instant'?'RequestSystem.openInstantModal':'RequestSystem.openRequestModal'}(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
+                  <button aria-label="اطلب الخدمة" title="اطلب الخدمة" data-on-click="event.stopPropagation();${s.orderMode==='instant'?'RequestSystem.openInstantModal':'RequestSystem.openRequestModal'}(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
                     class="w-10 h-10 ${s.orderMode==='instant'?'bg-secondary':'bg-navy-800'} rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
                     <i class="fa-solid ${s.orderMode==='instant'?'fa-lock':'fa-paper-plane'} text-white"></i>
                   </button>`}
@@ -668,14 +668,14 @@
                     var lang = AppState.language;
                     if (s.isAffiliate) {
                       if (isOwnService || isAdm) return '';   // the store name is shown once (store badge above) — no duplicate managed-by line
-                      return '<button data-on-click="event.stopPropagation();AffiliateUI.order(\'' + window.safeId(s.affiliateProductId || '') + '\')" class="flex-1 bg-turquoise-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-turquoise-700 transition flex items-center justify-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>' + (lang !== 'en' ? 'اشترِ الآن' : 'Buy now') + '</button>';
+                      return '<button data-on-click="event.stopPropagation();AffiliateUI.order(\'' + window.safeId(s.affiliateProductId || '') + '\')" class="flex-1 bg-turquoise-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-turquoise-700 transition flex items-center justify-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>' + (lang !== 'en' ? 'اشتر' : 'Buy') + '</button>';
                     }
                     if (isOwnService || isAdm) {
                       return '<button data-on-click="event.stopPropagation();' + ((isAdm && !isOwnService) ? 'ModerationUI.open' : 'ServicesManager.deleteService') + '(\'' + s.id + '\')" class="flex-1 bg-red-50 border-2 border-red-200 text-red-600 rounded-xl py-2.5 text-sm font-bold hover:bg-red-600 hover:text-white transition flex items-center justify-center gap-1"><i class=\"fa-solid fa-trash text-xs\"></i>' + (lang !== 'en' ? 'حذف الإعلان' : 'Delete') + '</button>'
-                           + '<button data-on-click="event.stopPropagation();navigateTo(\'add-service\', ' + editDataStr + ')" class="w-10 h-10 flex-shrink-0 border-2 border-gray-200 text-gray-600 rounded-xl flex items-center justify-center hover:bg-gray-100 transition"><i class=\"fa-solid fa-pen text-xs\"></i></button>';
+                           + '<button aria-label="تعديل" title="تعديل" data-on-click="event.stopPropagation();navigateTo(\'add-service\', ' + editDataStr + ')" class="w-10 h-10 flex-shrink-0 border-2 border-gray-200 text-gray-600 rounded-xl flex items-center justify-center hover:bg-gray-100 transition"><i class=\"fa-solid fa-pen text-xs\"></i></button>';
                     }
                     if (s.dropship) {
-                      return '<button data-on-click="event.stopPropagation();ServicesManager.openServiceDetail(\'' + s.id + '\')" class="flex-1 bg-turquoise-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-turquoise-700 transition flex items-center justify-center gap-1"><i class="fa-solid fa-bolt text-xs"></i>' + (lang !== 'en' ? 'اشترِ الآن' : 'Buy now') + '</button>';
+                      return '<button data-on-click="event.stopPropagation();ServicesManager.openServiceDetail(\'' + s.id + '\')" class="flex-1 bg-turquoise-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-turquoise-700 transition flex items-center justify-center gap-1"><i class="fa-solid fa-bolt text-xs"></i>' + (lang !== 'en' ? 'اشتر' : 'Buy') + '</button>';
                     }
                     if (s.listingType === 'product') {
                       return '<button data-on-click="event.stopPropagation();addToCart(' + serviceDataStr + ')" class="flex-1 bg-turquoise-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-turquoise-700 transition flex items-center justify-center gap-1"><i class=\"fa-solid fa-cart-plus text-xs\"></i>' + (lang !== 'en' ? 'أضف للسلة' : 'Add to Cart') + '</button>';
@@ -711,11 +711,11 @@
                 <img loading="lazy" decoding="async" id="serviceDetailMainImg" src="${list[0]}" class="max-h-full max-w-full object-contain" alt=""
                   data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800'">
               </div>
-              <button data-on-click="closeModal('serviceModal')" class="absolute top-4 end-4 w-10 h-10 bg-black/50 backdrop-blur-sm text-white rounded-xl flex items-center justify-center hover:bg-black/70 transition z-10"><i class="fa-solid fa-xmark text-lg"></i></button>
+              <button aria-label="إغلاق" title="إغلاق" data-on-click="closeModal('serviceModal')" class="absolute top-4 end-4 w-10 h-10 bg-black/50 backdrop-blur-sm text-white rounded-xl flex items-center justify-center hover:bg-black/70 transition z-10"><i class="fa-solid fa-xmark text-lg"></i></button>
               <button data-on-click="ServicesManager.openLightbox()" class="absolute top-4 start-4 h-10 px-3 bg-black/50 backdrop-blur-sm text-white rounded-xl flex items-center gap-2 text-xs font-bold hover:bg-black/70 transition z-10"><i class="fa-solid fa-expand"></i>${AppState.language==='en'?'Zoom':'تكبير'}</button>
               ${many ? `
-              <button data-on-click="ServicesManager.galleryStep(-1)" class="absolute start-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/90 text-gray-800 rounded-full shadow flex items-center justify-center hover:bg-white z-10"><i class="fa-solid fa-chevron-left"></i></button>
-              <button data-on-click="ServicesManager.galleryStep(1)" class="absolute end-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/90 text-gray-800 rounded-full shadow flex items-center justify-center hover:bg-white z-10"><i class="fa-solid fa-chevron-right"></i></button>
+              <button aria-label="الصورة السابقة" title="الصورة السابقة" data-on-click="ServicesManager.galleryStep(-1)" class="absolute start-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/90 text-gray-800 rounded-full shadow flex items-center justify-center hover:bg-white z-10"><i class="fa-solid fa-chevron-left"></i></button>
+              <button aria-label="الصورة التالية" title="الصورة التالية" data-on-click="ServicesManager.galleryStep(1)" class="absolute end-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/90 text-gray-800 rounded-full shadow flex items-center justify-center hover:bg-white z-10"><i class="fa-solid fa-chevron-right"></i></button>
               <span id="svcGalCount" class="absolute bottom-3 end-3 bg-black/60 text-white text-xs font-bold px-2.5 py-1 rounded-full z-10">1 / ${list.length}</span>` : ''}
             </div>
             ${many ? `<div class="flex gap-2 p-3 bg-gray-50 overflow-x-auto" id="svcGalThumbs">
@@ -744,9 +744,9 @@
             ov.className = 'fixed inset-0 bg-black/95 z-[100000] flex items-center justify-center';
             ov.innerHTML = `
               <img loading="lazy" decoding="async" id="svcLightboxImg" src="${g.list[g.i]}" class="max-w-[96vw] max-h-[92vh] object-contain">
-              <button class="absolute top-4 end-4 w-11 h-11 bg-white/15 text-white rounded-full text-xl hover:bg-white/30" id="svcLbClose"><i class="fa-solid fa-xmark"></i></button>
-              ${g.list.length > 1 ? `<button class="absolute start-3 top-1/2 -translate-y-1/2 w-12 h-12 bg-white/15 text-white rounded-full hover:bg-white/30" id="svcLbPrev"><i class="fa-solid fa-chevron-left"></i></button>
-              <button class="absolute end-3 top-1/2 -translate-y-1/2 w-12 h-12 bg-white/15 text-white rounded-full hover:bg-white/30" id="svcLbNext"><i class="fa-solid fa-chevron-right"></i></button>` : ''}`;
+              <button aria-label="إغلاق" title="إغلاق" class="absolute top-4 end-4 w-11 h-11 bg-white/15 text-white rounded-full text-xl hover:bg-white/30" id="svcLbClose"><i class="fa-solid fa-xmark"></i></button>
+              ${g.list.length > 1 ? `<button aria-label="الصورة السابقة" title="الصورة السابقة" class="absolute start-3 top-1/2 -translate-y-1/2 w-12 h-12 bg-white/15 text-white rounded-full hover:bg-white/30" id="svcLbPrev"><i class="fa-solid fa-chevron-left"></i></button>
+              <button aria-label="الصورة التالية" title="الصورة التالية" class="absolute end-3 top-1/2 -translate-y-1/2 w-12 h-12 bg-white/15 text-white rounded-full hover:bg-white/30" id="svcLbNext"><i class="fa-solid fa-chevron-right"></i></button>` : ''}`;
             document.body.appendChild(ov);
             const close = () => { ov.remove(); document.removeEventListener('keydown', key); };
             const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') this.galleryStep(-1); else if (e.key === 'ArrowRight') this.galleryStep(1); };
@@ -845,7 +845,7 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                           <div class="flex gap-3">
                             ${s.isAffiliate ? `<button data-on-click="closeModal('serviceModal');AffiliateUI.order('${window.safeId(s.affiliateProductId || '')}')"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
-                              <i class="fa-solid fa-arrow-up-right-from-square"></i>${isAr ? 'اشترِ الآن' : 'Buy now'}
+                              <i class="fa-solid fa-arrow-up-right-from-square"></i>${isAr ? 'اشتر' : 'Buy'}
                             </button>` : s.listingType === 'product' ? `
                             ${s.dropship ? '' : `<button data-on-click="addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
@@ -853,7 +853,7 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                             </button>`}
                             <button data-on-click="closeModal('serviceModal');RequestSystem.openProductOrderModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0,orderRules:s.orderRules||'',structuredFields:s.structuredFields||[],category:s.category||'other',shippingFee:s.shippingFee||0,shippingMode:s.shippingMode||'online'}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-turquoise-600 text-white font-black py-3.5 rounded-xl hover:bg-turquoise-700 transition flex items-center justify-center gap-2">
-                              <i class="fa-solid fa-bolt"></i>${AppState.language === 'en' ? 'Buy Now' : 'اشترِ فورًا'}
+                              <i class="fa-solid fa-bolt"></i>${AppState.language === 'en' ? 'Buy' : 'اشتر'}
                             </button>` : s.orderMode === 'instant' ? `
                             <button data-on-click="closeModal('serviceModal');RequestSystem.openInstantModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3,clientNeeds:(s.digitalInfo&&s.digitalInfo.clientNeeds)||''}).replace(/"/g,'&quot;')})"
                               class="flex-1 bg-white text-navy-700 font-black py-3.5 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
@@ -864,6 +864,7 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
                               <i class="fa-solid fa-paper-plane"></i>${AppState.language === 'en' ? 'Request Service' : 'طلب الخدمة'}
                             </button>`}
                           </div>
+                          ${s.isAffiliate && window.AffiliateUI ? AffiliateUI.partnerNote() : ''}
                         </div>
                       </div>
                       <div class="px-6 pb-4 -mt-2 text-center"><button type="button" data-on-click="ServicesManager.reportListing('${escapeHtml(s.id)}')" class="text-xs text-red-600 hover:text-red-700 font-bold underline"><i class="fa-solid fa-flag me-1"></i>${AppState.language === 'en' ? 'Report a violation' : 'إبلاغ عن مخالفة'}</button> <a href="/content-policy/" target="_blank" rel="noopener noreferrer" class="text-xs text-gray-400 underline ms-2">${AppState.language === 'en' ? 'Content policy' : 'سياسة المحتوى'}</a>${(AppState.currentUser && AppState.currentUser.role === 'admin' && AppState.currentUser.uid !== s.sellerId) ? ` <button type="button" data-on-click="ModerationUI.open('${escapeHtml(s.id)}', ${escapeHtml(JSON.stringify(s.title || ''))})" class="text-xs text-red-700 font-bold underline ms-2"><i class="fa-solid fa-ban me-1"></i>${AppState.language === 'en' ? 'Remove listing' : 'إزالة الإعلان'}</button>` : ''}</div>
@@ -1001,7 +1002,7 @@ ${s.listingType === 'product' && !s.isAffiliate ? `<p class="text-navy-100 text-
             container.innerHTML = `
             <div class="max-w-2xl mx-auto">
               <div class="flex items-center gap-4 mb-8">
-                <button data-on-click="navigateTo('dashboard')" class="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center hover:bg-gray-200 transition">
+                <button aria-label="رجوع" title="رجوع" data-on-click="navigateTo('dashboard')" class="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center hover:bg-gray-200 transition">
                   <i class="fa-solid fa-arrow-${isAr?'right':'left'}"></i>
                 </button>
                 <h1 class="text-2xl font-black text-gray-900">${isEdit ? (isAr?'تعديل الإعلان':'Edit Listing') : (wantsProduct ? (isAr?'إضافة منتج جديد':'Add New Product') : (isAr?'إضافة خدمة جديدة':'Add New Service'))}</h1>
@@ -1452,7 +1453,7 @@ document.getElementById('svcDigitalNotice')?.classList.toggle('hidden', isProduc
                 <input type="text" class="form-input text-xs custom-field-label" value="${escapeHtml(label)}" placeholder="${isAr?'اسم الخاصية، مثال: الوزن':'Attribute name, e.g. Weight'}">
                 <input type="text" class="form-input text-xs custom-field-options" value="${escapeHtml(options)}" placeholder="${isAr?'خيارات مفصولة بفاصلة (اختياري) — سيبها فاضية لو المشتري هيكتب بنفسه':'Comma-separated options (optional) — leave blank for free text'}">
               </div>
-              <button type="button" data-on-click="this.closest('.custom-field-row').remove()" class="w-8 h-8 shrink-0 bg-red-50 text-red-600 rounded-lg flex items-center justify-center hover:bg-red-100 transition mt-0.5"><i class="fa-solid fa-trash text-xs"></i></button>`;
+              <button aria-label="حذف الخاصية" title="حذف الخاصية" type="button" data-on-click="this.closest('.custom-field-row').remove()" class="w-8 h-8 shrink-0 bg-red-50 text-red-600 rounded-lg flex items-center justify-center hover:bg-red-100 transition mt-0.5"><i class="fa-solid fa-trash text-xs"></i></button>`;
             container.appendChild(row);
         },
 
@@ -1536,7 +1537,7 @@ document.getElementById('svcDigitalNotice')?.classList.toggle('hidden', isProduc
                   <img loading="lazy" decoding="async" src="${escapeHtml(src)}" class="w-full h-20 object-cover rounded-lg border-2 ${i === 0 ? 'border-turquoise-500' : 'border-gray-200'}">
                   ${i === 0 ? `<span class="absolute bottom-1 start-1 text-[10px] font-black bg-turquoise-600 text-white px-1.5 py-0.5 rounded">${isAr ? 'الغلاف' : 'Cover'}</span>`
                             : `<button type="button" data-on-click="ServicesManager.makeCoverPhoto(${i})" title="${isAr ? 'اجعلها الغلاف' : 'Make cover'}" class="absolute bottom-1 start-1 text-[10px] font-bold bg-black/60 text-white px-1.5 py-0.5 rounded">★</button>`}
-                  <button type="button" data-on-click="ServicesManager.removePhoto(${i})" class="absolute -top-1.5 -end-1.5 w-5 h-5 bg-red-500 text-white rounded-full text-xs flex items-center justify-center">×</button>
+                  <button aria-label="حذف الصورة" title="حذف الصورة" type="button" data-on-click="ServicesManager.removePhoto(${i})" class="absolute -top-1.5 -end-1.5 w-5 h-5 bg-red-500 text-white rounded-full text-xs flex items-center justify-center">×</button>
                 </div>`;
             }).join('');
             const hint = document.getElementById('svcPhotoHint');

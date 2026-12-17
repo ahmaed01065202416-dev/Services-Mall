@@ -210,7 +210,7 @@
 
             <!-- Header -->
             <div class="flex items-center gap-4 mb-8">
-              <button data-on-click="navigateTo('${context === 'service' ? 'services' : context === 'order' ? 'orders' : 'cart'}')"
+              <button aria-label="رجوع" title="رجوع" data-on-click="navigateTo('${context === 'service' ? 'services' : context === 'order' ? 'orders' : 'cart'}')"
                 class="w-10 h-10 bg-white rounded-xl shadow flex items-center justify-center text-gray-600 hover:bg-gray-50 transition">
                 <i class="fa-solid fa-arrow-${isAr ? 'right' : 'left'}"></i>
               </button>

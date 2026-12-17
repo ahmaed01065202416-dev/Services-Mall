@@ -545,6 +545,7 @@
         if (nameField)  nameField.value  = AppState.currentUser.displayName || '';
         if (phoneField) phoneField.value = AppState.currentUser.phone || '';
         if (addrField)  addrField.value  = '';
+        ['productBuyerGov', 'productBuyerCity', 'productBuyerLandmark', 'productBuyerAltPhone', 'productBuyerTime'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });   // optional delivery details start empty
         if (notesField) notesField.value = '';
         if (agreeBox)   agreeBox.checked = false;
 
@@ -588,6 +589,11 @@
             if (!phone)     { showToast(isAr ? 'اكتب رقم الهاتف' : 'Enter your phone number', 'warning'); document.getElementById('productBuyerPhone')?.focus(); return; }
             if (!address)   { showToast(isAr ? 'اكتب عنوان التوصيل بالكامل' : 'Enter your full delivery address', 'warning'); document.getElementById('productBuyerAddress')?.focus(); return; }
         }
+        // Optional delivery details (none required). Folded into the address / notes lines every seller screen already shows.
+        const _opt = (id, max) => sanitizeInput(document.getElementById(id)?.value?.trim() || '', max);
+        const gov = isDigital ? '' : _opt('productBuyerGov', 40), city = isDigital ? '' : _opt('productBuyerCity', 80), landmark = isDigital ? '' : _opt('productBuyerLandmark', 100);
+        const altPhone = isDigital ? '' : _opt('productBuyerAltPhone', 20), deliveryTime = isDigital ? '' : _opt('productBuyerTime', 20);
+        if (altPhone && !/^[0-9+\s-]{7,20}$/.test(altPhone)) { showToast(isAr ? 'رقم الهاتف البديل غير صحيح' : 'The alternative phone number is not valid', 'warning'); document.getElementById('productBuyerAltPhone')?.focus(); return; }
         if (!agreed)    { showToast(isAr ? 'يجب الموافقة على شروط المنصة والبائع أولاً' : 'You must agree to the platform and seller terms first', 'warning'); return; }
 
         if (window.scanFieldsForProhibited && window.scanFieldsForProhibited([notes])) { showToast(window.prohibitedTextWarning(isAr), 'error'); return; }
@@ -658,7 +664,9 @@
                 updatedAt:     serverTimestamp(),
             };
             if (!isDigital) {
-                orderDoc.shippingInfo   = { fullName: sanitizeInput(fullName, 120), phone: sanitizeInput(phone, 30), address: sanitizeInput(address, 500), notes };
+                const addressFull = [address, city, gov, landmark ? (isAr ? 'علامة: ' : 'Landmark: ') + landmark : ''].filter(Boolean).join(' — ');
+                const notesFull = [notes, altPhone ? (isAr ? 'هاتف بديل: ' : 'Alt. phone: ') + altPhone : '', deliveryTime ? (isAr ? 'وقت التوصيل: ' : 'Delivery time: ') + deliveryTime : ''].filter(Boolean).join(' | ');   // built AFTER the contact-leak scan of the typed notes
+                orderDoc.shippingInfo   = { fullName: sanitizeInput(fullName, 120), phone: sanitizeInput(phone, 30), address: sanitizeInput(addressFull, 600), notes: sanitizeInput(notesFull, 700) };
                 orderDoc.shippingStatus = 'processing';
                 orderDoc.shippingFee  = Math.max(0, Number(svcData.shippingFee) || 0);      // display copy — the server re-reads it from the listing at payment
                 orderDoc.shippingMode = svcData.shippingMode === 'cod' ? 'cod' : 'online';

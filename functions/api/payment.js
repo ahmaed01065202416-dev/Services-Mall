@@ -213,7 +213,7 @@ async function resolveOrderItems(items, env, auth) {
         if (auth && svc.sellerId === auth.uid) throw new Error('مينفعش تشتري خدمتك أنت');
         // Dropship products need the buyer's shipping address, which only the direct "buy now" flow collects.
         if (svc.isAffiliate) throw new Error('المنتج ده من متجر خارجي — الشراء بيتم من صفحة المتجر الأصلي');
-        if (svc.dropship) throw new Error('منتجات الدروبشيبنج بتتشترى مباشرة من صفحة المنتج (اضغط اشتري الآن)');
+        if (svc.dropship) throw new Error('منتجات الدروبشيبنج بتتشترى مباشرة من صفحة المنتج (اضغط اشتر)');
         // Orders/escrow are created one-per-item at `price` (no quantity
         // concept anywhere downstream). Honouring quantity>1 here charged the
         // buyer price×qty but only ever escrowed/delivered ONE unit.

@@ -135,7 +135,7 @@
               </label>
 
               <!-- Send -->
-              <button class="chat-send-btn flex-shrink-0 w-9 h-9 bg-brand-600 text-white rounded-xl flex items-center justify-center hover:bg-brand-700 transition active:scale-95">
+              <button aria-label="إرسال" title="إرسال" class="chat-send-btn flex-shrink-0 w-9 h-9 bg-brand-600 text-white rounded-xl flex items-center justify-center hover:bg-brand-700 transition active:scale-95">
                 <i class="fa-solid fa-paper-plane text-sm"></i>
               </button>
             </div>

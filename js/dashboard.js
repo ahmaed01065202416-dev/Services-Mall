@@ -148,8 +148,8 @@
                       <img loading="lazy" decoding="async" src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=80'}" class="w-12 h-12 rounded-xl object-contain bg-gray-50 flex-shrink-0">
                       <div class="flex-1 min-w-0"><p class="font-bold text-gray-900 truncate">${escapeHtml(s.title||'—')}</p><p class="text-sm text-gray-500">${formatCurrency(s.price||0)} · ${s.orderCount||0} ${isAr?'طلب':'orders'}</p>${(window.ModerationUI&&ModerationUI.isModerated(s))?`<p class="text-xs text-red-600 font-bold mt-1">${escapeHtml(ModerationUI.noticeFor(s))}</p>`:''}</div>
                       <div class="flex gap-2">
-                        <button data-on-click="navigateTo('add-service', ${editData})" class="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center text-gray-600 hover:bg-navy-100 hover:text-navy-600 transition"><i class="fa-solid fa-pen text-xs"></i></button>
-                        ${(window.ModerationUI&&ModerationUI.isModerated(s))?'':`<button data-on-click="ServicesManager.deleteService('${s.id}')" class="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center text-gray-600 hover:bg-red-100 hover:text-red-600 transition"><i class="fa-solid fa-trash text-xs"></i></button>`}
+                        <button aria-label="تعديل" title="تعديل" data-on-click="navigateTo('add-service', ${editData})" class="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center text-gray-600 hover:bg-navy-100 hover:text-navy-600 transition"><i class="fa-solid fa-pen text-xs"></i></button>
+                        ${(window.ModerationUI&&ModerationUI.isModerated(s))?'':`<button aria-label="حذف" title="حذف" data-on-click="ServicesManager.deleteService('${s.id}')" class="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center text-gray-600 hover:bg-red-100 hover:text-red-600 transition"><i class="fa-solid fa-trash text-xs"></i></button>`}
                       </div>
                     </div>`;
                 }).join('');
@@ -286,7 +286,7 @@
                   <p class="text-xs text-gray-400 mb-4">${isAr?`هتاخد نسبة من عمولة المنصة لأول 5 مبيعات لكل شخص بيسجل من رابطك (${cfg.AFFILIATE_COMMISSION_PERCENT||0}% من عمولة المنصة على كل عملية)`:`You earn a share of the platform fee for the first 5 sales of each person who signs up via your link (${cfg.AFFILIATE_COMMISSION_PERCENT||0}% of the platform fee per order)`}</p>
                   <div class="flex gap-2 mb-3">
                     <input type="text" readonly value="${link}" id="affiliateLinkInput" class="form-input flex-1 text-xs" dir="ltr">
-                    <button data-on-click="WalletManager.copyAffiliateLink()" class="btn-secondary px-4 text-sm whitespace-nowrap"><i class="fa-solid fa-copy"></i></button>
+                    <button aria-label="نسخ رابط الإحالة" title="نسخ رابط الإحالة" data-on-click="WalletManager.copyAffiliateLink()" class="btn-secondary px-4 text-sm whitespace-nowrap"><i class="fa-solid fa-copy"></i></button>
                   </div>
                   <p class="text-xs text-gray-500">${isAr?'عدد اللي سجلوا من رابطك':'People who signed up via your link'}: <span class="font-bold text-gray-800">${referredSnap.size||0}</span></p>
                 `;

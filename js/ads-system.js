@@ -81,7 +81,7 @@
                     (full ? '' : '<select id="adsDays_' + esc(p.key) + '" class="input-field w-full mt-3 text-sm">' + opts + '</select>') + '</label>';
             }).join('');
             box.innerHTML = '<div class="flex items-start justify-between mb-4"><div><h3 class="font-black text-lg text-gray-900">' + (ar() ? 'روّج لخدمتك' : 'Promote your listing') + '</h3>' +
-                '<p class="text-xs text-gray-500 mt-1">' + esc(title || '') + '</p></div><button data-on-click="document.getElementById(\'adsPromoteModal\').remove()" class="text-gray-400 hover:text-gray-700 text-xl">&times;</button></div>' + rows +
+                '<p class="text-xs text-gray-500 mt-1">' + esc(title || '') + '</p></div><button aria-label="إغلاق" title="إغلاق" data-on-click="document.getElementById(\'adsPromoteModal\').remove()" class="text-gray-400 hover:text-gray-700 text-xl">&times;</button></div>' + rows +
                 '<p class="text-xs text-gray-400 mb-4">' + (ar() ? 'الإعلان بيظهر بعد موافقة الإدارة. لو اترفض، المبلغ بيرجع لمحفظتك بعد خصم رسوم البوابة فقط.' : 'Your ad goes live after admin approval. If rejected, the amount returns to your wallet minus only the gateway fee.') + '</p>' +
                 '<button id="adsSubmitBtn" class="btn-primary w-full">' + (ar() ? 'إرسال الطلب' : 'Submit request') + '</button>';
             document.getElementById('adsSubmitBtn').onclick = async function () {
@@ -221,7 +221,7 @@
                     (p.selector ? '<p class="text-[11px] text-purple-600 mt-1" dir="ltr">' + esc(p.position) + ' ⟶ ' + esc(p.selector) + '</p>' : '<p class="text-[11px] text-gray-400 mt-1" dir="ltr">&lt;div data-ad-slot="' + esc(p.id) + '"&gt;&lt;/div&gt;</p>') + '</div>' +
                     '<div class="flex gap-2 items-center"><button data-tgl="' + esc(p.id) + '" class="text-xs px-3 py-1.5 rounded-lg font-bold ' + (p.enabled === false ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700') + '">' + (p.enabled === false ? (ar() ? 'موقوف' : 'Off') : (ar() ? 'مفعّل' : 'On')) + '</button>' +
                     '<button data-edit="' + esc(p.id) + '" class="text-xs px-3 py-1.5 bg-navy-50 text-navy-700 rounded-lg font-bold">' + (ar() ? 'تعديل' : 'Edit') + '</button>' +
-                    '<button data-del="' + esc(p.id) + '" class="w-7 h-7 bg-red-100 text-red-700 rounded-lg"><i class="fa-solid fa-trash text-xs"></i></button></div></div></div>';
+                    '<button aria-label="حذف" title="حذف" data-del="' + esc(p.id) + '" class="w-7 h-7 bg-red-100 text-red-700 rounded-lg"><i class="fa-solid fa-trash text-xs"></i></button></div></div></div>';
             }).join('') + '</div><div id="adsPlForm"></div>';
         var byId = {}; list.forEach(function (p) { byId[p.id] = p; });
         var seed = document.getElementById('adsSeedBtn');
@@ -516,7 +516,7 @@
         var wrap = document.createElement('div');
         wrap.id = 'adsPromoteModal';
         wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
-        wrap.innerHTML = '<div data-style="background:#fff;border-radius:20px;max-width:980px;width:100%;max-height:92vh;overflow:auto;padding:22px;position:relative"><button data-on-click="document.getElementById(\'adsPromoteModal\').remove()" data-style="position:absolute;top:10px;inset-inline-end:14px;font-size:24px;color:#9ca3af">&times;</button><div id="acModalHost"></div></div>';
+        wrap.innerHTML = '<div data-style="background:#fff;border-radius:20px;max-width:980px;width:100%;max-height:92vh;overflow:auto;padding:22px;position:relative"><button aria-label="إغلاق" title="إغلاق" data-on-click="document.getElementById(\'adsPromoteModal\').remove()" data-style="position:absolute;top:10px;inset-inline-end:14px;font-size:24px;color:#9ca3af">&times;</button><div id="acModalHost"></div></div>';
         wrap.addEventListener('click', function (e) { if (e.target === wrap) closeModal(); });
         document.body.appendChild(wrap);
         renderComposer(document.getElementById('acModalHost'), 'seller', null, function () { closeModal(); if (window.SellerDash && document.getElementById('sdTab_ads')) window.SellerDash.tab('ads'); });

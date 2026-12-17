@@ -38,7 +38,7 @@
               <h3 class="text-xl font-black text-gray-900 mb-1">${isAr() ? 'قيّم تجربتك' : 'Rate your experience'}</h3>
               <p class="text-sm text-gray-500 mb-4 truncate">${esc(order.serviceTitle || '')}</p>
               <div id="rvStars" class="flex justify-center gap-2 text-4xl mb-1" dir="ltr">
-                ${[1, 2, 3, 4, 5].map(i => `<button type="button" data-s="${i}" class="text-gray-300 hover:scale-110 transition"><i class="fa-solid fa-star"></i></button>`).join('')}
+                ${[1, 2, 3, 4, 5].map(i => `<button aria-label="تقييم ${i} من 5" title="تقييم ${i} من 5" type="button" data-s="${i}" class="text-gray-300 hover:scale-110 transition"><i class="fa-solid fa-star"></i></button>`).join('')}
               </div>
               <p id="rvLabel" class="text-sm font-bold text-amber-600 h-5 mb-3"></p>
               <textarea id="rvText" rows="3" maxlength="600" class="form-input w-full mb-4 text-sm" placeholder="${isAr() ? 'احكي تجربتك (اختياري)' : 'Tell us more (optional)'}"></textarea>

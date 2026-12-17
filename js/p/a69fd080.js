@@ -32,7 +32,7 @@
               <p class="text-sm text-gray-500 mt-0.5">${escapeHtml(item.sellerName || '')}</p>
               <p class="text-navy-700 font-black text-lg mt-2">${formatCurrency(item.price || 0)}</p>
             </div>
-            <button data-on-click="removeFromCart(${escapeHtml(JSON.stringify(String(item.id)))})"
+            <button aria-label="إزالة من السلة" title="إزالة من السلة" data-on-click="removeFromCart(${escapeHtml(JSON.stringify(String(item.id)))})"
               class="w-9 h-9 bg-red-50 hover:bg-red-100 rounded-xl flex items-center justify-center text-red-500 transition flex-shrink-0 self-start">
               <i class="fa-solid fa-trash text-sm"></i>
             </button>
@@ -203,50 +203,22 @@
         }
     }
 
-    function _renderFeaturedCards(docs, container) {
+    // The home page draws listings with the SAME card as the products / services pages (ServicesManager._serviceCard).
+    function _renderHomeCards(items, container) {
         const isAr = AppState.language !== 'en';
-        container.innerHTML = docs.map(doc => {
-            const s = { id: doc.id, ...doc.data() };
-            const stars = Math.round(s.rating || 0);
-            const isInstant = s.orderMode === 'instant';
-            const requestData = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;');
-            return `
-            <div class="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-lg transition-all overflow-hidden flex flex-col cursor-pointer" data-on-click="ServicesManager.openServiceDetail('${s.id}')">
-              <div class="relative aspect-video bg-gray-100">
-                <img loading="lazy" decoding="async" width="400" height="300" src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500'}"
-                  class="w-full h-full object-cover" loading="lazy"
-                  data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500'">
-${window.ESCROW_ENABLED === true ? `<span class="absolute top-3 start-3 bg-turquoise-50 text-turquoise-700 text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1">
-                  <i class="fa-solid fa-shield text-[10px]"></i> ضمان مالي Escrow
-                </span>` : ''}
-              </div>
-              <div class="p-4 flex flex-col gap-3 flex-1">
-                <div class="flex items-center justify-between">
-                  <div class="flex items-center gap-2">
-                    ${storeBadgeHtml(s)}
-                  </div>
-                  <div class="flex items-center gap-1 text-amber-500 text-xs font-bold">
-                    ${(s.reviewCount||0) > 0 ? `<i class="fa-solid fa-star"></i><span class="text-gray-900">${Number(s.rating||0).toFixed(1)}</span><span class="text-gray-400 font-normal">(${s.reviewCount})</span>` : `<span class="text-gray-400 font-bold">${AppState.language !== 'en' ? 'جديد' : 'New'}</span>`}
-                  </div>
-                </div>
-                <h3 class="font-black text-gray-900 text-sm leading-snug line-clamp-2">${escapeHtml(s.title || '—')}</h3>
-                <div class="flex flex-wrap gap-2 text-[11px] text-gray-500">
-                  <span class="bg-gray-50 px-2 py-1 rounded-md flex items-center gap-1"><i class="fa-regular fa-clock text-gray-400"></i>تسليم ${s.deliveryDays||3} أيام</span>
-                  <span class="bg-gray-50 px-2 py-1 rounded-md flex items-center gap-1"><i class="fa-solid ${isInstant?'fa-lock':'fa-paper-plane'} text-gray-400"></i>${isInstant?'دفع مباشر':'طلب ثم موافقة'}</span>
-                </div>
-              </div>
-              <div class="p-4 bg-gray-50/70 flex items-center justify-between border-t border-gray-100">
-                <div>
-                  <p class="text-[11px] text-gray-400 leading-none mb-1">يبدأ من</p>
-                  <p class="font-black text-navy-900"${priceAttr(s)}>${priceText(s)}</p>
-                </div>
-                <button data-on-click="event.stopPropagation();${isInstant?'RequestSystem.openInstantModal':'RequestSystem.openRequestModal'}(${requestData})"
-                  class="bg-secondary text-white text-xs font-bold px-4 py-2.5 rounded-lg hover:bg-secondary-600 transition flex items-center gap-1.5">
-                  <i class="fa-solid ${isInstant?'fa-lock':'fa-paper-plane'}"></i>${isInstant?(isAr?'اطلب وادفع':'Pay & Request'):(isAr?'اطلب الآن':'Request now')}
-                </button>
-              </div>
-            </div>`;
+        container.innerHTML = items.map(s => {
+            try { return window.ServicesManager._serviceCard(s, isAr); }
+            catch (e) { console.warn('[home] skipped a broken listing card:', s && s.id, e.message); return ''; }
         }).join('');
+    }
+    function _renderFeaturedCards(docs, container) {
+        _renderHomeCards(docs.map(doc => ({ id: doc.id, ...doc.data() })), container);
+    }
+    // «أهم 5»: featured first, then best rated (only when it has real reviews), then newest.
+    function _homeMs(v) { if (!v) return 0; if (typeof v.toMillis === 'function') return v.toMillis(); if (v.seconds) return v.seconds * 1000; const t = Date.parse(v); return isNaN(t) ? 0 : t; }
+    function _homeTop(list, n) {
+        const rate = x => (Number(x.reviewCount) || 0) > 0 ? (Number(x.rating) || 0) : 0;
+        return list.slice().sort((a, b) => ((b.featured === true) - (a.featured === true)) || (rate(b) - rate(a)) || (_homeMs(b.createdAt) - _homeMs(a.createdAt))).slice(0, n);
     }
 
     // ⚠️ ADDED: real "digital products" grid for the homepage spotlight
@@ -265,39 +237,10 @@ ${window.ESCROW_ENABLED === true ? `<span class="absolute top-3 start-3 bg-turqu
                     .where('active', '==', true)
                     .orderBy('createdAt', 'desc')
                     .limit(60).get();
-                pdocs = snap.docs.filter(d => d.data().listingType === 'product' && _visibleListing(d.data())).slice(0, 8);
+                pdocs = snap.docs.filter(d => d.data().listingType === 'product' && _visibleListing(d.data()));
             }
             if (!pdocs.length) { container.innerHTML = `<p class="text-gray-400 col-span-4 text-center py-8">لم تُضَف منتجات بعد — كن أول من يعرض منتجه هنا.</p>`; return; }
-            const isAr = AppState.language !== 'en';
-            container.innerHTML = pdocs.map(doc => {
-                const s = { id: doc.id, ...doc.data() };
-                const cartData = JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0,orderRules:s.orderRules||'',structuredFields:s.structuredFields||[]}).replace(/"/g,'&quot;');
-                return `
-                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-lg transition-all overflow-hidden flex flex-col cursor-pointer" data-on-click="ServicesManager.openServiceDetail('${s.id}')">
-                  <div class="relative aspect-video bg-gray-100">
-                    <img loading="lazy" decoding="async" width="400" height="300" src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500'}"
-                      class="w-full h-full object-cover" loading="lazy"
-                      data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500'">
-                    <span class="absolute top-3 start-3 bg-turquoise-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1">
-                      <i class="fa-solid fa-bolt text-[10px]"></i> تسليم فوري
-                    </span>
-                  </div>
-                  <div class="p-4 flex flex-col gap-2 flex-1">
-                    <div class="flex items-center justify-between">
-                      ${storeBadgeHtml(s)}
-                      <div class="flex items-center gap-1 text-amber-500 text-xs font-bold">${(s.reviewCount||0) > 0 ? `<i class="fa-solid fa-star"></i><span class="text-gray-900">${Number(s.rating||0).toFixed(1)}</span><span class="text-gray-400 font-normal">(${s.reviewCount})</span>` : `<span class="text-gray-400 font-bold">${AppState.language !== 'en' ? 'جديد' : 'New'}</span>`}</div>
-                    </div>
-                    <h3 class="font-black text-gray-900 text-sm leading-snug line-clamp-2">${escapeHtml(s.title||'—')}</h3>
-                  </div>
-                  <div class="p-4 bg-gray-50/70 flex items-center justify-between border-t border-gray-100">
-                    <span class="font-black text-navy-900"${priceAttr(s)}>${priceText(s)}</span>
-                    <button data-on-click="event.stopPropagation();RequestSystem.openProductOrderModal(${cartData})"
-                      class="bg-turquoise-600 text-white text-xs font-bold px-4 py-2.5 rounded-lg hover:bg-turquoise-700 transition flex items-center gap-1.5">
-                      <i class="fa-solid fa-cart-shopping"></i>${isAr?'شراء فوري':'Buy now'}
-                    </button>
-                  </div>
-                </div>`;
-            }).join('');
+            _renderHomeCards(_homeTop(pdocs.map(doc => ({ id: doc.id, ...doc.data() })), 5), container);
         } catch (err) {
             console.warn('[loadHomeProducts] Error:', err.message);
             _homeLoadFailed(document.getElementById('homeProductsGrid'), loadHomeProducts, 'col-span-4');
@@ -425,48 +368,6 @@ ${window.ESCROW_ENABLED === true ? `<span class="absolute top-3 start-3 bg-turqu
         }, 60000);
     }
 
-    // ⚠️ ADDED: "Trending Offers" horizontal carousel — most recent active
-    // listings (services + products mixed), compact card style.
-    window.loadTrendingOffers = async function() {
-        if (!window.db || window._trendingLoaded) return;
-        window._trendingLoaded = true;
-        const row = document.getElementById('trendingOffersRow');
-        if (!row) return;
-        try {
-            const snap = await window.db.collection(COLLECTIONS.SERVICES)
-                .where('active', '==', true)
-                .orderBy('createdAt', 'desc')
-                .limit(10)
-                .get();
-            if (snap.empty) { row.innerHTML = ''; return; }
-
-            row.innerHTML = snap.docs.map(d => {
-                const s = { id: d.id, ...d.data() };
-                const isProduct = s.listingType === 'product';
-                const actionBtn = s.dropship
-                    ? `<button data-on-click="ServicesManager.openServiceDetail('${s.id}')" class="w-full bg-turquoise-600 text-white text-xs font-bold py-2 rounded-xl hover:bg-turquoise-700 transition">${AppState.language !== 'en' ? 'اشترِ الآن' : 'Buy now'}</button>`
-                    : isProduct
-                    ? `<button data-on-click="addToCart(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||0}).replace(/"/g,'&quot;')})" class="w-full bg-turquoise-600 text-white text-xs font-bold py-2 rounded-xl hover:bg-turquoise-700 transition">أضف للسلة</button>`
-                    : `<button data-on-click="RequestSystem.openRequestModal(${JSON.stringify({id:s.id,title:s.title||'',price:s.price||0,image:getServiceImage(s),sellerId:s.sellerId||'',sellerName:storeNameForOrder(s),deliveryDays:s.deliveryDays||3}).replace(/"/g,'&quot;')})" class="w-full bg-secondary text-white text-xs font-bold py-2 rounded-xl hover:bg-secondary-600 transition">اطلب الآن</button>`;
-                return `
-                <div class="flex-shrink-0 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden hover:shadow-lg transition-shadow" data-style="width:220px">
-                  <div class="relative h-32 bg-gray-100">
-                    <img src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'}" class="w-full h-full object-cover" loading="lazy" data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'">
-                    <span class="absolute top-2 start-2 text-[10px] font-black px-2 py-1 rounded-lg ${isProduct ? 'bg-turquoise-500 text-white' : 'bg-navy-800 text-white'}">${isProduct ? '<i class=\'fa-solid fa-box\'></i> منتج' : '<i class=\'fa-solid fa-toolbox\'></i> خدمة'}</span>
-                  </div>
-                  <div class="p-3">
-                    <p class="font-bold text-gray-900 text-sm truncate mb-1">${escapeHtml(s.title||'')}</p>
-                    <p class="font-black text-navy-900 text-sm mb-2">${formatCurrency(s.price||0)}</p>
-                    ${actionBtn}
-                  </div>
-                </div>`;
-            }).join('');
-        } catch (err) {
-            console.error('[loadTrendingOffers]', err);
-            row.innerHTML = '';
-            window._trendingLoaded = false;
-        }
-    };
     // Track if this is the first auth state change (page load)
     let _authFirstRun = true;
 
