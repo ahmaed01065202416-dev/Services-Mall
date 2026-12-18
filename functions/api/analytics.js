@@ -9,7 +9,7 @@
  *   • a comparison between merchants (admin only).
  * Each merchant sees ONLY his own numbers; the admin sees the whole platform and can look any visitor / customer up.
  * Stored: a random browser id (localStorage), the days it visited, the account uid once the person logs in. NOT stored:
- * IP address, user-agent, page contents. The privacy policy states this (privacy.html).
+ * IP address, user-agent, page contents. The privacy policy states this (/privacy/).
  *
  * Listing views: track {kind:'listing', serviceId} adds 1 to `listing_daily/<id>_<day>` and to `services/<id>.views`. The browser sends
  * it at most once per listing per day (localStorage), the owner's own visits are ignored, and it is flood-guarded per IP / browser.

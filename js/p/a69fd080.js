@@ -295,23 +295,6 @@
     // actual search still runs through doHeroSearch() below, now aware of
     // which segment is selected.
     window._heroSearchMode = 'services';
-    window.switchHeroSearch = function(mode) {
-        window._heroSearchMode = mode;
-        const tabServices = document.getElementById('heroTabServices');
-        const tabProducts = document.getElementById('heroTabProducts');
-        const input = document.getElementById('heroSearchInput');
-        const activeCls   = 'flex items-center gap-1.5 px-4 py-2 rounded-lg bg-navy-900 text-white text-sm font-bold transition';
-        const inactiveCls = 'flex items-center gap-1.5 px-4 py-2 rounded-lg text-gray-500 hover:text-navy-900 text-sm font-bold transition';
-        if (!tabServices || !tabProducts) return;
-        if (mode === 'products') {
-            tabProducts.className = activeCls; tabServices.className = inactiveCls;
-            if (input) input.placeholder = 'ابحث عن قوالب Figma، سكريبتات Laravel، حزم تصميم جاهزة...';
-        } else {
-            tabServices.className = activeCls; tabProducts.className = inactiveCls;
-            if (input) input.placeholder = 'ابحث عن برمجة متجر، تصميم هوية، قوالب Figma...';
-        }
-    };
-
     // Hero search bar (home page) — navigates to services and applies the
     // typed query + selected category + selected services/products segment.
     window.doHeroSearch = function() {

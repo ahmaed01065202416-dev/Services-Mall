@@ -33,4 +33,4 @@ Left on purpose: functions/api/kashier-webhook.js (deliberate 501 scaffold), loc
        desloppify review --run-batches --dry-run     # then one subagent per prompt file
        desloppify review --import-run <run-dir> --scan-after-import
 2. **Duplication (score 8%)**: 71 clusters, mostly the same CORS / OPTIONS / body-parse / auth prelude in ~45 handlers in functions/api. Fix = one shared wrapper in functions/_shared, migrated in phases (read-only handlers first, payment handlers last, a test per phase).
-3. Flat directories (js/, functions/api) and the 4 homepage designs inside index.html (see CHANGES_V20.md).
+3. Flat directories (js/, functions/api) and the 4 homepage designs inside index.html.

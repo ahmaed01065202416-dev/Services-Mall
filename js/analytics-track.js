@@ -4,7 +4,7 @@
  * Sends to /api/analytics at most: one "visit" per browser session, one "store" per merchant per session, and the
  * account link (the same call with the login token) once the person is signed in. Stored on the server: a random
  * browser id, the days it visited, the campaign name from the landing URL (utm_campaign) if any and — after login — the account uid.
- * No IP, no user-agent (see privacy.html).
+ * No IP, no user-agent (see /privacy/).
  * Nothing here can break the site: every failure is swallowed.
  * ========================================================================== */
 (function () {

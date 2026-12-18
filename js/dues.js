@@ -409,7 +409,7 @@
             body.innerHTML = h;
             fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'config' }) })
                 .then(function (x) { return x.json(); }).then(function (j) {
-                    document.getElementById('pushStatus').textContent = j.publicKey ? '✅ مفعّلة: مفاتيح VAPID متظبطة على السيرفر.' : '⚠️ لسه مش مفعّلة: ضيف VAPID_PUBLIC_KEY و VAPID_PRIVATE_KEY في إعدادات Cloudflare (التعليمات في CHANGES_V23.md).';
+                    document.getElementById('pushStatus').textContent = j.publicKey ? '✅ مفعّلة: مفاتيح VAPID متظبطة على السيرفر.' : '⚠️ لسه مش مفعّلة: ضيف VAPID_PUBLIC_KEY و VAPID_PRIVATE_KEY في إعدادات Cloudflare (التعليمات في docs/PUSH_SETUP.md).';
                 }).catch(function () { document.getElementById('pushStatus').textContent = 'تعذّر الفحص'; });
             document.getElementById('sSave').addEventListener('click', function () {
                 var cfg = { DUES_ENABLED: document.getElementById('sDues').checked, ONLINE_PAYMENT_VISIBLE: document.getElementById('sOnline').checked,

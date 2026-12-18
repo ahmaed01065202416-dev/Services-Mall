@@ -235,22 +235,6 @@
             }
         },
 
-        async resendVerificationEmail() {
-            const isAr = AppState.language !== 'en';
-            const user = window.auth?.currentUser;
-            if (!user) { showToast(isAr ? 'سجّل الدخول الأول' : 'Log in first', 'warning'); return; }
-            if (user.emailVerified) { showToast(isAr ? 'بريدك مفعّل بالفعل ✅' : 'Your email is already verified ✅', 'success'); return; }
-            showLoading();
-            try {
-                await user.sendEmailVerification();
-                hideLoading();
-                showToast(isAr ? 'تم إرسال رابط التفعيل — راجع بريدك' : 'Verification link sent — check your inbox', 'success');
-            } catch (err) {
-                hideLoading();
-                showToast(_authError(err.code), 'error');
-            }
-        },
-
         async forgotPassword() {
             const isAr  = AppState.language !== 'en';
             const email = (document.getElementById('loginEmail')?.value || '').trim()

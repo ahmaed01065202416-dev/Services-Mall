@@ -199,34 +199,6 @@
             this.renderOrders(_orders);
         },
 
-        // ── Create Order (called by payment system) ───────────────────────────
-        async createOrder(item, paymentMethod, paymentId) {
-            const user = AppState.currentUser;
-            if (!user || !item) return null;
-
-            const data = {
-                serviceId:      item.id || '',
-                serviceTitle:   item.title || '',
-                image:          item.image || '',
-                price:          item.price || 0,
-                buyerId:        user.uid,
-                buyerName:      window.publicPersonName(user.displayName),
-                buyerEmail:     user.email,
-                sellerId:       item.sellerId || '',
-                sellerName:     item.sellerName || '',
-                status:         ORDER_STATUS.PAYMENT_HELD,
-                paymentMethod:  paymentMethod || 'unknown',
-                paymentId:      paymentId || '',
-                escrowHeld:     true,
-                escrowAmount:   item.price || 0,
-                createdAt:      serverTimestamp(),
-                updatedAt:      serverTimestamp(),
-            };
-
-            const ref = await window.db.collection(COLLECTIONS.ORDERS).add(data);
-            return ref.id;
-        },
-
         // ── Admin: View/Manage Order ──────────────────────────────────────────
         async adminViewOrder(orderId) {
             const snap  = await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).get();

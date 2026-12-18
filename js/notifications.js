@@ -129,19 +129,6 @@
         // endpoint (service-account write) rather than write to Firestore
         // directly from the browser.
 
-        // ── Browser Push Notification ─────────────────────────────────────────
-        async requestPushPermission() {
-            if (!('Notification' in window)) return false;
-            if (Notification.permission === 'granted') return true;
-            const perm = await Notification.requestPermission();
-            return perm === 'granted';
-        },
-
-        showBrowserNotif(title, body, icon = '/favicon.ico') {
-            if (Notification.permission !== 'granted') return;
-            if (document.visibilityState === 'visible') return; // Only when tab is hidden
-            new Notification(title, { body, icon });
-        },
     };
 
     // ── Override markAllNotifsRead global ────────────────────────────────────

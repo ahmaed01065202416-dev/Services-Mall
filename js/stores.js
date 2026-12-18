@@ -375,21 +375,6 @@
         setStore(id) { this._D.cur = id; this._renderDash(); },
         setTab(t) { this._D.tab = t; this._renderDash(); },
 
-        _modalInput(title, label, placeholder) {
-            return new Promise(resolve => {
-                const ov = document.createElement('div');
-                ov.className = 'fixed inset-0 bg-black/70 z-[99999] flex items-center justify-center p-4';
-                ov.innerHTML = `<div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6"><h3 class="text-lg font-black text-gray-900 mb-3">${esc(title)}</h3>
-                  <label class="text-xs font-bold text-gray-600 block mb-1">${esc(label)}</label><input id="miv" maxlength="60" class="form-input w-full mb-4" placeholder="${esc(placeholder || '')}">
-                  <div class="flex gap-3"><button id="mic" class="btn-secondary flex-1 py-2.5">${isAr() ? 'إلغاء' : 'Cancel'}</button><button id="mio" class="btn-primary flex-1 py-2.5">${isAr() ? 'إنشاء' : 'Create'}</button></div></div>`;
-                document.body.appendChild(ov);
-                const done = (v) => { ov.remove(); resolve(v); };
-                ov.querySelector('#mic').onclick = () => done(null);
-                ov.querySelector('#mio').onclick = () => done(ov.querySelector('#miv').value.trim());
-                setTimeout(() => ov.querySelector('#miv').focus(), 50);
-            });
-        },
-
         _createStoreModal() {
             return new Promise(resolve => {
                 const ov = document.createElement('div');

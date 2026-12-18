@@ -156,29 +156,6 @@
             } catch(e) { console.warn('[Seller] Services:',e.message); }
         },
 
-        async _loadSellerStats() {
-            const user = AppState.currentUser;
-            try {
-                const ordersSnap = await window.db.collection(COLLECTIONS.ORDERS).where('sellerId','==',user.uid).get();
-                const orders = ordersSnap.docs.map(d=>d.data());
-                const el = document.getElementById('sellerOrders');
-                if (el) el.textContent = orders.length;
-                const reviewsSnap = await window.db.collection(COLLECTIONS.REVIEWS).where('sellerId','==',user.uid).get();
-                if (!reviewsSnap.empty) {
-                    const avg = reviewsSnap.docs.reduce((s,d)=>s+(d.data().rating||0),0)/reviewsSnap.size;
-                    const el2 = document.getElementById('sellerRating');
-                    if (el2) el2.textContent = avg.toFixed(1);
-                }
-                const recent = ordersSnap.docs.slice(0,5).map(d=>({id:d.id,...d.data()}));
-                const c = document.getElementById('sellerRecentOrders');
-                if (c) c.innerHTML = recent.length===0 ? `<p class="text-gray-400 text-center py-4">${t('orders.empty')}</p>` : recent.map(o=>`
-                  <div class="flex items-center gap-3 py-3 border-b border-gray-50 last:border-0 cursor-pointer hover:bg-gray-50 rounded-xl px-2" data-on-click="openWorkspace('${o.id}')">
-                    <div class="flex-1 min-w-0"><p class="font-bold text-gray-900 text-sm truncate">${escapeHtml(o.serviceTitle||'—')}</p><p class="text-xs text-gray-400">${escapeHtml(o.buyerName||'—')} · ${formatDateAr(o.createdAt)}</p></div>
-                    <div class="flex items-center gap-2"><span class="font-black text-navy-700 text-sm">${formatCurrency(o.price||0)}</span><span class="status-badge ${getStatusClass(o.status)} text-xs">${getStatusText(o.status)}</span></div>
-                  </div>`).join('');
-            } catch(e) { console.warn('[Seller] Stats:',e.message); }
-        },
-
         // ── Admin Dashboard (entry point from /dashboard for admin role) ──────
 
         async renderAdminDashboard(container) {

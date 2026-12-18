@@ -16,7 +16,7 @@ test('removeByClass drops nested subtrees and keeps balance', () => {
     const h = '<p>a</p><div class="x if-escrow"><div><span>in</span></div><i></i></div><p>b</p><span class="if-escrow">s</span>c';
     assert.equal(removeByClass(h, 'if-escrow'), '<p>a</p><p>b</p>c');
 });
-const PAGES = ['index.html', 'about/index.html', 'contact/index.html', 'terms/index.html', 'terms.html', 'refund-policy/index.html', 'sell/index.html', 'blog/freelancing-egypt-2025/index.html', 'blog/digital-marketing-arabic/index.html', 'blog/web-design-trends-2025/index.html'];
+const PAGES = ['index.html', 'about/index.html', 'contact/index.html', 'terms/index.html', 'refund-policy/index.html', 'sell/index.html', 'blog/freelancing-egypt-2025/index.html', 'blog/digital-marketing-arabic/index.html', 'blog/web-design-trends-2025/index.html'];
 test('OFF: no escrow wording survives in the sent HTML of any public page', () => {
     for (const f of PAGES) {
         const out = transformEscrow(rd(f), false).replace(/escrow-badge-hidden/g, '');   // the switch's own marker class on <html> is not user-visible wording

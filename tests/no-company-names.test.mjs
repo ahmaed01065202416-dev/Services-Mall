@@ -3,7 +3,7 @@ import fs from 'node:fs';
 let bad = 0;
 const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } else console.log('ok  ', m); };
 const NAMES = /paymob|instapay|fawaterak|fawaterk|kashier|فواتيرك|باي ?موب/i;
-const files = ['index.html', 'privacy.html', 'privacy/index.html', 'llms.txt', 'sitemap-pages.xml', 'blog/online-payment-guide-egypt/index.html', 'blog/بوابات-الدفع-الالكتروني-مصر/index.html', 'functions/c/[cat].js', 'functions/service/[id].js', 'functions/_shared/listing-page.js'];
+const files = ['index.html', 'privacy/index.html', 'llms.txt', 'sitemap-pages.xml', 'blog/online-payment-guide-egypt/index.html', 'blog/بوابات-الدفع-الالكتروني-مصر/index.html', 'functions/c/[cat].js', 'functions/service/[id].js', 'functions/_shared/listing-page.js'];
 for (const f of files) {
     const s = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
     const m = s.match(NAMES);

@@ -10,8 +10,6 @@ module.exports = {
     './contact/**/*.html',
     './blog/**/*.html',
     './js/**/*.js',
-    './privacy.html',
-    './terms.html',
     './refund-policy/**/*.html',
     './privacy/**/*.html',
     './terms/**/*.html',
