@@ -1,0 +1,17 @@
+/* order-print.css — the printable order sheet (js/order-print.js). Hidden on screen; the only thing printed. */
+#printLayer { display: none; }
+@media print {
+  body.is-printing > *:not(#printLayer) { display: none !important; }
+  body.is-printing #printLayer { display: block !important; position: static; padding: 0; margin: 0; }
+  body.is-printing { background: #fff !important; }
+  #printLayer, #printLayer * { color: #000 !important; background: transparent !important; box-shadow: none !important; font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", Tahoma, Arial, sans-serif; }
+  #printLayer .op-head { border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+  #printLayer .op-head b { font-size: 14px; }
+  #printLayer .op-head h1 { font-size: 20px; font-weight: 800; margin: 4px 0; }
+  #printLayer .op-head p { font-size: 12px; margin: 0; }
+  #printLayer .op-order { break-inside: avoid; page-break-inside: avoid; margin: 0 0 14px; padding: 8px 0 12px; border-bottom: 1px dashed #000; }
+  #printLayer .op-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #printLayer .op-table th { width: 30%; text-align: start; font-weight: 700; padding: 4px 6px; vertical-align: top; border: 1px solid #999; }
+  #printLayer .op-table td { padding: 4px 6px; vertical-align: top; border: 1px solid #999; white-space: pre-wrap; word-break: break-word; }
+  @page { margin: 12mm; }
+}

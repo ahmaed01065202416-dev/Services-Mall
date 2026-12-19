@@ -1,0 +1,25 @@
+name: Stamp assets
+# Keeps the ?v=<hash> on every JS/CSS link in sync with the file contents (the service worker serves those URLs from cache,
+# so a stale stamp would keep an old file alive). If you edited a script or stylesheet by hand, this fixes the links for you.
+on:
+  push:
+    branches: [main]
+    paths: ['js/**', 'css/**', '**/*.html', 'sw.js']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stamp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/stamp-assets.mjs
+      - name: Commit if anything changed
+        run: |
+          if git diff --quiet; then echo "stamps already up to date"; exit 0; fi
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git commit -am "chore: refresh asset stamps"
+          git push
