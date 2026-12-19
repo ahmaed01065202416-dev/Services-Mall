@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 // Strict CSP: inline <script> blocks live in /js/p/<hash>.js — expand them back in place so ordering assertions still see one document.
-const readPage = (p) => read(p).replace(/<script (?:defer )?src="\/js\/p\/([0-9a-f]+)\.js"><\/script>/g, (_m, h) => '<script>' + read('js/p/' + h + '.js') + '</script>');
+const readPage = (p) => read(p).replace(/<script (?:defer )?src="\/js\/p\/([0-9a-f]+)\.js(?:\?v=[0-9a-f]{8})?"><\/script>/g, (_m, h) => '<script>' + read('js/p/' + h + '.js') + '</script>');
 
 test('ads/coupons/insights are NOT loaded eagerly, and both dashboards await the loader before any tab', () => {
     const html = readPage('index.html');

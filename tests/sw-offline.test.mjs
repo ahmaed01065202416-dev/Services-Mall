@@ -55,7 +55,7 @@ const assetReq = (path, extra = {}) => ({ method: 'GET', url: ORIGIN + path, mod
   env.setNet(async (u) => (u.endsWith('/offline.html') ? new Response('nf', { status: 404 }) : basic('ok:' + u)));
   let pending; env.handlers.install({ waitUntil: (p) => { pending = p; } }); await pending;
   assert.ok(env.store.has(ORIGIN + '/index.html'), 'index.html must be cached');
-  assert.ok(env.store.has(ORIGIN + '/css/offline.css'));
+  assert.ok([...env.store.keys()].some((k) => k.startsWith(ORIGIN + '/css/offline.css')), 'offline.css (stamped) must be precached');
   assert.ok(!env.store.has(ORIGIN + '/offline.html'), 'the 404 file is skipped, not fatal');
 }
 // 2) offline: app shell opens from cache, other pages get the friendly offline page, last resort is plain text

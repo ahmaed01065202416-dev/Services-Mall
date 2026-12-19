@@ -24,17 +24,9 @@
     if (d.getAttribute('data-design') === 'mint' && slot) { if (ms.parentNode !== slot) slot.appendChild(ms); }
     else if (ms.parentNode !== orig.p) orig.p.insertBefore(ms, orig.n && orig.n.parentNode === orig.p ? orig.n : null);
   }
-  // v4 uses Reem Kufi (headings) + Readex Pro (body): fetched only when that design is active (CSP allows fonts.googleapis.com / gstatic)
-  function v4Fonts() {
-    if (document.getElementById('v4-fonts')) return;
-    var l = document.createElement('link'); l.id = 'v4-fonts'; l.rel = 'stylesheet';
-    l.href = 'https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap';
-    (document.head || d).appendChild(l);
-  }
   function apply(v) {
     if (!OK[v]) v = 'navy';
     d.setAttribute('data-design', v);
-    if (v === 'v4') v4Fonts();
     meta(); place();
   }
   apply(cur());

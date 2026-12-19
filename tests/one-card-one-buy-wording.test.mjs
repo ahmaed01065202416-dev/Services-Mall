@@ -28,9 +28,3 @@ test('partner products carry the honest «paid on the partner site» note on the
   assert.match(services, /s\.isAffiliate && window\.AffiliateUI \? AffiliateUI\.partnerNote\(\)/);
 });
 
-test('every changed script was re-versioned so browsers do not mix old and new files', () => {
-  const idx = rd('index.html');
-  for (const f of ['i18n', 'store-themes-pro', 'stores', 'services', 'affiliate']) {
-    assert.match(idx, new RegExp('js/' + f + '\\.js\\?v=2026-12-17-v31'), f);
-  }
-});

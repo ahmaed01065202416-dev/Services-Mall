@@ -19,14 +19,16 @@
  *  6. Runtime cache is capped (it used to grow without limit); Range requests (audio/video) are not touched.
  *  7. A 5xx from the origin falls back to the cached copy when we have one (stale-if-error).
  */
-const LOCAL_CACHE = 'mall-local-v3.64-v47'; // bump on every release: old caches are deleted on activate
+const LOCAL_CACHE = 'mall-local-746bc46d'; // set by scripts/stamp-assets.mjs — do not edit by hand
+const ASSET_CACHE = 'mall-assets-v1';     // content-stamped JS/CSS (…?v=<hash>): the URL changes when the file changes, so entries never go stale and survive releases
+const ASSET_MAX = 300;
 
 const LOCAL_ASSETS = [
   '/index.html',
   '/offline.html',
-  '/css/offline.css',
-  '/css/p/mobile-shell.css',
-  '/js/offline.js',
+  '/css/offline.css?v=ec3ff70f',
+  '/css/p/mobile-shell.css?v=419f5696',
+  '/js/offline.js?v=1905d6e9',
   '/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -36,25 +38,25 @@ const LOCAL_ASSETS = [
   '/icons/icon.svg',
   '/css/bundle-base.css?v=07065f75',
   '/css/bundle-mall.css?v=a6c50b11',
-  '/css/tailwind.css',
-  '/css/mall-theme.css',
-  '/css/mall-home.css',
-  '/css/mall-extra.css',
-  '/css/mall-home-b.css',
-  '/css/mall-home-sections.css',
-  '/css/mall-design-mint.css',
-  '/js/mall-home.js',
-  '/js/design-v4.js?v=1',
-  '/js/mall-home-b.js',
-  '/js/design.js',
-  '/js/mall-charts.js',
-  '/js/store-extras.js',
-  '/js/site-anim.js',
-  '/js/theme.js',
-  '/js/csp-shim.js',
-  '/css/csp.css',
-  '/css/dues.css?v=3',
-  '/css/design-v4.css?v=1',
+  '/css/tailwind.css?v=c76dbcf8',
+  '/css/mall-theme.css?v=e4d3a96c',
+  '/css/mall-home.css?v=54717c32',
+  '/css/mall-extra.css?v=c7adaba8',
+  '/css/mall-home-b.css?v=0d862e7b',
+  '/css/mall-home-sections.css?v=6e41becf',
+  '/css/mall-design-mint.css?v=8b977434',
+  '/js/mall-home.js?v=3b1a8438',
+  '/js/design-v4.js?v=44e496ec',
+  '/js/mall-home-b.js?v=a6b22140',
+  '/js/design.js?v=cf832a1b',
+  '/js/mall-charts.js?v=5da1884d',
+  '/js/store-extras.js?v=61470034',
+  '/js/site-anim.js?v=3c97abd7',
+  '/js/theme.js?v=164ab01c',
+  '/js/csp-shim.js?v=819ec7fd',
+  '/css/csp.css?v=b7f9219a',
+  '/css/dues.css?v=fdaec2ef',
+  '/css/design-v4.css?v=cf695dca',
 ];
 
 const NAV_TIMEOUT_MS = 5000;     // page request: after this we prefer a cached copy
@@ -90,7 +92,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== LOCAL_CACHE).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k !== LOCAL_CACHE && k !== ASSET_CACHE).map(k => caches.delete(k)));
     try { if (self.registration && self.registration.navigationPreload) await self.registration.navigationPreload.enable(); } catch (_) {}
     await self.clients.claim();
   })());
@@ -151,6 +153,33 @@ async function handleNavigation(event) {
   return off || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 }
 
+/** JS/CSS whose URL carries an 8-hex content hash (stamped by scripts/stamp-assets.mjs). */
+function isStamped(url) {
+  return /^\/(?:js|css)\/.+\.(?:js|css)$/.test(url.pathname) && /^[0-9a-f]{8}$/.test(url.searchParams.get('v') || '');
+}
+
+async function trimAssets(cache) {
+  const keys = await cache.keys();
+  for (const k of keys.slice(0, Math.max(0, keys.length - ASSET_MAX))) await cache.delete(k);   // oldest first
+}
+
+/** Cache first: the cached copy of a stamped URL is by definition the right one. Only a miss touches the network. */
+async function handleStamped(event) {
+  const req = event.request;
+  const hit = await caches.match(req);
+  if (hit) return hit;
+  try {
+    const res = await fetch(req);
+    if (res && res.status === 200 && res.type === 'basic') {
+      event.waitUntil(caches.open(ASSET_CACHE).then(async c => { await c.put(req, res.clone()); await trimAssets(c); }).catch(() => {}));
+    }
+    return res;
+  } catch (_) {
+    const older = await caches.match(req, { ignoreSearch: true });      // offline: an older copy of the same file beats nothing
+    return older || new Response('Resource unavailable offline', { status: 503, statusText: 'Service Unavailable', headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  }
+}
+
 async function handleAsset(event) {
   const req = event.request;
   const cache = await caches.open(LOCAL_CACHE);
@@ -181,6 +210,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;                  // server functions are never cached
 
   if (req.mode === 'navigate') { event.respondWith(handleNavigation(event)); return; }
+  if (isStamped(url)) { event.respondWith(handleStamped(event)); return; }
   event.respondWith(handleAsset(event));
 });
 
