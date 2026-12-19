@@ -107,27 +107,36 @@
         const wsMatch = raw.match(/^workspace-(.+)$/);
         if (wsMatch) {
             const orderId = window.safeId(wsMatch[1]);
+            // ⚠️ FIXED: refresh on #workspace-<id> used to land on the home page. _authReadyPromise resolves when Firebase knows
+            // WHO is signed in, but AppState.currentUser (the profile) loads a moment later — so the check below saw "nobody"
+            // and went home. Now we wait for the profile (max 8s) and only go home when the user is really signed out.
+            const startedOn = window.location.hash;
+            window.__holdAppLoading = true;
+            const finish = () => { window.__holdAppLoading = false; if (window.__hideAppLoading) window.__hideAppLoading(); };
             (window._authReadyPromise || Promise.resolve()).then(() => {
-                if (AppState.currentUser && typeof openWorkspace === 'function') {
-                    openWorkspace(orderId);
-                } else {
-                    navigateTo('home');
-                }
+                const t0 = Date.now();
+                (function waitProfile() {
+                    const fbUser = window.auth && window.auth.currentUser;
+                    if (window.location.hash !== startedOn) { finish(); return; }        // user navigated elsewhere meanwhile
+                    if (AppState.currentUser && typeof openWorkspace === 'function') { finish(); openWorkspace(orderId); return; }
+                    if (!fbUser || Date.now() - t0 > 8000) { finish(); navigateTo(fbUser ? 'orders' : 'home'); return; }
+                    setTimeout(waitProfile, 50);
+                })();
             });
             return;
         }
         const stMatch = raw.match(/^store-(.+)$/);
         if (stMatch) { navigateTo('store'); if (window.StoresManager) StoresManager.openStore(window.safeId(stMatch[1])); return; }   // hash comes from the URL — plain id tokens only
         if (raw === 'workspace') { navigateTo('home'); return; }
-        const validPages = ['home','services','orders','workspace','dashboard','login','register','profile','wallet','admin','seller','add-service','stores','my-store'];
-        const page = validPages.includes(raw) ? raw : 'home';
+        const validPages = ['home','services','orders','workspace','dashboard','login','register','profile','wallet','admin','seller','add-service','stores','my-store','digital-products','cart','dues'];
+        const page = (validPages.includes(raw) || (/^[a-z][a-z0-9-]*$/.test(raw) && document.getElementById('page-' + raw))) ? raw : 'home';   // any real #page-<name> in the DOM is valid, not only the fixed list
 
         // ⚠️ FIXED: refreshing (F5) on a signed-in page such as #dashboard showed "تسجيل الدخول" even though the user
         // was signed in. Cause: this ran before Firebase had restored the session, so AppState.currentUser was still
         // empty when the page's init function ran — and nothing re-ran it afterwards. Now, for pages that depend on the
         // signed-in user, we wait until the session AND the user profile are known, then open the SAME page the user
         // was on. A visitor who is genuinely signed out still gets the page's own login prompt, as before.
-        const AUTH_PAGES = ['orders','dashboard','profile','wallet','admin','seller','add-service','my-store'];
+        const AUTH_PAGES = ['orders','dashboard','profile','wallet','admin','seller','add-service','my-store','dues'];
         if (AUTH_PAGES.includes(page) && !AppState.currentUser) {
             const startedOn = window.location.hash;
             // Keep the branded splash screen (#appLoadingScreen) up until the page is really open — no second loader on top of it.
@@ -295,6 +304,23 @@
     // actual search still runs through doHeroSearch() below, now aware of
     // which segment is selected.
     window._heroSearchMode = 'services';
+    window.switchHeroSearch = function(mode) {
+        window._heroSearchMode = mode;
+        const tabServices = document.getElementById('heroTabServices');
+        const tabProducts = document.getElementById('heroTabProducts');
+        const input = document.getElementById('heroSearchInput');
+        const activeCls   = 'flex items-center gap-1.5 px-4 py-2 rounded-lg bg-navy-900 text-white text-sm font-bold transition';
+        const inactiveCls = 'flex items-center gap-1.5 px-4 py-2 rounded-lg text-gray-500 hover:text-navy-900 text-sm font-bold transition';
+        if (!tabServices || !tabProducts) return;
+        if (mode === 'products') {
+            tabProducts.className = activeCls; tabServices.className = inactiveCls;
+            if (input) input.placeholder = 'ابحث عن قوالب Figma، سكريبتات Laravel، حزم تصميم جاهزة...';
+        } else {
+            tabServices.className = activeCls; tabProducts.className = inactiveCls;
+            if (input) input.placeholder = 'ابحث عن برمجة متجر، تصميم هوية، قوالب Figma...';
+        }
+    };
+
     // Hero search bar (home page) — navigates to services and applies the
     // typed query + selected category + selected services/products segment.
     window.doHeroSearch = function() {
@@ -494,13 +520,14 @@
         if (navAvatar) { navAvatar.src = user.photoURL || ''; navAvatar.onerror = () => navAvatar.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.displayName||'U')}&background=0284c7&color=fff`; }
 
         const adminBtn = document.getElementById('adminNavBtn');
-        if (adminBtn) adminBtn.classList.toggle('hidden', user.role !== 'admin');
+        if (adminBtn) adminBtn.classList.toggle('hidden', !(user && user.role === 'admin' && window.auth && window.auth.currentUser));
     }
 
     function _updateNavForGuest() {
         document.getElementById('guestButtons')?.classList.remove('hidden');
         document.getElementById('userMenuWrap')?.classList.add('hidden');
         document.getElementById('notifBtn')?.classList.add('hidden');
+        document.getElementById('adminNavBtn')?.classList.add('hidden');   // never leave the admin entry visible after a sign-out
     }
 
     // ── Terms Modal ───────────────────────────────────────────────────────────

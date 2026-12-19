@@ -2,6 +2,8 @@
 <html lang="ar" dir="rtl" class="escrow-badge-hidden pay-online-hidden">
 <head>
   <script src="/js/csp-shim.js?v=819ec7fd"></script>
+  <script defer src="/vendor/js/sentry.min.js"></script>
+  <script defer src="/js/sentry-init.js?v=7d885473"></script>
 <meta name="google-site-verification" content="F8ptQyZ43OI5Bl3jTh9_T2zn4f1KR5TEDsYJ6_8YNr0" />
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -96,17 +98,18 @@
        Rebuild after any class/theme change with:
          npx tailwindcss -i ./css/tailwind-input.css -o ./css/tailwind.css --minify
   -->
-  <link rel="stylesheet" href="/css/bundle-base.css?v=07065f75">
+  <link rel="stylesheet" href="/css/bundle-base.css?v=aec9c24c">
   <script src="/js/p/d715230e.js?v=ed7e8713"></script>
 
   <link rel="stylesheet" href="/css/p/e88a61b0.css?v=27e3b4fc">
   <!-- Theme layer (نهاري / ليلي) — keep AFTER the inline <style> above -->
-  <link rel="stylesheet" href="/css/bundle-mall.css?v=a6c50b11">
+  <link rel="stylesheet" href="/css/bundle-mall.css?v=474a95d9">
   <script src="/js/theme.js?v=164ab01c"></script>
   <script src="/js/design.js?v=cf832a1b"></script>
   <link rel="stylesheet" href="/css/csp.css?v=b7f9219a">
 <link rel="stylesheet" href="css/dues.css?v=fdaec2ef">
 <link rel="stylesheet" href="/css/design-v4.css?v=cf695dca">
+<link rel="stylesheet" href="css/order-print.css?v=ba2ad3b6">
   <link rel="stylesheet" href="/css/p/mobile-shell.css?v=419f5696">
 </head>
 <body>
@@ -241,8 +244,8 @@
           <button data-on-click="navigateTo('profile');toggleUserMenu()"   data-i18n="nav.profile">الملف الشخصي</button>
           <button data-on-click="navigateTo('wallet');toggleUserMenu()"    data-i18n="nav.wallet">المحفظة</button>
           <button data-on-click="navigateTo('my-store');toggleUserMenu()">متجري</button>
+          <button data-on-click="SupportUI.myTickets();toggleUserMenu()">الدعم والشكاوى</button>
 
-          <button data-on-click="navigateTo('dues');toggleUserMenu()">المستحقات والعمولة</button>
           <button id="adminNavBtn" data-on-click="navigateTo('admin');toggleUserMenu()" class="hidden" data-i18n="nav.admin">الإدارة</button>
           <hr class="my-1 border-gray-100">
           <button data-on-click="AuthManager.logout();toggleUserMenu()" class="text-red-500 hover:bg-red-50" data-i18n="nav.logout">تسجيل الخروج</button>
@@ -1303,7 +1306,7 @@
 <script defer src="/js/p/b38a3861.js?v=096a46cb"></script>
 
 <!-- 2. Constants & Utilities -->
-<script defer src="js/constants.js?v=c62d40ad"></script>
+<script defer src="js/constants.js?v=32d38501"></script>
 
 <script defer src="/js/p/871af737.js?v=a510169e"></script>
 
@@ -1312,8 +1315,8 @@
 
 <!-- 4. Payment System -->
 <script defer src="js/request-system.js?v=b20f88fa"></script>
-<script defer src="js/dues.js?v=f1b805ce"></script>
-<script defer src="js/push.js?v=87842d23"></script>
+<script defer src="js/dues.js?v=f32dc55a"></script>
+<script defer src="js/push.js?v=df4b91eb"></script>
 <script defer src="js/subscription-system.js?v=08731b5d"></script>
 
 <!-- 5. Escrow -->
@@ -1326,26 +1329,28 @@
 <script defer src="js/payment-system.js?v=ebaf540e"></script>
 
 <!-- 6. Orders Manager -->
-<script defer src="js/orders.js?v=c7a3c9ad"></script>
+<script defer src="js/orders.js?v=42bd6f54"></script>
+<script defer src="js/delivery-ask.js?v=78d1fb6d"></script>
 
 <!-- 7. Order Workspace (chat + delivery) -->
-<script defer src="js/order-workspace.js?v=d84e4071"></script>
+<script defer src="js/order-print.js?v=5e710187"></script>
+<script defer src="js/order-workspace.js?v=67b2bd9a"></script>
 
 
 <script defer src="js/returns.js?v=c95c8d68"></script>
 <script defer src="js/seller-kyc.js?v=c2c4a6d7"></script>
 <script defer src="js/analytics-track.js?v=dbce9d6b"></script>
-<script defer src="js/non-receipt.js?v=8a184521"></script>
+<script defer src="js/non-receipt.js?v=b5ee6c8c"></script>
 <script defer src="js/store-themes.js?v=c97ec3b0"></script>
 <script defer src="js/store-themes-pro.js?v=5d7344f5"></script>
-<script defer src="js/stores.js?v=e9d2804c"></script>
+<script defer src="js/stores.js?v=a9cfd981"></script>
 <script defer src="js/reviews.js?v=10b9f02b"></script>
 
 <!-- 7b. Dedicated Chat Module -->
 
 <!-- 7c. Blog Engine (Firestore-powered blog) -->
 <script defer src="/vendor/js/purify.min.js"></script>
-<script defer src="js/blog-engine.js?v=efcf1a5a"></script>
+<script defer src="js/blog-engine.js?v=ac98d986"></script>
 
 <!-- 8. Auth -->
 <script defer src="js/auth.js?v=425de151"></script>
@@ -1360,11 +1365,11 @@
 
 <!-- 10. Notifications -->
 <script defer src="js/notifications.js?v=ad717807"></script>
-<script defer src="js/support.js?v=916fd05c"></script>
+<script defer src="js/support.js?v=6028b7a6"></script>
 
 <!-- 11. Dashboard -->
 <script defer src="/js/p/3da51d0e.js?v=63d7ca20"></script>
-<script defer src="/js/p/a69fd080.js?v=3af158b4"></script>
+<script defer src="/js/p/a69fd080.js?v=e868a6a7"></script>
 <script defer src="js/moderation.js?v=e953b548"></script>
 <script defer src="js/dashboard.js?v=1dd334f3"></script>
 

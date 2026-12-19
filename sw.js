@@ -19,7 +19,7 @@
  *  6. Runtime cache is capped (it used to grow without limit); Range requests (audio/video) are not touched.
  *  7. A 5xx from the origin falls back to the cached copy when we have one (stale-if-error).
  */
-const LOCAL_CACHE = 'mall-local-746bc46d'; // set by scripts/stamp-assets.mjs — do not edit by hand
+const LOCAL_CACHE = 'mall-local-4545eef8'; // set by scripts/stamp-assets.mjs — do not edit by hand
 const ASSET_CACHE = 'mall-assets-v1';     // content-stamped JS/CSS (…?v=<hash>): the URL changes when the file changes, so entries never go stale and survive releases
 const ASSET_MAX = 300;
 
@@ -36,12 +36,12 @@ const LOCAL_ASSETS = [
   '/icons/icon-maskable-512.png',
   '/icons/logo-mark-128.webp',
   '/icons/icon.svg',
-  '/css/bundle-base.css?v=07065f75',
-  '/css/bundle-mall.css?v=a6c50b11',
-  '/css/tailwind.css?v=c76dbcf8',
+  '/css/bundle-base.css?v=aec9c24c',
+  '/css/bundle-mall.css?v=474a95d9',
+  '/css/tailwind.css?v=fd463e08',
   '/css/mall-theme.css?v=e4d3a96c',
   '/css/mall-home.css?v=54717c32',
-  '/css/mall-extra.css?v=c7adaba8',
+  '/css/mall-extra.css?v=189fc713',
   '/css/mall-home-b.css?v=0d862e7b',
   '/css/mall-home-sections.css?v=6e41becf',
   '/css/mall-design-mint.css?v=8b977434',

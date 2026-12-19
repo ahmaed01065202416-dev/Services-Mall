@@ -572,7 +572,7 @@ const StoreIdentity = (function () {
             const nm = a.querySelector('[data-store-name]'); if (nm) nm.textContent = c.name;
             const av = a.querySelector('[data-store-avatar]');
             if (av && c.logo) { const im = document.createElement('img'); im.src = c.logo; im.alt = ''; im.className = av.className.replace(/bg-\S+|text-\S+|flex\b|items-center|justify-center/g, ''); im.setAttribute('data-store-avatar', ''); im.loading = 'lazy'; av.replaceWith(im); }
-            else if (av && !av.firstChild.nodeValue.trim()) av.textContent = (c.name.trim().charAt(0) || '•');
+            else if (av && (!av.firstChild || !String(av.firstChild.nodeValue || '').trim())) av.textContent = (c.name.trim().charAt(0) || '•');
             a.setAttribute('data-sn-done', '1');
         }));
     }

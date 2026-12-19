@@ -147,6 +147,7 @@
                     <span>${t('orders.workspace')}</span>
                   </button>
 
+                  ${window.DeliveryAsk ? DeliveryAsk.bannerHtml(order, isBuyer) : ''}
                   ${isBuyer && order.status === ORDER_STATUS.DELIVERED ? `
                   <button data-on-click="EscrowManager.confirmDelivery('${order.id}')"
                     class="text-sm px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 transition flex items-center gap-2">

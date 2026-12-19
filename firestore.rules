@@ -266,6 +266,9 @@ service cloud.firestore {
                          request.resource.data.get('shippingMode', null)  == resource.data.get('shippingMode', null) &&
                          request.resource.data.get('codAmount', null)     == resource.data.get('codAmount', null) &&
                          request.resource.data.get('returnDays', null)    == resource.data.get('returnDays', null) &&
+                         // merchant approval + its SMS marker: written ONLY by functions/api/order-notify.js (a buyer must not be able to forge an approval)
+                         request.resource.data.get('sellerApprovedAt', null) == resource.data.get('sellerApprovedAt', null) &&
+                         request.resource.data.get('approvalSmsAt', null)    == resource.data.get('approvalSmsAt', null) &&
                          // direct-sale commission / hold markers: written only by functions/api/dues.js
                          request.resource.data.get('paymentMode', null)   == resource.data.get('paymentMode', null) &&
                          request.resource.data.get('commission', null)    == resource.data.get('commission', null) &&
@@ -417,7 +420,7 @@ service cloud.firestore {
                     && _order(request.resource.data.orderId).sellerId   == request.resource.data.sellerId
                     && _order(request.resource.data.orderId).serviceId  == request.resource.data.serviceId
                     && _order(request.resource.data.orderId).status     == 'completed'
-                    && _order(request.resource.data.orderId).reviewed   != true
+                    && _order(request.resource.data.orderId).get('reviewed', false) != true   // .get(): orders are created WITHOUT this field, a bare .reviewed made the rule error out = every review was denied
                     // SECURITY: rating feeds the seller quality score / ranking — it must be a real 1..5 number
                     && request.resource.data.rating is number
                     && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
@@ -613,8 +616,22 @@ service cloud.firestore {
 
     // support tickets / suggestions (user -> admin)
     match /support_tickets/{ticketId} {
-      allow read, update, delete: if isAdmin();
-      allow create: if isSignedIn() && ticketId.matches('[A-Za-z0-9_-]{1,64}') && request.resource.data.userId == request.auth.uid;
+      // the owner can now read his own tickets and reply (status goes back to 'new'); only the admin answers / closes / deletes
+      allow read:   if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && ticketId.matches('[A-Za-z0-9_-]{1,64}') && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.status == 'new';
+      allow update: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'lastUserReplyAt', 'updatedAt'])
+                    && request.resource.data.status == 'new');
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        allow read:   if isAdmin() || (isSignedIn() && get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.userId == request.auth.uid);
+        allow create: if isSignedIn() && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
+                      && ((request.resource.data.from == 'admin' && isAdmin())
+                          || (request.resource.data.from == 'user' && get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.userId == request.auth.uid));
+        allow update, delete: if false;
+      }
     }
 
     // ── fraud_flags ───────────────────────────────────────────────────────────

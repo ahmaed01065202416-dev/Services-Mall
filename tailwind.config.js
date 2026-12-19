@@ -6,10 +6,18 @@
 module.exports = {
   content: [
     './index.html',
+    // ⚠️ These ALSO use css/tailwind.css (server-rendered store pages, admin tools, recruitment, root pages). They were missing here, so a rebuild
+    // silently dropped their classes. Keep every folder that emits Tailwind class names in this list.
+    './*.html',
+    './functions/**/*.js',
+    './admin-tools/**/*.{html,js}',
+    './recruitment/**/*.{html,js}',
     './about/**/*.html',
     './contact/**/*.html',
     './blog/**/*.html',
     './js/**/*.js',
+    './privacy.html',
+    './terms.html',
     './refund-policy/**/*.html',
     './privacy/**/*.html',
     './terms/**/*.html',

@@ -119,7 +119,7 @@
             const el = eligibility(order);
             if (!el.ok) return '';
             return `<button data-on-click="NonReceipt.open('${order.id}')" class="${cls || 'w-full py-3 text-sm font-bold border-2 border-red-400 text-red-600 rounded-2xl hover:bg-red-600 hover:text-white transition flex items-center justify-center gap-2'}">
-              <i class="fa-solid fa-box-circle-xmark"></i>${isAr() ? 'عدم استلام' : 'Not received / reject'}</button>${policyHint(order)}`;
+              <i class="fa-solid fa-box-circle-xmark"></i>${isAr() ? 'طلب استرجاع / مشكلة في الاستلام' : 'Request a return / report a problem'}</button>${policyHint(order)}`;
         },
 
         // ── BUYER ───────────────────────────────────────────────────────────

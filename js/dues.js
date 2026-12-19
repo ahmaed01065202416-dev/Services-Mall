@@ -500,6 +500,9 @@
 
     // ── page entry (navigateTo('dues') → initDuesPage) ─────────────────────────────────────────────────
     function initDuesPage() {
+        // hosted inside the store dashboard tab? refresh that copy instead (the standalone page may be hidden)
+        var eh = document.getElementById('duesEmbedHost');
+        if (eh && eh.offsetParent !== null) return renderSellerDuesTab(eh.parentNode);
         var box = document.getElementById('duesContent'); if (!box) return;
         var u = window.AppState && window.AppState.currentUser;
         if (!u) { box.innerHTML = '<div class="dues-alert info">' + T('سجّل دخولك الأول.', 'Please sign in first.') + '</div>'; return; }
@@ -514,6 +517,16 @@
         container.innerHTML = '<div class="dues-wrap dues-embedded" id="duesAdminHost"></div>';
         adminView(document.getElementById('duesAdminHost'));
     }
+    // The seller console hosted inside the store dashboard (tab «المستحقات والعمولة» next to Settings, js/stores.js → _tabDues).
+    function renderSellerDuesTab(container) {
+        var u = window.AppState && window.AppState.currentUser;
+        if (!u) { container.innerHTML = '<div class="dues-alert info">' + T('سجّل دخولك الأول.', 'Please sign in first.') + '</div>'; return; }
+        container.innerHTML = '<div class="dues-wrap dues-embedded" id="duesEmbedHost"><div class="dues-title">' + T('💰 المستحقات والعمولة', '💰 Dues & commission') + '</div><div id="duesEmbedInner"></div></div>';
+        var inner = document.getElementById('duesEmbedInner');
+        if (isAdmin()) return adminView(inner);
+        call('myDues').then(function (d) { sellerView(inner, d); }).catch(function (e) { inner.innerHTML = '<div class="dues-alert bad">' + esc(e.message) + '</div>'; });
+    }
+    window.renderSellerDuesTab = renderSellerDuesTab;
     window.initDuesPage = initDuesPage;
     function directStatus(orderId, to) { return call('directStatus', { orderId: orderId, to: to }); }
     function online() { var c = window.DUES_CFG || DEFAULT_CFG; return !c.DUES_ENABLED || !!c.ONLINE_PAYMENT_VISIBLE; }

@@ -27,6 +27,14 @@
         catch(e) { return new Date(); }
     }
 
+    // A physical product (shipped to the customer) is not a "service": no service-delivery panel / wording for it.
+    function _isPhysicalProduct(o) { return !!(o && o.listingType === 'product' && o.shippingInfo); }
+    // An online-paid physical order waits for the merchant's explicit approval before he can ship it (sellerApprovedAt is written
+    // by functions/api/order-notify.js). Direct-sale orders are approved by the accept button; dropship orders are the supplier's.
+    function _needsApproval(o) {
+        return _isPhysicalProduct(o) && !o.dropship && o.paymentMode !== 'direct' && o.status === ORDER_STATUS.PAYMENT_HELD && !o.sellerApprovedAt;
+    }
+
     // ── Open Workspace ────────────────────────────────────────────────────────
     async function openWorkspace(orderId) {
         if (!AppState.currentUser) {
@@ -112,6 +120,12 @@
               <span class="status-badge ${getStatusClass(order.status)} flex-shrink-0">
                 ${getStatusText(order.status)}
               </span>
+              <div class="flex gap-1.5 flex-shrink-0">
+                <button data-on-click="OrderPrint.printCurrent()" title="${isAr ? 'طباعة الطلب' : 'Print order'}" aria-label="${isAr ? 'طباعة الطلب' : 'Print order'}"
+                  class="w-9 h-9 bg-gray-100 text-gray-700 rounded-xl flex items-center justify-center hover:bg-gray-200 transition"><i class="fa-solid fa-print"></i></button>
+                <button data-on-click="OrderPrint.shareCurrent()" title="${isAr ? 'مشاركة الطلب' : 'Share order'}" aria-label="${isAr ? 'مشاركة الطلب' : 'Share order'}"
+                  class="w-9 h-9 bg-gray-100 text-gray-700 rounded-xl flex items-center justify-center hover:bg-gray-200 transition"><i class="fa-solid fa-share-nodes"></i></button>
+              </div>
               ${isAdmin ? `
               <div class="flex gap-1.5 flex-shrink-0 border-s border-gray-200 ps-3">
                 <button data-on-click="window.AdminActions.deleteOrderOrChat('${orderId}','chat').then(ok=>ok&&navigateTo('orders'))"
@@ -444,7 +458,21 @@
                    (and the buyer could be marked "delivered") on a request that
                    was never paid — PENDING or ACCEPTED, before PAYMENT_HELD.
                    Now only shown once the buyer has actually paid. -->
-              ${isSeller && (order.status === ORDER_STATUS.PAYMENT_HELD || order.status === ORDER_STATUS.IN_PROGRESS || order.status === ORDER_STATUS.REVISION || (order.paymentMode === 'direct' && order.status === ORDER_STATUS.ACCEPTED)) ? `
+              <!-- ── PRODUCT ORDER APPROVAL: the merchant must approve before shipping; the customer is told ── -->
+              ${isSeller && _needsApproval(order) ? `
+              <div class="bg-white rounded-2xl p-5 shadow-sm border border-amber-300">
+                <h3 class="font-black text-gray-900 mb-2 flex items-center gap-2"><i class="fa-solid fa-circle-question text-amber-500"></i>${isAr ? 'طلب جديد بانتظار موافقتك' : 'New order awaiting your approval'}</h3>
+                <p class="text-sm text-gray-500 mb-4">${isAr ? 'راجع التفاصيل ووافق على الطلب — العميل هيتبلّغ (إشعار + رسالة على الموبايل) وتقدر تبدأ التجهيز والشحن.' : 'Review the details and approve — the customer is notified (and texted) and you can start preparing and shipping.'}</p>
+                <button data-on-click="OrderWorkspace.approveOrder('${orderId}')" class="btn-primary w-full py-3 text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-check"></i>${isAr ? 'موافقة على الطلب' : 'Approve order'}</button>
+              </div>` : ''}
+              ${isBuyer && _needsApproval(order) ? `
+              <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-center gap-3"><i class="fa-solid fa-hourglass-half text-amber-500 text-xl"></i>
+                <p class="text-sm text-amber-700 font-bold">${isAr ? 'بانتظار موافقة التاجر على طلبك' : 'Waiting for the seller to approve your order'}</p></div>` : ''}
+              ${isBuyer && _isPhysicalProduct(order) && order.sellerApprovedAt && order.status === ORDER_STATUS.PAYMENT_HELD ? `
+              <div class="bg-green-50 border border-green-200 rounded-2xl p-5 flex items-center gap-3"><i class="fa-solid fa-circle-check text-green-600 text-xl"></i>
+                <p class="text-sm text-green-700 font-bold">${isAr ? 'التاجر وافق على طلبك وجاري تجهيزه' : 'The seller approved your order and is preparing it'}</p></div>` : ''}
+
+              ${isSeller && !_isPhysicalProduct(order) && (order.status === ORDER_STATUS.PAYMENT_HELD || order.status === ORDER_STATUS.IN_PROGRESS || order.status === ORDER_STATUS.REVISION || (order.paymentMode === 'direct' && order.status === ORDER_STATUS.ACCEPTED)) ? `
               <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
                 <h3 class="font-black text-gray-900 mb-4 flex items-center gap-2">
                   <i class="fa-solid fa-box-open text-purple-600"></i>
@@ -839,6 +867,15 @@
         };
         ref.on('child_added', onAdded, onErr);
         ref.on('child_changed', onChanged, () => {});
+        // A message whose write the server REFUSED (or a hidden delete) is rolled back by the SDK with child_removed:
+        // drop its bubble now, instead of leaving a "ghost" message that only vanishes on refresh.
+        const onRemoved = snap => {
+            _lastLoadedMessages = _lastLoadedMessages.filter(m => m.id !== snap.key);
+            _notifyMessagesChanged();
+            const el = container && container.querySelector(`[data-msg-id="${snap.key}"]`);
+            if (el) el.remove();
+        };
+        ref.on('child_removed', onRemoved, () => {});
         // Only 'child_added' fires when data streams in; if the chat is
         // genuinely empty (a brand-new order with zero messages), nothing
         // ever fires at all, so show the placeholder after a short grace
@@ -854,7 +891,7 @@
             }
         }, 4000);
 
-        _chatListener = () => { const r = window.rtdb.ref(`chats/${orderId}/messages`); r.off('child_added', onAdded); r.off('child_changed', onChanged); };
+        _chatListener = () => { const r = window.rtdb.ref(`chats/${orderId}/messages`); r.off('child_added', onAdded); r.off('child_changed', onChanged); r.off('child_removed', onRemoved); };
     }
 
     // ── Render a single message ───────────────────────────────────────────────
@@ -1112,22 +1149,55 @@
         input.style.height = 'auto';
 
         try {
-            await window.rtdb.ref(`chats/${_currentOrderId}/messages`).push({
+            // ⚠️ FIXED: database.rules.json only lets a party write once chats/<id>/buyerId|sellerId is linked (server-side).
+            // If that link was slow/failed when the workspace opened, the write was refused AFTER the message had already
+            // appeared locally — so it vanished on refresh and the other side never got it. Link first, and retry once.
+            const order = AppState.currentOrder;
+            const push = () => window.rtdb.ref(`chats/${_currentOrderId}/messages`).push({
                 senderId:   AppState.currentUser.uid,
                 senderName: window.publicPersonName(AppState.currentUser.displayName, 'User'),
                 text:       sanitizeInput(text),
                 type:       'text',
                 createdAt:  firebase.database.ServerValue.TIMESTAMP,
             });
+            if (order && order.id === _currentOrderId) { try { await _linkChatParticipant(_currentOrderId, order, AppState.currentUser.uid); } catch (_) {} }
+            try { await push(); }
+            catch (firstErr) {
+                if (!(firstErr && /permission/i.test(String(firstErr.code || firstErr.message)))) throw firstErr;
+                if (order && order.id === _currentOrderId) await _linkChatParticipant(_currentOrderId, order, AppState.currentUser.uid);
+                await push();
+            }
             _pingChat(_currentOrderId);
+            _notifyOtherSide(_currentOrderId, text);
             // Update order's lastMessageAt for sorting (non-critical, Firestore)
             window.db.collection(COLLECTIONS.ORDERS).doc(_currentOrderId)
                 .update({ lastMessageAt: _ts(), updatedAt: _ts() })
                 .catch(() => {});
         } catch (err) {
             console.error('[Chat] sendMessage error:', err);
-            showToast(t('general.error'), 'error');
+            if (input && !input.value) input.value = text;          // give the text back — never lose what the person typed
+            showToast((AppState.language === 'en' ? 'Message was not sent — try again' : 'الرسالة ماتبعتتش — جرّب تاني') + (err && err.code ? ' (' + err.code + ')' : ''), 'error');
         }
+    }
+
+    // In-app notification for the OTHER side on every chat message (the web-push ping above is throttled to one per 5 min and
+    // only reaches devices that enabled push). One notification per conversation is kept fresh instead of one per message.
+    function _notifyOtherSide(orderId, text) {
+        try {
+            const o = AppState.currentOrder; if (!o || o.id !== orderId) return;
+            const me = AppState.currentUser.uid;
+            const to = o.buyerId === me ? o.sellerId : (o.sellerId === me ? o.buyerId : null);
+            if (!to) return;
+            const k = 'ms_nt_' + orderId, now = Date.now();
+            try { if (now - (Number(sessionStorage.getItem(k)) || 0) < 20 * 1000) return; sessionStorage.setItem(k, String(now)); } catch (_) {}
+            const isAr = AppState.language !== 'en';
+            window.db.collection(COLLECTIONS.NOTIFICATIONS).add({
+                userId: to, type: 'message', orderId,
+                title: isAr ? '💬 رسالة جديدة في طلبك' : '💬 New message on your order',
+                message: `${window.publicPersonName(AppState.currentUser.displayName, 'User')}: ${String(text).slice(0, 80)}`,
+                read: false, createdAt: _ts(),
+            }).catch(() => {});
+        } catch (_) {}
     }
 
     function handleChatKeydown(e) {
@@ -1542,11 +1612,12 @@
         const container = document.getElementById('orderTimeline');
         if (!container) return;
         const isAr  = AppState.language !== 'en';
+        const prod = _isPhysicalProduct(order);
         const steps = [
             { icon: 'fa-paper-plane',    color: 'bg-blue-500',   label: isAr ? 'تم تقديم الطلب'        : 'Request Placed',      date: order.createdAt,   done: true },
-            { icon: 'fa-comments',       color: 'bg-navy-500',  label: isAr ? 'التواصل مع مقدم الخدمة': 'Discussing with Seller', date: null,             done: [ORDER_STATUS.IN_PROGRESS, ORDER_STATUS.DELIVERED, ORDER_STATUS.COMPLETED, ORDER_STATUS.PENDING].includes(order.status) },
-            { icon: 'fa-hourglass-half', color: 'bg-amber-500',  label: isAr ? 'جاري تنفيذ الخدمة'     : 'In Progress',         date: null,              done: [ORDER_STATUS.IN_PROGRESS, ORDER_STATUS.DELIVERED, ORDER_STATUS.COMPLETED].includes(order.status) },
-            { icon: 'fa-box-open',       color: 'bg-purple-500', label: isAr ? 'تم تسليم الخدمة'       : 'Service Delivered',   date: order.deliveredAt, done: [ORDER_STATUS.DELIVERED, ORDER_STATUS.COMPLETED].includes(order.status) },
+            { icon: 'fa-comments',       color: 'bg-navy-500',  label: prod ? (isAr ? 'التواصل مع التاجر' : 'Discussing with Seller') : (isAr ? 'التواصل مع مقدم الخدمة': 'Discussing with Seller'), date: null,             done: [ORDER_STATUS.IN_PROGRESS, ORDER_STATUS.DELIVERED, ORDER_STATUS.COMPLETED, ORDER_STATUS.PENDING].includes(order.status) },
+            { icon: 'fa-hourglass-half', color: 'bg-amber-500',  label: prod ? (isAr ? 'جاري تجهيز الطلب' : 'Preparing the order') : (isAr ? 'جاري تنفيذ الخدمة'     : 'In Progress'),         date: null,              done: [ORDER_STATUS.IN_PROGRESS, ORDER_STATUS.DELIVERED, ORDER_STATUS.COMPLETED].includes(order.status) },
+            { icon: 'fa-box-open',       color: 'bg-purple-500', label: prod ? (isAr ? 'تم تسليم المنتج' : 'Product delivered') : (isAr ? 'تم تسليم الخدمة'       : 'Service Delivered'),   date: order.deliveredAt, done: [ORDER_STATUS.DELIVERED, ORDER_STATUS.COMPLETED].includes(order.status) },
             { icon: 'fa-circle-check',   color: 'bg-green-500',  label: isAr ? 'مكتمل'                  : 'Completed',           date: order.completedAt, done: order.status === ORDER_STATUS.COMPLETED },
         ];
         container.innerHTML = `
@@ -1804,7 +1875,7 @@
                 ? `الشحن بيتم من المورد${order.supplierName ? ' (' + escapeHtml(order.supplierName) + ')' : ''} وهو اللي بيحدّث حالة الشحن ورقم التتبع.`
                 : `Shipping is handled by the supplier${order.supplierName ? ' (' + escapeHtml(order.supplierName) + ')' : ''}, who updates the status and tracking number.`}
             </p>` : ''}
-            ${isSeller && !order.dropship && status !== 'delivered' ? `
+            ${isSeller && !order.dropship && status !== 'delivered' && !_needsApproval(order) ? `
             <div class="flex gap-2 border-t border-gray-100 pt-3">
               ${(status === 'processing' || !order.trackingNumber) ? `
               <button data-on-click="OrderWorkspace.markProductShipped('${order.id}')"
@@ -1822,11 +1893,26 @@
     // Shipping now REQUIRES carrier + tracking number and is recorded by the server (see js/non-receipt.js,
     // functions/api/disputes.js markShipped). firestore.rules refuse "delivered" without them.
     async function markProductShipped(orderId, orderDataOverride) {
+        if (_needsApproval(orderDataOverride || AppState.currentOrder)) {
+            showToast(AppState.language !== 'en' ? 'وافق على الطلب الأول وبعدها سجّل الشحن' : 'Approve the order first, then record shipping', 'warning');
+            return false;
+        }
         return window.NonReceipt ? window.NonReceipt.ship(orderId, orderDataOverride) : false;
     }
 
     async function markProductDelivered(orderId, orderDataOverride) {
         const isAr = AppState.language !== 'en';
+        {   // physical product not shipped yet → record carrier + tracking FIRST (firestore.rules refuse "delivered" without them)
+            const o0 = orderDataOverride || AppState.currentOrder;
+            const needsShip = o0 && o0.listingType === 'product' && o0.shippingInfo && !o0.dropship
+                && !(o0.shippingStatus === 'shipped' && o0.trackingNumber);
+            if (needsShip) {
+                showToast(isAr ? 'سجّل شركة الشحن ورقم التتبع الأول، وبعدها تقدر تأكد التسليم' : 'Record the carrier and tracking number first, then confirm delivery', 'info');
+                const shipped = await markProductShipped(orderId, orderDataOverride);
+                if (!shipped) return false;
+                if (!orderDataOverride) { try { const fresh = await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).get(); if (fresh.exists) AppState.currentOrder = { id: fresh.id, ...fresh.data() }; } catch (_) {} }
+            }
+        }
         showLoading();
         try {
             const order = orderDataOverride || AppState.currentOrder;
@@ -1834,12 +1920,19 @@
             // buyer "تأكيد الاستلام" / EscrowManager.confirmDelivery button
             // already built for services, instead of inventing a second,
             // separate release-of-funds path just for products.
-            await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).update({
-                shippingStatus: 'delivered',
-                status: ORDER_STATUS.DELIVERED,
-                deliveredAt: _ts(),
-                updatedAt: _ts(),
-            });
+            if (order && order.paymentMode === 'direct') {
+                // Direct-sale order (customer pays the merchant, no escrow): firestore.rules refuse a client-side status change
+                // (they require escrowHeld) — that was the "تعذّر" on «تم التسليم». The server state machine moves accepted → delivered.
+                await window.DuesClient.directStatus(orderId, 'delivered');
+                await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).update({ shippingStatus: 'delivered', updatedAt: _ts() });
+            } else {
+                await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).update({
+                    shippingStatus: 'delivered',
+                    status: ORDER_STATUS.DELIVERED,
+                    deliveredAt: _ts(),
+                    updatedAt: _ts(),
+                });
+            }
             if (order?.buyerId) {
                 await window.db.collection(COLLECTIONS.NOTIFICATIONS).add({
                     userId: order.buyerId, type: 'shipping',
@@ -1863,7 +1956,9 @@
         } catch (err) {
             hideLoading();
             console.error('[Shipping] markProductDelivered failed:', err);
-            showToast(isAr ? 'تعذّر تحديث حالة الشحن' : 'Could not update shipping status', 'error');
+            const code = err && err.code ? String(err.code) : '';
+            showToast((isAr ? 'تعذّر تحديث حالة الشحن' : 'Could not update shipping status')
+                + (/permission/i.test(code) ? (isAr ? ' — الطلب لازم يكون مدفوع ومتشحن برقم تتبع الأول' : ' — the order must be paid and shipped with a tracking number first') : (code ? ' (' + code + ')' : '')), 'error');
             return false;
         }
     }
@@ -1998,6 +2093,30 @@
         }
     }
 
+    // Merchant approves a paid product order: the SERVER stamps the approval (clients can't), notifies the buyer and texts him.
+    async function approveOrder(orderId) {
+        const isAr = AppState.language !== 'en';
+        showLoading();
+        try {
+            const r = await window.secureApiCall('/api/order-notify', 'approve', { orderId });
+            hideLoading();
+            const smsOk = r && r.sms && r.sms.sent, why = r && r.sms && r.sms.reason;
+            showToast(smsOk ? (isAr ? '✅ تمت الموافقة وأُرسلت رسالة للعميل على موبايله' : '✅ Approved — the customer was texted')
+                : (isAr ? '✅ تمت الموافقة وتم إشعار العميل داخل الموقع' + (why === 'not_configured' ? ' (الرسائل النصية مش متفعّلة لسه)' : why === 'provider_error' ? ' (تعذّر إرسال الرسالة النصية)' : why === 'no_phone' || why === 'bad_number' ? ' (مفيش رقم موبايل صالح على الطلب)' : '') : '✅ Approved — the customer was notified in the app'), 'success');
+            if (window.rtdb) {
+                window.rtdb.ref(`chats/${orderId}/messages`).push({
+                    senderId: AppState.currentUser.uid, senderName: window.publicPersonName(AppState.currentUser.displayName, 'Seller'), type: 'text',
+                    text: isAr ? '✅ وافقت على طلبك وجاري تجهيزه.' : '✅ I approved your order and I am preparing it.',
+                    createdAt: firebase.database.ServerValue.TIMESTAMP,
+                }).catch(() => {});
+            }
+            openWorkspace(orderId);
+        } catch (err) {
+            hideLoading();
+            showToast((isAr ? 'تعذّرت الموافقة: ' : 'Could not approve: ') + (err && err.message || ''), 'error');
+        }
+    }
+
     async function respondToRequest(orderId, decision) {
         const isAr = AppState.language !== 'en';
         if (decision === 'reject') {
@@ -2039,6 +2158,7 @@
             (async () => {
                 try {
                     if (decision !== 'accept' && order.paymentMode === 'direct' && window.DuesClient) window.DuesClient.reverseOrder(orderId);
+                    if (decision === 'accept') { try { window.secureApiCall('/api/order-notify', 'approve', { orderId, skipInApp: true }).catch(() => {}); } catch (_) {} }   // stamps the approval + texts the customer
                     if (decision === 'accept' && order.buyerId) {
                         const direct = order.paymentMode === 'direct';
                         window.db.collection(COLLECTIONS.NOTIFICATIONS).add({
@@ -2113,7 +2233,7 @@
         setRating, submitReview, previewDeliveryFiles,
         handleDeliveryDrop, wsActivateTab,
         sendBuyerInstructions, previewBuyerFiles,
-        respondToRequest, cancelDirectOrder,
+        respondToRequest, cancelDirectOrder, approveOrder,
         addStageField, saveCustomStages, setOrderStage,
         markProductShipped, markProductDelivered,
     };

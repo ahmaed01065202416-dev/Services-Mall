@@ -294,7 +294,7 @@ html.dark .st-tag{background:rgba(244,238,225,.12);color:#CBD5E1}
    The product grids used to be one column on phones. Keyed by the grid ids so no other grid is touched; the one-column
    "list" layout a store can pick (class max-w-3xl) is left alone. Cards are compacted to fit ~165px. */
 @media (max-width: 639px) {
-  #homeProductsGrid, #featuredServices, #servicesGrid, #digitalProductsGrid, #storeProductsGrid:not(.max-w-3xl) {
+  #homeProductsGrid, #featuredServices, #servicesGrid, #digitalProductsGrid, #storeAffGrid, #storeProductsGrid:not(.max-w-3xl) {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: .625rem !important;
   }
   /* home cards (div > media + body + footer) */

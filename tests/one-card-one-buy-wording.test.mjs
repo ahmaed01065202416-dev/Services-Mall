@@ -28,3 +28,9 @@ test('partner products carry the honest «paid on the partner site» note on the
   assert.match(services, /s\.isAffiliate && window\.AffiliateUI \? AffiliateUI\.partnerNote\(\)/);
 });
 
+test('every changed script is loaded with a content stamp so browsers never mix old and new files', () => {
+  const idx = rd('index.html');
+  for (const f of ['i18n', 'store-themes-pro', 'stores', 'services', 'affiliate', 'order-workspace', 'order-print']) {
+    assert.match(idx, new RegExp('js/' + f + '\\.js\\?v=[0-9a-f]{8}'), f);
+  }
+});

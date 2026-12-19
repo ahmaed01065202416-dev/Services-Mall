@@ -29,6 +29,32 @@ function summarize(reviews) {
     return { rating: avg, reviewCount: count };
 }
 
+// Store rating = average of the reviews of ALL listings that belong to the store (derived server-side, owners can't write it).
+async function syncStore(env, storeId) {
+    const sid = safeId(storeId); if (!sid) return null;
+    const svcs = await fsQuery(env, {
+        from: [{ collectionId: 'services' }],
+        where: { fieldFilter: { field: { fieldPath: 'storeId' }, op: 'EQUAL', value: { stringValue: sid } } },
+        limit: 500,
+    });
+    const ids = svcs.map(s => s.id);
+    let reviews = [];
+    for (let i = 0; i < ids.length; i += 30) {
+        const chunk = ids.slice(i, i + 30);
+        const part = await fsQuery(env, {
+            from: [{ collectionId: 'reviews' }],
+            where: { fieldFilter: { field: { fieldPath: 'serviceId' }, op: 'IN', value: { arrayValue: { values: chunk.map(x => ({ stringValue: x })) } } } },
+            limit: 5000,
+        });
+        reviews = reviews.concat(part);
+    }
+    const next = summarize(reviews);
+    const store = await fsGet(env, `stores/${sid}`);
+    if (!store) return null;
+    if (Number(store.rating || 0) !== next.rating || Number(store.reviewCount || 0) !== next.reviewCount) await fsSet(env, `stores/${sid}`, next, true);
+    return { storeId: sid, ...next };
+}
+
 async function syncOne(env, serviceId) {
     const svc = await fsGet(env, `services/${serviceId}`);
     if (!svc) return { serviceId, skipped: 'service_not_found' };
@@ -39,6 +65,7 @@ async function syncOne(env, serviceId) {
     });
     const next = summarize(reviews);
     await fsSet(env, `services/${serviceId}`, next, true);
+    if (svc.storeId) await syncStore(env, svc.storeId).catch(e => console.error('[ratings] syncStore failed', e && e.message));
     return { serviceId, ...next };
 }
 
@@ -59,17 +86,21 @@ async function syncAll(env) {
     for (const s of stale) if (!byService.has(s.id)) byService.set(s.id, []);
 
     let updated = 0;
+    const storeIds = new Set();
     for (const [serviceId, list] of byService) {
         try {
             const svc = await fsGet(env, `services/${serviceId}`);
             if (!svc) continue;
+            if (svc.storeId) storeIds.add(svc.storeId);
             const next = summarize(list);
             if (Number(svc.rating || 0) === next.rating && Number(svc.reviewCount || 0) === next.reviewCount) continue;
             await fsSet(env, `services/${serviceId}`, next, true);
             updated++;
         } catch (e) { console.error('[ratings] syncAll item failed', serviceId, e.message); }
     }
-    return { scanned: byService.size, updated };
+    let storesUpdated = 0;
+    for (const sid of storeIds) { try { if (await syncStore(env, sid)) storesUpdated++; } catch (e) { console.error('[ratings] syncStore failed', sid, e && e.message); } }
+    return { scanned: byService.size, updated, storesUpdated };
 }
 
 export async function onRequest(context) {

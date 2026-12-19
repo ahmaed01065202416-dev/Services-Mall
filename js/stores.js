@@ -258,6 +258,11 @@
             }) : '';
             // Who this store is, written at the very top: merchant / service provider / affiliate marketing.
             if (head) { const roleTy = ty || (items.some(x => x.listingType === 'product') ? 'products' : 'services'); head.insertAdjacentHTML('afterbegin', `<div data-store-role class="max-w-5xl mx-auto px-4 pt-3 flex justify-center">${roleBadge(roleTy, true)}</div>`); }
+            if (head && store && !head.querySelector('[data-store-rating]')) {
+                const rc = Number(store.reviewCount) || 0, rv = Number(store.rating) || 0;
+                const stars = (window.ReviewsUI && ReviewsUI.starsHtml) ? ReviewsUI.starsHtml(rv, 'text-sm') : '';
+                head.insertAdjacentHTML('afterbegin', `<div data-store-rating class="max-w-5xl mx-auto px-4 pt-3 flex justify-center"><div class="inline-flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-full px-4 py-1.5 text-sm">${rc > 0 ? `<span class="flex gap-0.5">${stars}</span><b class="text-gray-900">${rv.toFixed(1)}</b><span class="text-gray-500">(${rc} ${isAr() ? 'تقييم' : 'reviews'})</span>` : `<span class="text-gray-500">${isAr() ? 'متجر جديد — لا توجد تقييمات بعد' : 'New store — no reviews yet'}</span>`}</div></div>`);
+            }
             if (head && store && !head.querySelector('[data-store-share]')) { head.insertAdjacentHTML('beforeend', `<div data-store-share class="max-w-5xl mx-auto px-4">${this.shareBarHtml(storeId, name, true)}</div>`); }
             const grid = document.getElementById('storeProductsGrid');
             if (grid) {
@@ -345,7 +350,8 @@
             if (q || m) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (_) {} }
             box.innerHTML = '<div class="text-center py-10"><i class="fa-solid fa-spinner fa-spin text-navy-500 text-2xl"></i></div>';
             await this._reloadDash();
-            if (m) this._D.tab = 'affiliate'; else if (q) this._D.tab = 'promo';   // a tab this store doesn't have falls back to the overview (see _renderDashInner)
+            if (m) this._D.tab = 'affiliate'; else if (q) this._D.tab = 'promo';
+            else { try { const sv = sessionStorage.getItem('mall_store_tab'); if (sv && /^[a-z]+$/.test(sv)) this._D.tab = sv; } catch (_) {} }   // refresh keeps the tab the seller was on   // a tab this store doesn't have falls back to the overview (see _renderDashInner)
             this._renderDash();
         },
 
@@ -373,7 +379,22 @@
                 .filter(x => ty === 'products' ? x.listingType === 'product' : isSvc(ty) ? x.listingType !== 'product' : ty === 'affiliate' ? false : true);
         },
         setStore(id) { this._D.cur = id; this._renderDash(); },
-        setTab(t) { this._D.tab = t; this._renderDash(); },
+        setTab(t) { this._D.tab = t; try { sessionStorage.setItem('mall_store_tab', t); } catch (_) {} this._renderDash(); },
+
+        _modalInput(title, label, placeholder) {
+            return new Promise(resolve => {
+                const ov = document.createElement('div');
+                ov.className = 'fixed inset-0 bg-black/70 z-[99999] flex items-center justify-center p-4';
+                ov.innerHTML = `<div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6"><h3 class="text-lg font-black text-gray-900 mb-3">${esc(title)}</h3>
+                  <label class="text-xs font-bold text-gray-600 block mb-1">${esc(label)}</label><input id="miv" maxlength="60" class="form-input w-full mb-4" placeholder="${esc(placeholder || '')}">
+                  <div class="flex gap-3"><button id="mic" class="btn-secondary flex-1 py-2.5">${isAr() ? 'إلغاء' : 'Cancel'}</button><button id="mio" class="btn-primary flex-1 py-2.5">${isAr() ? 'إنشاء' : 'Create'}</button></div></div>`;
+                document.body.appendChild(ov);
+                const done = (v) => { ov.remove(); resolve(v); };
+                ov.querySelector('#mic').onclick = () => done(null);
+                ov.querySelector('#mio').onclick = () => done(ov.querySelector('#miv').value.trim());
+                setTimeout(() => ov.querySelector('#miv').focus(), 50);
+            });
+        },
 
         _createStoreModal() {
             return new Promise(resolve => {
@@ -461,7 +482,7 @@
             }
             if (ty !== 'affiliate') tabs.push(['products', isSvc(ty) ? 'fa-toolbox' : 'fa-box', isSvc(ty) ? (isAr() ? 'الخدمات' : 'Services') : (isAr() ? 'المنتجات' : 'Products')]);
             if (ty === '' || ty === 'affiliate') tabs.push(['affiliate', 'fa-link', ty === 'affiliate' ? (isAr() ? 'المنتجات' : 'Products') : (isAr() ? 'منتجات التسويق' : 'Marketing products')]);
-            tabs.push(['settings', 'fa-gear', isAr() ? 'الإعدادات' : 'Settings'], ['design', 'fa-palette', isAr() ? 'التصميم' : 'Design'], ['promo', 'fa-star', isAr() ? 'الظهور في الأول' : 'Promote']);
+            tabs.push(['settings', 'fa-gear', isAr() ? 'الإعدادات' : 'Settings'], ['dues', 'fa-wallet', isAr() ? 'المستحقات والعمولة' : 'Dues & commission'], ['design', 'fa-palette', isAr() ? 'التصميم' : 'Design'], ['promo', 'fa-star', isAr() ? 'الظهور في الأول' : 'Promote']);
             if (!tabs.some(t => t[0] === D.tab)) D.tab = 'overview';
             box.innerHTML = `
             <div class="flex flex-wrap items-center gap-3 mb-5">
@@ -478,7 +499,13 @@
               <button data-on-click="StoresManager.setTab('${t[0]}')" class="whitespace-nowrap px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${D.tab === t[0] ? 'bg-navy-800 text-white' : 'bg-white border border-gray-100 text-gray-600 hover:bg-gray-50'}"><i class="fa-solid ${t[1]}"></i>${t[2]}</button>`).join('')}</div>
             <div id="storeTabBody"></div>`;
             const body = document.getElementById('storeTabBody');
-            ({ overview: this._tabOverview, insights: this._tabInsights, products: this._tabProducts, settings: this._tabSettings, design: this._tabDesign, promo: this._tabPromo, affiliate: this._tabAffiliate, orders: this._tabOrders }[D.tab] || this._tabOverview).call(this, body, st);
+            ({ overview: this._tabOverview, insights: this._tabInsights, products: this._tabProducts, settings: this._tabSettings, dues: this._tabDues, design: this._tabDesign, promo: this._tabPromo, affiliate: this._tabAffiliate, orders: this._tabOrders }[D.tab] || this._tabOverview).call(this, body, st);
+        },
+
+        // «المستحقات والعمولة» — lives next to the store settings (moved out of the account menu). Account-level balance, shown inside the store dashboard.
+        _tabDues(body) {
+            if (typeof window.renderSellerDuesTab === 'function') window.renderSellerDuesTab(body);
+            else body.innerHTML = '<div class="text-sm text-gray-400 p-4">' + (isAr() ? 'جاري التحميل…' : 'Loading…') + '</div>';
         },
 
         // «طلبات المتجر» — every order that arrived at THIS store (customers' orders), with filters and the details a seller needs.
@@ -488,15 +515,20 @@
             const all = this._D.orders.filter(o => ids.has(o.serviceId)).sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt));
             const f = this._ordersFilter || 'all';
             const isDone = o => o.status === S.COMPLETED, isLost = o => [S.CANCELLED, S.REFUNDED].includes(o.status);
-            const groups = { all: () => true, new: o => o.status === S.PENDING, open: o => !isDone(o) && !isLost(o) && o.status !== S.PENDING, done: isDone, lost: isLost };
-            const label = { all: isAr() ? 'الكل' : 'All', new: isAr() ? 'جديدة' : 'New', open: isAr() ? 'جارية' : 'In progress', done: isAr() ? 'مكتملة' : 'Completed', lost: isAr() ? 'ملغاة / مرتجعة' : 'Cancelled' };
+            const isToday = o => { const m = toMs(o.createdAt), d0 = new Date(); d0.setHours(0, 0, 0, 0); return m >= d0.getTime(); };
+            const groups = { all: () => true, today: isToday, new: o => o.status === S.PENDING, open: o => !isDone(o) && !isLost(o) && o.status !== S.PENDING, done: isDone, lost: isLost };
+            const label = { all: isAr() ? 'الكل' : 'All', today: isAr() ? 'طلبات اليوم' : "Today's orders", new: isAr() ? 'جديدة' : 'New', open: isAr() ? 'جارية' : 'In progress', done: isAr() ? 'مكتملة' : 'Completed', lost: isAr() ? 'ملغاة / مرتجعة' : 'Cancelled' };
             const list = all.filter(groups[f] || groups.all);
+            this._shownOrders = list;     // what is on screen right now → what «طباعة» prints
             const dateOf = (t) => toMs(t) ? new Date(toMs(t)).toLocaleDateString(isAr() ? 'ar-EG' : 'en-GB') : '—';
             const chips = Object.keys(label).map(k => `<button type="button" data-on-click="StoresManager.setOrdersFilter('${k}')" class="px-4 py-2 rounded-xl text-sm font-bold ${f === k ? 'bg-navy-800 text-white' : 'bg-white border border-gray-100 text-gray-600'}">${label[k]} <span class="opacity-70">${all.filter(groups[k]).length}</span></button>`).join('');
             const pay = o => o.paymentMode === 'direct' ? (isAr() ? 'دفع مباشر مع العميل' : 'Direct payment') : (o.paymentStatus === 'paid' || o.escrowHeld ? (isAr() ? 'مدفوع (محجوز بالمنصة)' : 'Paid (held)') : (isAr() ? 'لم يُدفع بعد' : 'Not paid yet'));
             const ship = o => { const i = o.shippingInfo || {}; return (i.fullName || i.phone || i.address) ? `<div class="text-xs text-gray-600 mt-2 bg-gray-50 rounded-lg p-2"><i class="fa-solid fa-truck me-1"></i>${esc([i.fullName, i.phone, i.address].filter(Boolean).join(' — '))}</div>` : ''; };
             body.innerHTML = `
             <div class="flex flex-wrap gap-2 mb-4">${chips}</div>
+            ${list.length ? `<div class="flex flex-wrap items-center gap-3 mb-4 bg-white rounded-2xl border border-gray-100 shadow-sm p-3">
+              <p class="text-sm font-bold text-gray-700 flex-1 min-w-[140px]">${f === 'today' ? (isAr() ? 'طلبات اليوم' : "Today's orders") : (isAr() ? 'الطلبات المعروضة' : 'Shown orders')}: ${list.length} · ${formatCurrency(list.reduce((t, o) => t + (Number(o.price) || 0) + (Number(o.shippingFee) || 0), 0))}</p>
+              <button type="button" data-on-click="StoresManager.printOrdersList()" class="btn-primary px-5 py-2 text-sm"><i class="fa-solid fa-print me-1"></i>${isAr() ? 'طباعة كل الطلبات بالتفاصيل' : 'Print all with details'}</button></div>` : ''}
             ${list.length ? `<div class="space-y-3">${list.map(o => {
                 const x = ids.get(o.serviceId) || {}, unit = window.ServicesManager && window.ServicesManager._priceUnitLabel ? window.ServicesManager._priceUnitLabel(x, isAr()) : '';
                 return `<div class="bg-white rounded-2xl border ${o.status === S.PENDING ? 'border-amber-300' : 'border-gray-100'} shadow-sm p-4">
@@ -507,11 +539,22 @@
                   </div>
                   <div class="flex flex-wrap items-center gap-2 mt-2 text-xs text-gray-500"><span class="bg-gray-100 rounded-full px-2.5 py-1">${esc(pay(o))}</span>${o.listingType === 'product' ? `<span class="bg-blue-50 text-blue-700 rounded-full px-2.5 py-1">${isAr() ? 'منتج' : 'Product'}</span>` : `<span class="bg-purple-50 text-purple-700 rounded-full px-2.5 py-1">${isAr() ? 'خدمة' : 'Service'}</span>`}</div>
                   ${o.requestDetails ? `<p class="text-sm text-gray-600 mt-2 line-clamp-2">${esc(o.requestDetails)}</p>` : ''}${ship(o)}
-                  <div class="mt-3"><button data-on-click="openWorkspace('${esc(o.id)}')" class="btn-primary px-5 py-2 text-sm"><i class="fa-solid fa-comments me-1"></i>${isAr() ? 'فتح الطلب والمحادثة' : 'Open order & chat'}</button></div>
+                  ${o.selectedFields && Object.keys(o.selectedFields).length ? `<div class="flex flex-wrap gap-1.5 mt-2">${Object.values(o.selectedFields).map(x => `<span class="bg-gray-100 text-gray-700 text-xs font-bold px-2.5 py-1 rounded-full">${esc(x.label)}: ${esc(x.value)}</span>`).join('')}</div>` : ''}
+                  ${o.listingType === 'product' && o.shippingInfo && !o.dropship && o.paymentMode !== 'direct' && o.status === S.PAYMENT_HELD && !o.sellerApprovedAt ? `<p class="text-xs font-black text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2"><i class="fa-solid fa-circle-question me-1"></i>${isAr() ? 'بانتظار موافقتك — افتح الطلب ووافق عليه' : 'Waiting for your approval — open the order and approve it'}</p>` : ''}
+                  <div class="mt-3"><button data-on-click="openWorkspace('${esc(o.id)}')" class="btn-primary px-5 py-2 text-sm"><i class="fa-solid fa-comments me-1"></i>${isAr() ? 'فتح الطلب والمحادثة' : 'Open order & chat'}</button>
+                    <button type="button" data-on-click="StoresManager.printOne('${esc(o.id)}')" class="btn-secondary px-4 py-2 text-sm ms-2"><i class="fa-solid fa-print me-1"></i>${isAr() ? 'طباعة' : 'Print'}</button>
+                    <button type="button" data-on-click="StoresManager.shareOne('${esc(o.id)}')" class="btn-secondary px-4 py-2 text-sm ms-2"><i class="fa-solid fa-share-nodes me-1"></i>${isAr() ? 'مشاركة' : 'Share'}</button></div>
                 </div>`;
             }).join('')}</div>` : `<div class="text-center bg-white rounded-2xl border border-dashed border-gray-200 py-14 text-gray-400"><i class="fa-solid fa-inbox text-4xl mb-3"></i><p class="font-bold">${isAr() ? 'لسه مفيش طلبات على المتجر ده' : 'No orders for this store yet'}</p></div>`}`;
         },
         setOrdersFilter(k) { this._ordersFilter = k; this._renderDash(); },
+        // print / share — js/order-print.js (one printed report with every order's details; one order; share text)
+        printOrdersList() {
+            if (!window.OrderPrint) return;
+            window.OrderPrint.printMany(this._shownOrders || [], this._ordersFilter === 'today' ? (isAr() ? 'طلبات اليوم' : "Today's orders") : (isAr() ? 'طلبات المتجر' : 'Store orders'));
+        },
+        printOne(id) { const o = this._D.orders.find(x => x.id === id); if (o && window.OrderPrint) window.OrderPrint.printOrder(o, true); },
+        shareOne(id) { const o = this._D.orders.find(x => x.id === id); if (o && window.OrderPrint) window.OrderPrint.share(o, true); },
 
         // «منتجات التسويق» — external-link products + tracked orders + dues/subscription (js/affiliate.js).
         async _tabAffiliate(body) {
@@ -787,7 +830,7 @@
         // ── display order inside the store ──
         async setSortMode(mode) {
             const st = this._store(); if (!st || !SORT_MODES.some(m => m[0] === mode)) return;
-            try { await window.db.collection(COLLECTIONS.STORES).doc(st.id).update({ sortMode: mode, updatedAt: serverTimestamp() }); st.sortMode = mode; this._cacheBust(); this._renderDash(); showToast(isAr() ? '✅ تم تغيير الترتيب' : '✅ Order updated', 'success'); }
+            try { await window.db.collection(COLLECTIONS.STORES).doc(st.id).update({ sortMode: mode, updatedAt: serverTimestamp() }); st.sortMode = mode; this._cacheBust({ storeId: st.id }); this._renderDash(); showToast(isAr() ? '✅ تم تغيير الترتيب' : '✅ Order updated', 'success'); }
             catch (e) { showToast(e.message, 'error'); }
         },
         async togglePin(id, isPinned) {
@@ -805,7 +848,7 @@
                 const batch = window.db.batch();
                 arr.forEach((x, k) => { batch.update(window.db.collection(COLLECTIONS.SERVICES).doc(x.id), { sortOrder: (k + 1) * 10, updatedAt: serverTimestamp() }); x.sortOrder = (k + 1) * 10; });
                 if ((st.sortMode || 'newest') !== 'manual') batch.update(window.db.collection(COLLECTIONS.STORES).doc(st.id), { sortMode: 'manual', updatedAt: serverTimestamp() });
-                await batch.commit(); st.sortMode = 'manual'; this._cacheBust(); this._renderDash();
+                await batch.commit(); st.sortMode = 'manual'; this._cacheBust({ storeId: st.id }); this._renderDash();
             } catch (e) { showToast(e.message, 'error'); }
         },
         async moveListing(id, storeId) {
@@ -933,7 +976,7 @@
             if (leak) { showToast(window.contactLeakWarning(isAr()), 'error'); return; }
             showLoading();
             try {
-                await window.db.collection(COLLECTIONS.STORES).doc(st.id).update({ ...patch, updatedAt: serverTimestamp() }); this._cacheBust();
+                await window.db.collection(COLLECTIONS.STORES).doc(st.id).update({ ...patch, updatedAt: serverTimestamp() }); this._cacheBust({ storeId: st.id });   // storeId → the server also drops its cached copy of /s/<id> (appearance/layout edits used to show only after the 2–5 min edge cache expired)
                 await this._reloadDash(); hideLoading(); this._renderDash();
                 showToast(isAr() ? '✅ تم الحفظ' : '✅ Saved', 'success');
             } catch (e) { hideLoading(); showToast(e.message, 'error'); }

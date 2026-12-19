@@ -435,6 +435,12 @@
 
   // ── Navigation ─────────────────────────────────────────────────────────────
   function openPost(slug) {
+    // Pages without the in-page post view (e.g. the homepage) can't render the article in place:
+    // go to the real article page instead of just scrolling to the top.
+    if (!document.getElementById('blog-post-view')) {
+      window.location.href = '/blog/' + encodeURIComponent(String(slug || ''));
+      return;
+    }
     window.history.pushState({ blogSlug: slug }, '', `/blog/${slug}`);
     document.getElementById('blog-list-view') && (document.getElementById('blog-list-view').style.display = 'none');
     document.getElementById('blog-post-view') && (document.getElementById('blog-post-view').style.display = 'block');

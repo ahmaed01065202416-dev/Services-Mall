@@ -157,6 +157,18 @@ async function runDailyJob(env) {
       console.error('[CRON] Dropship SLA sweep failed:', dsErr.message);
     }
 
+      // ── Delivery follow-up: ask buyers whether the order arrived once the merchant's delivery period passed (functions/api/delivery-followup.js)
+      try {
+        const dfRes = await fetch(`${baseUrl}/api/delivery-followup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(env.ADMIN_SECRET ? { 'X-Admin-Token': env.ADMIN_SECRET } : {}) },
+          body: JSON.stringify({ action: 'sweep' }),
+        });
+        console.log('[CRON] Delivery follow-up:', JSON.stringify(await dfRes.json()).slice(0, 300));
+      } catch (dfErr) {
+        console.error('[CRON] Delivery follow-up failed:', dfErr.message);
+      }
+
     return { ok: true, dropship: dropshipResult, ads: adsResult, ratings: ratingsResult, generated: result.count, qualityScores: qualityResult && qualityResult.sellersProcessed, subscriptionsCharged: subsResult && subsResult.processed, autoFlagged: autoDisputeResult && autoDisputeResult.flagged };
   } catch (err) {
     console.error('[CRON] Failed:', err.message);

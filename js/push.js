@@ -22,6 +22,7 @@
 
     // Subscribe this device and tell the server. Must be called from a user tap the first time (permission prompt).
     function enable() {
+        try { localStorage.removeItem('pushOff'); } catch (e) {}
         if (!supported()) return Promise.reject(new Error('الجهاز أو المتصفح ده مش بيدعم الإشعارات'));
         if (isIOS && !standalone) return Promise.reject(new Error('على الآيفون: ثبّت الموقع على الشاشة الرئيسية الأول (مشاركة ← إضافة إلى الشاشة الرئيسية) وبعدين فعّل الإشعارات'));
         return publicKey().then(function (k) {
@@ -38,6 +39,7 @@
         return registration().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) {
             if (!s) return;
             var ep = s.endpoint;
+            try { localStorage.setItem('pushOff', '1'); } catch (e) {}      // explicit opt-out: never auto-enable again
             return s.unsubscribe().then(function () { return window.secureApiCall(API, 'unsubscribe', { endpoint: ep }); });
         });
     }
@@ -49,7 +51,11 @@
         publicKey().then(function (k) {
             if (!k) return;
             return registration().then(function (reg) { return reg.pushManager.getSubscription(); })
-                .then(function (s) { if (s) return window.secureApiCall(API, 'subscribe', { subscription: s.toJSON(), ua: navigator.userAgent }); });
+                .then(function (s) {
+                    if (s) return window.secureApiCall(API, 'subscribe', { subscription: s.toJSON(), ua: navigator.userAgent });
+                    var off = false; try { off = localStorage.getItem('pushOff') === '1'; } catch (e) {}
+                    if (!off) return enable();                              // default = ON: permission is already granted, so subscribe quietly
+                });
         }).catch(function () { synced = false; });
     }
 
@@ -97,27 +103,29 @@
         };
     }
 
-    // ── one-time friendly prompt: the bell dropdown alone is too hidden on a phone ──
-    function promptOnce() {
+    // ── notifications ON by default ────────────────────────────────────────────────────────────────────
+    // Browsers refuse a permission prompt without a user gesture, so the earliest possible moment is the person's FIRST tap
+    // after signing in. We ask exactly once per session (and never again if they said no or switched notifications off).
+    function autoEnableOnFirstTap() {
         try {
             if (!supported() || Notification.permission !== 'default') return;
             if (isIOS && !standalone) return;
-            if (localStorage.getItem('pushAsked') === '1' || document.getElementById('pushAsk')) return;
-            var d = document.createElement('div'); d.id = 'pushAsk';
-            d.style.cssText = 'position:fixed;inset-inline:12px;bottom:14px;z-index:99990;max-width:420px;margin-inline:auto;background:#fff;border:1px solid #e5e7eb;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px 14px;display:flex;gap:10px;align-items:center;font-family:inherit';
-            var p = document.createElement('p'); p.style.cssText = 'flex:1;font-size:13px;font-weight:700;color:#1f2937;margin:0'; p.textContent = '🔔 فعّل إشعارات الجهاز عشان توصلك الطلبات والرسائل على الموبايل حتى والموقع مقفول';
-            var ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'تفعيل'; ok.style.cssText = 'background:#1F3A6B;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:800;font-size:13px';
-            var no = document.createElement('button'); no.type = 'button'; no.textContent = '✕'; no.setAttribute('aria-label', 'إغلاق'); no.style.cssText = 'background:transparent;border:0;font-size:16px;color:#9ca3af';
-            ok.addEventListener('click', function () { localStorage.setItem('pushAsked', '1'); d.remove(); enable().then(function () { toast('تم تفعيل إشعارات الجهاز', 'success'); renderBar(); }).catch(function (e) { toast(e.message || 'تعذّر التفعيل', 'error'); }); });
-            no.addEventListener('click', function () { localStorage.setItem('pushAsked', '1'); d.remove(); });
-            d.appendChild(p); d.appendChild(ok); d.appendChild(no); document.body.appendChild(d);
+            if (localStorage.getItem('pushOff') === '1' || sessionStorage.getItem('pushAutoAsked') === '1') return;
+            var done = false;
+            var go = function () {
+                if (done) return; done = true;
+                document.removeEventListener('pointerdown', go, true); document.removeEventListener('keydown', go, true);
+                try { sessionStorage.setItem('pushAutoAsked', '1'); } catch (e) {}
+                enable().then(function () { toast('تم تفعيل إشعارات الجهاز', 'success'); renderBar(); }).catch(function () { renderBar(); });
+            };
+            document.addEventListener('pointerdown', go, true); document.addEventListener('keydown', go, true);
         } catch (e) {}
     }
 
     function boot() {
         hookDb();
         var nb = document.getElementById('notifBtn'); if (nb) nb.addEventListener('click', function () { setTimeout(renderBar, 50); });
-        var tries = 0, t = setInterval(function () { tries++; if (window.auth && window.auth.currentUser) { hookDb(); sync(); renderBar(); setTimeout(promptOnce, 4000); clearInterval(t); } else if (tries > 60) clearInterval(t); }, 1500);
+        var tries = 0, t = setInterval(function () { tries++; if (window.auth && window.auth.currentUser) { hookDb(); sync(); renderBar(); autoEnableOnFirstTap(); clearInterval(t); } else if (tries > 60) clearInterval(t); }, 1500);
     }
     window.PushClient = { enable: enable, disable: disable, sync: sync, supported: supported, kick: kick };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

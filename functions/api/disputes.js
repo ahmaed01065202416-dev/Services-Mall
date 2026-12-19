@@ -201,7 +201,11 @@ async function markShipped(body, env, CORS, auth) {
     if (order.sellerId !== auth.uid) return json(403, CORS, { error: 'مش طلبك' });
     if (order.dropship) return json(400, CORS, { error: 'الشحن بيتم من المورد' });
     if (order.listingType !== 'product' || !order.shippingInfo) return json(400, CORS, { error: 'التتبع للمنتجات المادية فقط' });
-    if (!['payment_held', 'in_progress', 'revision'].includes(order.status)) return json(409, CORS, { error: 'حالة الطلب مش بتسمح بتسجيل الشحن' });
+    // Escrow orders ship from payment_held/in_progress/revision. DIRECT-sale orders (customer pays the merchant, no escrow) never reach
+    // payment_held — they sit in 'accepted' after the merchant accepts — so they were refused here ("تعذّر") before.
+    const shipOk = ['payment_held', 'in_progress', 'revision'].includes(order.status)
+        || (order.paymentMode === 'direct' && !order.heldForDues && ['accepted', 'in_progress', 'revision'].includes(order.status));
+    if (!shipOk) return json(409, CORS, { error: 'حالة الطلب مش بتسمح بتسجيل الشحن' });
     const carrier = clean(body.carrier, 60), tracking = clean(body.trackingNumber, 80);
     if (carrier.length < 2) return json(400, CORS, { error: 'اكتب اسم شركة الشحن' });
     if (tracking.length < 4) return json(400, CORS, { error: 'رقم التتبع إجباري (4 أحرف/أرقام على الأقل)' });

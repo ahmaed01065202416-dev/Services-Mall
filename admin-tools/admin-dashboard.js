@@ -330,6 +330,9 @@
             // ── DUES & COMMISSION (js/dues.js → /api/dues): direct-sale commission, payment proofs, limits, payment methods ──
             if (tab === 'dues') { window.DuesClient.renderAdminTab(container); return; }
 
+            // ── COMPLAINTS / SUPPORT INBOX (js/support.js): tickets, admin replies, status, user notification ──
+            if (tab === 'support') { if (window.SupportUI) window.SupportUI.renderAdminTab(container); else container.innerHTML = '<p class="text-red-600 text-sm p-4">SupportUI not loaded</p>'; return; }
+
             // ── SITE DESIGN (js/design.js) ────────────────────────────────────
             if (tab === 'design') { window.MallDesign.renderAdminTab(container, isAr); return; }
 
@@ -1554,6 +1557,7 @@
                 <button data-on-click="adminTab('dues')"       class="tab-btn admin-pill-tab" id="adminTab_dues"><i class="fa-solid fa-sack-dollar text-emerald-600"></i>${isAr?'المستحقات والعمولة':'Dues & commission'}</button>
                 <button data-on-click="adminTab('withdraw')"   class="tab-btn admin-pill-tab" id="adminTab_withdraw"><i class="fa-solid fa-money-bill-transfer text-amber-500"></i>${isAr?'السحوبات':'Withdrawals'}</button>
                 <button data-on-click="adminTab('disputes')"   class="tab-btn admin-pill-tab" id="adminTab_disputes"><i class="fa-solid fa-flag text-red-500"></i>${isAr?'النزاعات':'Disputes'}</button>
+                <button data-on-click="adminTab('support')"    class="tab-btn admin-pill-tab" id="adminTab_support"><i class="fa-solid fa-headset text-blue-500"></i>${isAr?'الشكاوى والدعم':'Complaints'}</button>
                 <button data-on-click="adminTab('archive')"    class="tab-btn admin-pill-tab" id="adminTab_archive"><i class="fa-solid fa-box-archive text-navy-600"></i>${isAr?'أرشيف الأدلة':'Evidence archive'}</button>
                 <button data-on-click="adminTab('coupons')"    class="tab-btn admin-pill-tab" id="adminTab_coupons"><i class="fa-solid fa-ticket"></i>${isAr?'الكوبونات':'Coupons'}</button>
               </div></div>
