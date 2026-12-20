@@ -148,7 +148,7 @@
         async initStoresPage() {
             const grid = document.getElementById('storesGrid');
             if (!grid) return;
-            grid.innerHTML = '<div class="col-span-full text-center py-10"><i class="fa-solid fa-spinner fa-spin text-navy-500 text-2xl"></i></div>';
+            grid.innerHTML = '<div class="rounded-2xl border border-gray-100 bg-white overflow-hidden animate-pulse" aria-hidden="true"><div class="h-44 bg-gray-100"></div><div class="p-4 space-y-3"><div class="h-3 w-1/3 bg-gray-100 rounded"></div><div class="h-4 w-4/5 bg-gray-100 rounded"></div><div class="h-3 w-2/3 bg-gray-100 rounded"></div><div class="h-5 w-1/4 bg-gray-100 rounded"></div></div></div>'.repeat(6);   // card-shaped placeholders instead of a spinner
             const sel = document.getElementById('storesCountry');
             if (sel && !sel.dataset.ready) {
                 sel.innerHTML = `<option value="">${isAr() ? 'كل الدول' : 'All countries'}</option>` + COUNTRIES.map(c => `<option value="${c[0]}">${isAr() ? c[1] : c[2]}</option>`).join('');
@@ -188,6 +188,8 @@
             if (box && box.querySelectorAll('.cat-chip.on').length >= MAX_CATS) { showToast(isAr() ? 'تقدر تختار 3 أنواع كحد أقصى' : 'You can pick up to 3 types', 'warning'); return; }
             btn.classList.add('on');
         },
+        // search box: debounced; chips / selects call filterStores() directly (instant)
+        filterStoresTyping() { clearTimeout(this._storesT); this._storesT = setTimeout(() => this.filterStores(), 200); },
         filterStores() {
             const grid = document.getElementById('storesGrid'); if (!grid) return;
             const q = (document.getElementById('storesSearch')?.value || '').trim().toLowerCase();
@@ -214,7 +216,7 @@
             navigateTo('store');
             try { history.replaceState({ page: 'store' }, '', '#store-' + storeId); } catch (_) {}
             const head = document.getElementById('storeHeader');
-            if (head) head.innerHTML = '<div class="text-center py-10"><i class="fa-solid fa-spinner fa-spin text-navy-500 text-2xl"></i></div>';
+            if (head) head.innerHTML = '<div class="animate-pulse" aria-hidden="true"><div class="h-40 bg-gray-100 rounded-2xl"></div><div class="flex items-center gap-4 mt-4"><div class="w-20 h-20 rounded-2xl bg-gray-100"></div><div class="flex-1 space-y-3"><div class="h-5 w-1/3 bg-gray-100 rounded"></div><div class="h-3 w-2/3 bg-gray-100 rounded"></div><div class="h-3 w-1/2 bg-gray-100 rounded"></div></div></div></div>';
             let store = null, items = [];
             try {
                 const SV = window.db.collection(COLLECTIONS.SERVICES);
@@ -278,7 +280,8 @@
         },
 
         /** Marketplace theme search box: filters the store's listings in place. */
-        filterItems(q) {
+        filterItems(q) { clearTimeout(this._itemsT); this._itemsT = setTimeout(() => this._runFilterItems(q), 200); },
+        _runFilterItems(q) {
             if (!window.ServicesManager || !this._items) return;
             const needle = String(q || '').trim().toLowerCase();
             const list = needle ? this._items.filter(x => String(x.title || '').toLowerCase().includes(needle) || String(x.category || '').toLowerCase().includes(needle)) : this._items;
@@ -348,7 +351,7 @@
             else if (m === 'failed') showToast(isAr() ? 'فشل الدفع' : 'Payment failed', 'error');
             else if (m) showToast(isAr() ? 'الدفع قيد التأكيد — هيتحدّث الرصيد تلقائياً' : 'Payment is being confirmed — your balance will update automatically', 'info');
             if (q || m) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (_) {} }
-            box.innerHTML = '<div class="text-center py-10"><i class="fa-solid fa-spinner fa-spin text-navy-500 text-2xl"></i></div>';
+            box.innerHTML = '<div class="animate-pulse space-y-4" aria-hidden="true"><div class="h-6 w-1/3 bg-gray-100 rounded"></div><div class="h-20 bg-gray-100 rounded-2xl"></div><div class="h-40 bg-gray-100 rounded-2xl"></div></div>';
             await this._reloadDash();
             if (m) this._D.tab = 'affiliate'; else if (q) this._D.tab = 'promo';
             else { try { const sv = sessionStorage.getItem('mall_store_tab'); if (sv && /^[a-z]+$/.test(sv)) this._D.tab = sv; } catch (_) {} }   // refresh keeps the tab the seller was on   // a tab this store doesn't have falls back to the overview (see _renderDashInner)

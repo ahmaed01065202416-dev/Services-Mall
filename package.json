@@ -14,7 +14,8 @@
     "build:dist": "node scripts/build-dist.mjs",
     "check:csp": "node scripts/check-csp.mjs",
     "deploy:prod": "npm run build && npm run check:csp && npm run check:seo && npm run build:dist && npx wrangler pages deploy dist --project-name=mall-services",
-    "check:seo": "node scripts/check-seo.mjs"
+    "check:seo": "node scripts/check-seo.mjs",
+    "perf:mobile": "node scripts/lighthouse-mobile.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

@@ -169,8 +169,7 @@ export async function onRequest(context) {
 
         // ── my status ────────────────────────────────────────────────────────
         if (action === 'status') {
-            const app = await fsGet(env, `seller_applications/${auth.uid}`).catch(() => null);
-            const user = await fsGet(env, `users/${auth.uid}`).catch(() => null);
+            const [app, user] = await Promise.all([fsGet(env, `seller_applications/${auth.uid}`).catch(() => null), fsGet(env, `users/${auth.uid}`).catch(() => null)]);
             return json(200, CORS, {
                 success: true,
                 role: user?.role || 'buyer',

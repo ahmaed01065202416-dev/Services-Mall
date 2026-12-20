@@ -1,4 +1,6 @@
-import { tfetch } from './tfetch.js';
+import { tfetch, rfetch } from './tfetch.js';
+// read-only Firestore / RTDB calls may be repeated safely (timeout, 429, 503) — writes keep using tfetch (sent once)
+const rfetchRead = (url, opts, ms) => rfetch(url, opts, { ms, idempotent: true });
 /**
  * ============================================================================
  * functions/_shared/gcp.js
@@ -161,11 +163,32 @@ function fsName(env, path) {
 //    credentials, same trust level as the old Admin SDK) ─────────────────────
 async function fsGet(env, path) {
     const token = await getAccessToken(env);
-    const resp = await tfetch(`${fsBase(env)}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    const resp = await rfetchRead(`${fsBase(env)}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
     if (resp.status === 404) return null;
     const data = await resp.json();
     if (data.error) { if (data.error.status === 'NOT_FOUND') return null; throw new Error(`Firestore GET ${path}: ${data.error.message}`); }
     return { id: path.split('/').pop(), _updateTime: data.updateTime, ...fromFields(data.fields) };
+}
+
+/**
+ * Reads several documents in ONE request (documents:batchGet) — an array aligned with `paths`, null where a document is missing.
+ * Used to fetch the FULL documents (with their photos) of just the few listings a page actually shows, after a light
+ * `select` query found which ones those are.
+ */
+async function fsGetMany(env, paths) {
+    const list = (paths || []).filter(Boolean), found = new Map();
+    for (let i = 0; i < list.length; i += 100) {
+        const chunk = list.slice(i, i + 100), token = await getAccessToken(env);
+        const resp = await rfetchRead(`${fsBase(env)}:batchGet`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ documents: chunk.map((p) => fsName(env, p)) }),
+        });
+        const rows = await resp.json();
+        if (!resp.ok || !Array.isArray(rows)) throw new Error('firestore batchGet failed: ' + resp.status);
+        for (const r of rows) if (r.found) found.set(r.found.name, { id: r.found.name.split('/').pop(), _updateTime: r.found.updateTime, ...fromFields(r.found.fields) });
+    }
+    return list.map((p) => found.get(fsName(env, p)) || null);
 }
 
 async function fsCreate(env, collectionPath, data, docId) {
@@ -240,7 +263,7 @@ function writeCreate(env, path, data) {
 // ── Structured query (runQuery) — returns an array of decoded docs ───────────
 async function fsQuery(env, structuredQuery) {
     const token = await getAccessToken(env);
-    const resp = await tfetch(`${fsBase(env)}:runQuery`, {
+    const resp = await rfetchRead(`${fsBase(env)}:runQuery`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ structuredQuery }),
@@ -256,7 +279,7 @@ async function fsQuery(env, structuredQuery) {
  *  Used where an empty result would be cached or mistaken for "the list ended". */
 async function fsQueryStrict(env, structuredQuery) {
     const token = await getAccessToken(env);
-    const resp = await tfetch(`${fsBase(env)}:runQuery`, {
+    const resp = await rfetchRead(`${fsBase(env)}:runQuery`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ structuredQuery }),
@@ -275,7 +298,7 @@ async function fsQueryStrict(env, structuredQuery) {
 // to "your own orders only".
 async function fsCount(env, structuredQuery) {
     const token = await getAccessToken(env);
-    const resp = await tfetch(`${fsBase(env)}:runAggregationQuery`, {
+    const resp = await rfetchRead(`${fsBase(env)}:runAggregationQuery`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -295,7 +318,7 @@ async function fsCount(env, structuredQuery) {
 // Returns { alias: number|null }. AVG over zero docs comes back as null.
 async function fsAggregate(env, structuredQuery, aggregations) {
     const token = await getAccessToken(env);
-    const resp = await tfetch(`${fsBase(env)}:runAggregationQuery`, {
+    const resp = await rfetchRead(`${fsBase(env)}:runAggregationQuery`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ structuredAggregationQuery: { structuredQuery, aggregations } }),
@@ -336,7 +359,7 @@ function rtdbBase(env) {
 }
 async function rtdbGet(env, path) {
     const token = await getAccessToken(env);
-    const resp = await tfetch(`${rtdbBase(env)}/${path}.json`, { headers: { Authorization: `Bearer ${token}` } });
+    const resp = await rfetchRead(`${rtdbBase(env)}/${path}.json`, { headers: { Authorization: `Bearer ${token}` } });
     if (!resp.ok) throw new Error(`RTDB GET ${path} failed: ${resp.status} ${(await resp.text().catch(() => '')).slice(0, 200)}`);
     return await resp.json();
 }
@@ -363,7 +386,7 @@ async function rtdbUpdate(env, path, data) {
 export {
     fsQueryStrict,
     getAccessToken, verifyIdToken,
-    fsGet, fsCreate, fsSet, fsDelete, fsCommit, fsQuery, fsCount, fsAggregate,
+    fsGet, fsGetMany, fsCreate, fsSet, fsDelete, fsCommit, fsQuery, fsCount, fsAggregate,
     writeIncrement, writeUpdate, writeCreate,
     rtdbGet, rtdbDelete, rtdbUpdate,
 };

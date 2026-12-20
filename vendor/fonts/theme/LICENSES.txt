@@ -1,0 +1,1 @@
+All fonts in this folder are licensed under the SIL Open Font License 1.1 (https://openfontlicense.org): Amiri (The Amiri Project Authors), Changa, Tajawal, Courier Prime, Fredoka, Playfair Display, Fraunces. Packaged by Fontsource (https://fontsource.org).

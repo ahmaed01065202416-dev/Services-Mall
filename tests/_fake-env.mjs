@@ -66,9 +66,15 @@ export async function installFake(payme) {
             }
             return js([{ result: { aggregateFields } }]);
         }
+        if (rest === ':batchGet') {                                  // several documents in one request
+            return js(body.documents.map((name) => { const d = fsdoc(name.split('/documents/')[1]); return d ? { found: d } : { missing: name }; }));
+        }
         if (rest === ':runQuery') {
             const q = body.structuredQuery, col = q.from[0].collectionId, out = [];
-            for (const [p, d] of docs) if (p.split('/').length === 2 && p.startsWith(col + '/') && matches(d, q.where)) out.push({ document: fsdoc(p) });
+            // `select` is honoured like the real API: only the named fields come back — so a test notices code that reads a field it did not ask for
+            const sel = q.select && q.select.fields ? q.select.fields.map((f) => f.fieldPath) : null;
+            const project = (doc) => sel ? { ...doc, fields: Object.fromEntries(Object.entries(doc.fields || {}).filter(([k]) => sel.includes(k))) } : doc;
+            for (const [p, d] of docs) if (p.split('/').length === 2 && p.startsWith(col + '/') && matches(d, q.where)) out.push({ document: project(fsdoc(p)) });
             return js(out.slice(0, q.limit || 100).concat(out.length ? [] : [{ readTime: 'x' }]));
         }
         const [pathPart, qs] = rest.slice(1).split('?'); const path = decodeURIComponent(pathPart);

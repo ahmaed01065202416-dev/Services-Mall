@@ -363,8 +363,8 @@ async function applyMarketerPlan(env, uid, plan, days) {
     return g.subscriptionUntil;
 }
 async function customerOf(env, uid, auth) {
-    const user = await fsGet(env, `users/${uid}`).catch(() => ({})) || {};
-    const priv = await fsGet(env, `users/${uid}/private/contact`).catch(() => ({})) || {};
+    const [u0, p0] = await Promise.all([fsGet(env, `users/${uid}`).catch(() => ({})), fsGet(env, `users/${uid}/private/contact`).catch(() => ({}))]);
+    const user = u0 || {}, priv = p0 || {};
     const parts = String(user.name || 'Marketer N/A').trim().split(' ');
     return { firstName: parts[0], lastName: parts.slice(1).join(' ') || 'N/A', email: user.email || auth.email || '', phone: priv.phone || user.phone || '' };
 }

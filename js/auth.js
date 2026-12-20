@@ -394,6 +394,9 @@
             <button data-on-click="SupportUI.open()" class="w-full py-3 text-navy-700 font-bold border-2 border-navy-100 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
               <i class="fa-solid fa-headset"></i>${isAr?'الدعم والمقترحات / إبلاغ عن مشكلة':'Support & suggestions'}
             </button>
+            <button data-on-click="SupportUI.myTickets()" class="w-full py-3 text-navy-700 font-bold border-2 border-navy-100 rounded-xl hover:bg-navy-50 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-ticket"></i>${isAr?'شكاواي ومتابعتها':'My requests'}
+            </button>
             <hr class="border-gray-100">
             <button data-on-click="AuthManager.logout()" class="w-full py-3 text-red-500 font-bold border-2 border-red-200 rounded-xl hover:bg-red-500 hover:text-white transition flex items-center justify-center gap-2">
               <i class="fa-solid fa-right-from-bracket"></i>${t('nav.logout')}

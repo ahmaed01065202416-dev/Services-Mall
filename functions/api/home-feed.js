@@ -15,7 +15,7 @@
  * publicly readable.
  */
 import { fsGet } from '../_shared/gcp.js';
-import { activeListings, listStores, pickHomeSections } from '../_shared/public-listings.js';
+import { activeListings, hydrateListings, listStores, pickHomeSections, LIGHT_FIELDS } from '../_shared/public-listings.js';
 import { applyStoreIdentity } from '../_shared/store-identity.js';
 import { edgeCached } from '../_shared/edge-cache.js';
 
@@ -77,8 +77,10 @@ const isEmptyBody = (b) => b && Array.isArray(b.items) && b.items.length === 0;
  *  error as "no listings"). */
 async function sectionBody(env, section) {
     if (section === 'services' || section === 'products') {
-        const picked = pickHomeSections(await activeListings(env, 120));
-        const items = await applyStoreIdentity(env, (section === 'services' ? picked.services : picked.products).map(shapeService));
+        // 120 light rows decide WHICH listings the section shows (≤ 6-8); only those get read in full (photos included).
+        const picked = pickHomeSections(await activeListings(env, 120, LIGHT_FIELDS));
+        const full = await hydrateListings(env, section === 'services' ? picked.services : picked.products);
+        const items = await applyStoreIdentity(env, full.map(shapeService));
         return { body: { items }, maxAge: items.length ? 60 : 10 };
     }
     if (section === 'stores') {

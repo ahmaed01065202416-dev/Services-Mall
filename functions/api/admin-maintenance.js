@@ -37,7 +37,13 @@ export async function report(env) {
     const hiddenListings = services.filter(isHiddenListing).map((d) => ({ id: d.id, title: d.title || '', category: d.category || '', subCategory: d.subCategory || '', active: d.active === true, storeId: storeIdOf(d) }));
     const defaultNamedStores = stores.filter((s) => isDefaultStoreName(s.name)).map((s) => ({ id: s.id, name: s.name || '', ownerId: s.ownerId || '', status: s.status || 'active' }));
     const owners = new Map();
-    for (const s of stores) { if (s.ownerId && !owners.has(s.ownerId)) owners.set(s.ownerId, await fsGet(env, `users/${s.ownerId}`).catch(() => null)); }
+    // One read per DISTINCT owner, 10 at a time in parallel (was: one after the other — the classic N+1 that made this report slow).
+    const ownerIds = [...new Set(stores.map((s) => s.ownerId).filter(Boolean))];
+    for (let i = 0; i < ownerIds.length; i += 10) {
+        const chunk = ownerIds.slice(i, i + 10);
+        const docs = await Promise.all(chunk.map((id) => fsGet(env, `users/${id}`).catch(() => null)));
+        chunk.forEach((id, k) => owners.set(id, docs[k]));
+    }
     const norm = (x) => String(x || '').trim().toLowerCase();
     const ownerNamedStores = stores.filter((s) => { const u = owners.get(s.ownerId); return u && norm(s.name) && [u.displayName, u.name].some((n) => norm(n) === norm(s.name)); })
         .map((s) => ({ id: s.id, name: s.name, ownerId: s.ownerId }));

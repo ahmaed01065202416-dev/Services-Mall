@@ -94,7 +94,7 @@
     function wirePhotos(ov, bag, max, maxLen) {
         const input = ov.querySelector('#nrPhotos'), prev = ov.querySelector('#nrPrev');
         const redraw = () => {
-            prev.innerHTML = bag.files.map((f, i) => `<div class="relative"><img src="${window.safeUrl(f)}" class="w-20 h-20 object-cover rounded-xl border border-gray-200">
+            prev.innerHTML = bag.files.map((f, i) => `<div class="relative"><img loading="lazy" decoding="async" src="${window.safeUrl(f)}" class="w-20 h-20 object-cover rounded-xl border border-gray-200">
               <button aria-label="حذف الصورة" title="حذف الصورة" type="button" data-i="${i}" class="absolute -top-1.5 -end-1.5 w-5 h-5 bg-red-500 text-white rounded-full text-xs">×</button></div>`).join('');
             prev.querySelectorAll('button').forEach(b => b.onclick = () => { bag.files.splice(+b.dataset.i, 1); redraw(); });
         };
@@ -273,7 +273,7 @@
                 const d = snap.docs.map(x => ({ id: x.id, ...x.data() })).find(x => x.status === 'open');
                 if (!d) { slot.innerHTML = ''; return; }
                 const deadline = toMs(d.sellerDeadline), late = deadline && Date.now() > deadline;
-                const imgs = (list) => (list || []).map(u => `<a href="${window.safeUrl(u) || '#'}" target="_blank" rel="noopener"><img src="${window.safeUrl(u)}" class="w-16 h-16 object-cover rounded-lg border"></a>`).join('');
+                const imgs = (list) => (list || []).map(u => `<a href="${window.safeUrl(u) || '#'}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${window.safeUrl(u)}" class="w-16 h-16 object-cover rounded-lg border"></a>`).join('');
                 slot.innerHTML = `
                 <div class="bg-red-50 border border-red-200 rounded-2xl p-5">
                   <h3 class="font-black text-gray-900 mb-2 flex items-center gap-2"><i class="fa-solid fa-gavel text-red-600"></i>${isAr() ? 'نزاع قيد المراجعة' : 'Dispute under review'}</h3>

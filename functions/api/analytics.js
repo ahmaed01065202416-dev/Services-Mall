@@ -14,9 +14,13 @@
  * Listing views: track {kind:'listing', serviceId} adds 1 to `listing_daily/<id>_<day>` and to `services/<id>.views`. The browser sends
  * it at most once per listing per day (localStorage), the owner's own visits are ignored, and it is flood-guarded per IP / browser.
  *
- * Actions (POST JSON):  track (public, token optional) · sellerReport · adminReport · lookup (admin)
+ * Real-user speed: perf (public, anonymous — one beacon with LCP / TTFB / INP / CLS, only bucket counters are stored, see _shared/perf.js)
+ *   · perfReport (admin: p50 / p75 / p95 / p99 for the last 14 days, mobile and desktop)
+ *
+ * Actions (POST JSON):  track (public, token optional) · perf (public) · sellerReport · adminReport · lookup · perfReport (admin)
  */
 import { verifyIdToken, fsGet, fsSet, fsQuery, fsCount, fsCommit } from '../_shared/gcp.js';
+import { parseBeacon, summarize } from '../_shared/perf.js';
 import { dayKey, dayMinus, recordDay, retention, visitorSplit, customerStats, compareStores, funnel, cleanSrc } from '../_shared/analytics.js';
 
 const json = (status, headers, obj) => new Response(JSON.stringify(obj), { status, headers });
@@ -128,6 +132,23 @@ function series(docs, today, n = 30) {
         out.push({ day: k, visitors: Number(d.visitors) || 0, fresh: Number(d.newVisitors) || 0, returning: Number(d.returningVisitors) || 0 });
     }
     return out;
+}
+
+// One anonymous speed sample → +1 on the matching histogram buckets of today's `perf_daily` doc (ONE write). No id, no IP stored.
+async function handlePerf(body, env, CORS, ip) {
+    if (!floodOk('perf_' + ip, 8)) return json(429, CORS, { error: 'slow down' });
+    const entries = parseBeacon(body);
+    if (entries.length) {
+        const today = dayKey();
+        await fsCommit(env, [counterWrite(env, `perf_daily/${today}`, { day: today }, entries.map((e) => incr(e.field)))]).catch((e) => console.warn('[analytics] perf', e.message));
+    }
+    return json(200, CORS, { success: true });
+}
+
+async function perfReport(env, CORS) {
+    const today = dayKey(), since = dayMinus(today, 13);
+    const docs = (await q(env, 'perf_daily', null, 30, [{ field: { fieldPath: 'day' }, direction: 'DESCENDING' }])).filter((d) => String(d.day) >= since);
+    return json(200, CORS, { success: true, days: docs.length, since, mobile: summarize(docs, ['m']), desktop: summarize(docs, ['d']) });
 }
 
 async function attachUids(env, rows, max = 200) {
@@ -252,6 +273,7 @@ export async function onRequest(context) {
         const action = String(body.action || '');
 
         if (action === 'track') return await handleTrack(body, env, CORS, auth, request.headers.get('cf-connecting-ip') || 'unknown');
+        if (action === 'perf') return await handlePerf(body, env, CORS, request.headers.get('cf-connecting-ip') || 'unknown');
 
         if (!auth) return json(401, CORS, { error: 'سجّل دخولك الأول' });
         const user = await fsGet(env, `users/${auth.uid}`).catch(() => null);
@@ -266,6 +288,7 @@ export async function onRequest(context) {
             return await sellerReport(env, CORS, sid);
         }
         if (action === 'adminReport') { if (!isAdmin) return json(403, CORS, { error: 'Forbidden: Admin access only' }); return await adminReport(env, CORS); }
+        if (action === 'perfReport') { if (!isAdmin) return json(403, CORS, { error: 'Forbidden: Admin access only' }); return await perfReport(env, CORS); }
         if (action === 'lookup') { if (!isAdmin) return json(403, CORS, { error: 'Forbidden: Admin access only' }); return await lookup(env, CORS, body.q); }
         return json(400, CORS, { error: 'Unknown action' });
     } catch (err) {

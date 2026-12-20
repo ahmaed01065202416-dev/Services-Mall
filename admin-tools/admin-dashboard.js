@@ -1209,7 +1209,8 @@
                       <div class="border border-gray-100 rounded-xl p-4">
                         <label class="flex items-center gap-2 font-bold text-sm text-gray-800 cursor-pointer"><input type="checkbox" id="cfg_fee_buyer_on" ${cfg.FEE_BUYER_ENABLED===false?'':'checked'} class="w-4 h-4">${isAr?'رسوم على المشتري':'Buyer fee'}</label>
                         <label class="flex items-center gap-2 font-bold text-sm text-gray-800 cursor-pointer mt-3"><input type="checkbox" id="cfg_legacy_escrow" ${(typeof cfg.escrow_enabled==='boolean'?cfg.escrow_enabled:cfg.LEGACY_ESCROW_ENABLED===true)?'checked':''} class="w-4 h-4">${isAr?'تفعيل نظام الضمان Escrow (حجز الفلوس عند المنصة) — مقفول افتراضياً':'Enable Escrow (platform holds the payment) — off by default'}</label>
-                        <p class="text-xs text-gray-500 mt-1">${isAr?'مقفول افتراضياً. لما يتقفل: لوحة التحكم تفتح على لوحة المتجر، والدفع بحجز الفلوس بيتوقف. اللي عنده طلب حجز فلوس مفتوح بيفضل يشوف طلباته.':'Off by default. When off, the control panel opens the store panel and escrow payments stop.'}</p>
+                        <p class="text-xs text-gray-500 mt-1">${isAr?'مقفول افتراضياً. لما يتقفل: المحفظة بتختفي من قايمة المستخدم، ولوحة التحكم تفتح على لوحة المتجر، والدفع بحجز الفلوس بيتوقف. اللي عنده طلب حجز فلوس مفتوح بيفضل يشوف طلباته.':'Off by default. When off, the wallet is hidden and the control panel opens the store panel and escrow payments stop.'}</p>
+                        <label class="flex items-center gap-2 font-bold text-sm text-gray-800 cursor-pointer mt-3"><input type="checkbox" id="cfg_user_menu_dashboard" ${cfg.USER_MENU_DASHBOARD===true?'checked':''} class="w-4 h-4">${isAr?'إظهار «لوحة التحكم» في قايمة المستخدمين — مخفية افتراضياً':'Show "Control panel" in the user menu — hidden by default'}</label>
                         <p class="text-[11px] text-gray-400 mt-1 mb-3">${isAr?'بتتضاف فوق السعر وقت الدفع.':'Added on top of the price at checkout.'}</p>
                         <label class="block text-xs font-bold text-gray-600 mb-1">${isAr?'نسبة خاصة بالمشتري % (اختياري)':'Own buyer % (optional)'}</label>
                         <input type="number" id="cfg_fee_buyer_pct" min="0" max="100" step="0.1" placeholder="${isAr?'افتراضي':'default'}" value="${cfg.BUYER_FEE_PERCENT ?? ''}" class="form-input w-full">
@@ -1425,6 +1426,7 @@
                             FEE_PERCENT:     (() => { const v = parseFloat(document.getElementById('cfg_fee')?.value); return Number.isFinite(v) && v >= 0 ? v : 5; })(),
                             FEE_BUYER_ENABLED:  document.getElementById('cfg_fee_buyer_on')?.checked !== false,
                             LEGACY_ESCROW_ENABLED: document.getElementById('cfg_legacy_escrow')?.checked === true,
+                            USER_MENU_DASHBOARD: document.getElementById('cfg_user_menu_dashboard')?.checked === true,
                 escrow_enabled: document.getElementById('cfg_legacy_escrow')?.checked === true,
                             FEE_SELLER_ENABLED: document.getElementById('cfg_fee_seller_on')?.checked !== false,
                             BUYER_FEE_PERCENT:  (() => { const r = document.getElementById('cfg_fee_buyer_pct')?.value; const v = parseFloat(r); return r !== '' && r != null && Number.isFinite(v) && v >= 0 && v <= 100 ? v : null; })(),

@@ -537,6 +537,8 @@ service cloud.firestore {
     match /visitors/{id}        { allow read, write: if false; }
     match /store_visitors/{id}  { allow read, write: if false; }
     match /analytics_daily/{id} { allow read, write: if false; }
+    // perf_daily/{day}: anonymous speed histograms (LCP / TTFB / INP / CLS buckets) — written and read only by /api/analytics
+    match /perf_daily/{id} { allow read, write: if false; }
     match /store_daily/{id}     { allow read, write: if false; }
     match /listing_daily/{id}   { allow read, write: if false; }   // per-listing view counters — written by /api/analytics only
     match /chat_ping/{id}       { allow read, write: if false; }   // 5-minute throttle for chat push notifications — /api/push only

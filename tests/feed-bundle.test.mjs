@@ -30,7 +30,7 @@ test('client: bundle with per-section fallback; listing from the API with Firest
     assert.ok(/section=bundle/.test(c) && /b && b\[section\] && !\(Array\.isArray\(b\[section\]\.items\) && b\[section\]\.items\.length === 0\)/.test(c));   // an EMPTY section is never trusted: ask Firestore directly
     assert.ok(/'stores' \|\| section === 'services' \|\| section === 'products'/.test(c) && !/'platform'[^\n]*bundle/.test(c));
     const s = read('js/services.js');
-    assert.ok(/fetch\('\/api\/services-list'/.test(s) && /_apiMode = false/.test(s) && /collection\(COLLECTIONS\.SERVICES\)\s*\.where\('active', '==', true\)\s*\.orderBy\('createdAt', 'desc'\)/.test(s));
+    assert.ok(/fetch(?:Retry)?\('\/api\/services-list'/.test(s) && /_apiMode = false/.test(s) && /collection\(COLLECTIONS\.SERVICES\)\s*\.where\('active', '==', true\)\s*\.orderBy\('createdAt', 'desc'\)/.test(s));
     assert.ok(/_apiUsed && !reset\) \{ newServices = \[\]; _hasMore = false; \}/.test(s));
     assert.ok(/object-(?:cover|contain) group-hover:scale-105 transition-transform duration-500"\s*loading="lazy"/.test(s), 'card covers stay lazy');
 });

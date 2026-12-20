@@ -250,7 +250,7 @@
         const a = res.app, im = res.images || {}, hist = res.history || [];
         const ACTION_AR = { view: 'فتح الملف', export: 'تصدير الملف', approve: 'قبول', reject: 'رفض', search_id: 'بحث برقم البطاقة' };
         const photoBox = (k, label) => `<div class="text-center"><div class="text-xs text-gray-500 mb-1">${label}</div>
-            <a href="${window.safeUrl(im[k]) || '#'}" target="_blank" rel="noopener"><img src="${window.safeUrl(im[k])}" class="w-full max-h-64 object-contain rounded-xl border bg-gray-50" alt=""></a></div>`;
+            <a href="${window.safeUrl(im[k]) || '#'}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${window.safeUrl(im[k])}" class="w-full max-h-64 object-contain rounded-xl border bg-gray-50" alt=""></a></div>`;
         const el = modal(`
             <h3 class="text-lg font-bold text-navy-800 mb-3">${ar ? 'مراجعة طلب توثيق' : 'Review application'}</h3>
             <div class="grid sm:grid-cols-2 gap-2 text-sm mb-4">
@@ -299,7 +299,7 @@
         const w = window.open('', '_blank');
         if (!w) { toast(ar ? 'اسمح بالنوافذ المنبثقة عشان يفتح الملف' : 'Allow pop-ups to open the file', 'warning'); return; }
         const row = (k, v) => `<tr><th>${esc(k)}</th><td dir="auto">${esc(v == null || v === '' ? '—' : v)}</td></tr>`;
-        const img = (k, label) => im[k] ? `<figure><img src="${window.safeUrl(im[k])}" alt=""><figcaption>${esc(label)}</figcaption></figure>` : '';
+        const img = (k, label) => im[k] ? `<figure><img loading="lazy" decoding="async" src="${window.safeUrl(im[k])}" alt=""><figcaption>${esc(label)}</figcaption></figure>` : '';
         w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>ملف بيانات بائع — ${esc(a.fullName)}</title>
             <style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#111}h1{font-size:20px}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid #bbb;padding:6px 10px;text-align:start;font-size:14px}th{background:#f3f3f3;width:32%}
             .imgs{display:flex;gap:12px;flex-wrap:wrap}figure{margin:0;flex:1;min-width:220px}img{width:100%;max-height:340px;object-fit:contain;border:1px solid #bbb}figcaption{font-size:12px;text-align:center;color:#555}.note{font-size:12px;color:#555;margin-top:16px}@media print{button{display:none}}</style></head><body>

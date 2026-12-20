@@ -45,6 +45,7 @@ const PLATFORM = {
     // OFF by default. Admin switches it on in the admin panel → settings/platform.LEGACY_ESCROW_ENABLED
     LEGACY_ESCROW_ENABLED: false,
     escrow_enabled: false,     // THE escrow switch (admin only, default OFF) — LEGACY_ESCROW_ENABLED is kept in sync for older code
+    USER_MENU_DASHBOARD: false, // show "لوحة التحكم" in the user menu to normal users (admin switch, default OFF; admins always see it)
     // ── Commission ─────────────────────────────────────────────────────
     FEE_TYPE:         'percent',   // 'percent' | 'fixed' | 'both'
     FEE_PERCENT:      5,           // percentage (used when type=percent or both)
@@ -111,14 +112,32 @@ const PLATFORM = {
 // JSON ({success:true, ...}) or null on ANY failure, so callers always fall back to the old direct-Firestore path.
 // stores + services + products are fetched together (ONE Function invocation instead of three; every invocation counts
 // against the free daily quota). `platform` stays separate: tiny and needed first. Any problem → the old per-section request.
+// GET with ONE careful retry (exponential backoff + random jitter, so many phones do not retry in the same instant):
+// only for a network error, 429 or 503 — answers that usually succeed a moment later. A timeout is NOT retried (every caller already
+// has a fallback, and waiting twice would only make the visitor wait longer). Never use it for a POST (a retried write could run twice).
+async function fetchRetry(url, init, opt) {
+    const o = Object.assign({ ms: 8000, retries: 1, base: 350 }, opt || {});
+    for (let attempt = 0; ; attempt++) {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), o.ms);
+        try {
+            const r = await fetch(url, Object.assign({}, init || {}, { signal: ctl.signal }));
+            clearTimeout(to);
+            if ((r.status !== 429 && r.status !== 503) || attempt >= o.retries) return r;
+        } catch (e) {
+            clearTimeout(to);
+            if (attempt >= o.retries || (e && e.name === 'AbortError')) throw e;
+        }
+        const wait = o.base * Math.pow(2, attempt);
+        await new Promise(function (res) { setTimeout(res, wait / 2 + Math.random() * (wait / 2)); });
+    }
+}
+window.fetchRetry = fetchRetry;
 let _bundleP = null;
 function _fetchBundle() {
     if (_bundleP) return _bundleP;
     const p = _bundleP = (async () => {
         try {
-            const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
-            const r = await fetch('/api/home-feed?section=bundle', { signal: ctl.signal });
-            clearTimeout(to);
+            const r = await fetchRetry('/api/home-feed?section=bundle');
             const j = await r.json();
             return j && j.success && j.sections ? j.sections : null;
         } catch (e) { return null; }
@@ -135,9 +154,7 @@ async function _fetchHomeFeedRaw(section) {
         if (b && b[section] && !(Array.isArray(b[section].items) && b[section].items.length === 0)) return { success: true, ...b[section] };
     }
     try {
-        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
-        const r = await fetch('/api/home-feed?section=' + encodeURIComponent(section), { signal: ctl.signal });
-        clearTimeout(to);
+        const r = await fetchRetry('/api/home-feed?section=' + encodeURIComponent(section));
         const j = await r.json();
         if (j && j.success && Array.isArray(j.items) && j.items.length === 0 && section !== 'platform') return null;   // empty ≠ proven empty: ask Firestore directly
         return j && j.success ? j : null;
@@ -369,6 +386,12 @@ async function _uploadFileRaw(file, folder, filename, opts = {}) {
     return new Promise((resolve, reject) => {
         const MAX_PX = opts.maxPx || 900;
         const QUALITY = opts.quality || 0.78;
+        // WebP is ~25-35% smaller than JPEG at the same look (smaller Firestore documents, faster lists). Browsers that cannot
+        // encode WebP silently return PNG from toDataURL, so we probe once and fall back to JPEG there.
+        const FMT = window.__IMG_FMT || (window.__IMG_FMT = (function () {
+            try { return document.createElement('canvas').toDataURL('image/webp').indexOf('data:image/webp') === 0 ? 'image/webp' : 'image/jpeg'; }
+            catch (_) { return 'image/jpeg'; }
+        })());
         const MAX_LEN = opts.maxLen || 0;   // optional hard budget (chars of the data URL) — used when several photos share one Firestore doc
         const reader = new FileReader();
         reader.onerror = () => reject(new Error('Failed to read file'));
@@ -387,7 +410,7 @@ async function _uploadFileRaw(file, folder, filename, opts = {}) {
                 canvas.height = height;
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0, width, height);
-                let dataUrl = canvas.toDataURL('image/jpeg', QUALITY);
+                let dataUrl = canvas.toDataURL(FMT, QUALITY);
                 if (MAX_LEN) {
                     // Several photos live inside ONE Firestore document (hard limit 1 MiB), so each one gets a
                     // budget: lower quality first, then shrink the pixels, until it fits.
@@ -397,7 +420,7 @@ async function _uploadFileRaw(file, folder, filename, opts = {}) {
                         else { w = Math.round(w * 0.85); h = Math.round(h * 0.85); }
                         canvas.width = w; canvas.height = h;
                         ctx.drawImage(img, 0, 0, w, h);
-                        dataUrl = canvas.toDataURL('image/jpeg', q);
+                        dataUrl = canvas.toDataURL(FMT, q);
                     }
                     if (dataUrl.length > MAX_LEN) { reject(new Error(AppState.language === 'en' ? 'Image is too detailed to fit — choose a smaller photo' : 'الصورة كبيرة جداً — اختار صورة أصغر')); return; }
                     resolve(dataUrl);
@@ -406,7 +429,7 @@ async function _uploadFileRaw(file, folder, filename, opts = {}) {
                 // Guard: Firestore doc limit ~900KB for image field
                 if (dataUrl.length > 900_000) {
                     // Re-compress at lower quality
-                    resolve(canvas.toDataURL('image/jpeg', 0.5));
+                    resolve(canvas.toDataURL(FMT, 0.5));
                 } else {
                     resolve(dataUrl);
                 }
@@ -1024,6 +1047,11 @@ function navigateTo(page, data = null) {
         && AppState.currentUser.role !== 'admin' && !AppState.legacyAccess) {
         page = 'my-store';
     }
+    // The wallet belongs to the escrow system: hidden with it. Admins, and people who still have an open escrow order, keep access.
+    if (page === 'wallet' && PLATFORM.escrow_enabled !== true && AppState.currentUser
+        && AppState.currentUser.role !== 'admin' && !AppState.legacyAccess) {
+        page = 'home';
+    }
     AppState.currentPage = page;
     if (data) AppState.pageData = data;
 
@@ -1094,6 +1122,10 @@ window.openControlPanel = function () {
         // Hidden for everybody (admin included) unless the admin switched it on, or the user still has an open escrow order.
         var ok = PLATFORM.LEGACY_ESCROW_ENABLED === true || !!AppState.legacyAccess;
         var b = document.getElementById('legacyDashBtn'); if (b) b.classList.toggle('hidden', !ok);
+        // User-menu entries: "لوحة التحكم" follows its own admin switch; "المحفظة" follows the escrow switch. Admins always see both.
+        var isAdmin = !!(AppState.currentUser && AppState.currentUser.role === 'admin');
+        var d = document.getElementById('menuDashBtn'); if (d) d.classList.toggle('hidden', !(isAdmin || PLATFORM.USER_MENU_DASHBOARD === true));
+        var w = document.getElementById('menuWalletBtn'); if (w) w.classList.toggle('hidden', !(isAdmin || ok));
         renderSwitch();
     }
     function renderSwitch() {

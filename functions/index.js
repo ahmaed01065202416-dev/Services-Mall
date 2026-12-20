@@ -7,7 +7,7 @@
  *   Firestore error → the plain static index.html is served untouched (the page itself never goes down because of this).
  *   Only public fields are used: title, price, category, store name. No account-owner name, e-mail or personal data.
  */
-import { activeListings, listStores, isProduct, isDigital } from './_shared/public-listings.js';
+import { activeListings, listStores, isProduct, isDigital, SEO_FIELDS } from './_shared/public-listings.js';
 import { CATEGORIES, isCategory } from './_shared/catalog.js';
 import { BRAND, SAFE_ID, esc, clip, siteUrl, readAsset, htmlResponse, buildShell, cachedPage } from './_shared/seo-shell.js';
 
@@ -59,7 +59,7 @@ async function render(context) {
     const { request, env } = context;
     let listings, storeLists;
     try {
-        [listings, storeLists] = await Promise.all([activeListings(env, 120), listStores(env, 60)]);
+        [listings, storeLists] = await Promise.all([activeListings(env, 120, SEO_FIELDS), listStores(env, 60)]);
     } catch (e) {
         console.error('[home-page]', e && e.message);
         return null;   // → plain static page

@@ -85,8 +85,38 @@
         });
     }
 
+    // ── real-user speed numbers (LCP, TTFB, INP, CLS): ONE anonymous beacon per page view for about 1 in 5 visitors ──
+    // No id, no URL, no user-agent is sent — the server only adds +1 to a histogram bucket (see functions/_shared/perf.js).
+    function vitals() {
+        try {
+            if (!('PerformanceObserver' in window) || Math.random() > 0.2) return;
+            var m = {}, sent = false, cls = 0, inp = 0;
+            var nav = performance.getEntriesByType('navigation')[0];
+            if (nav && nav.responseStart > 0) m.ttfb = Math.round(nav.responseStart);
+            var obs = function (type, fn, opt) {
+                try { var o = new PerformanceObserver(function (l) { l.getEntries().forEach(fn); }); o.observe(Object.assign({ type: type, buffered: true }, opt || {})); } catch (_) {}
+            };
+            obs('largest-contentful-paint', function (e) { m.lcp = Math.round(e.startTime); });
+            obs('layout-shift', function (e) { if (!e.hadRecentInput) cls += e.value; });
+            obs('event', function (e) { if (e.interactionId && e.duration > inp) inp = e.duration; }, { durationThreshold: 40 });
+            var flush = function () {
+                if (sent) return; sent = true;
+                m.cls = Math.round(cls * 1000); if (inp) m.inp = Math.round(inp);
+                if (m.lcp == null && m.ttfb == null) return;
+                var body = JSON.stringify({ action: 'perf', dev: window.matchMedia('(max-width: 767px)').matches ? 'm' : 'd', m: m });
+                try {
+                    if (navigator.sendBeacon) navigator.sendBeacon(ENDPOINT, new Blob([body], { type: 'application/json' }));
+                    else fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true }).catch(function () {});
+                } catch (_) {}
+            };
+            document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
+            window.addEventListener('pagehide', flush);
+        } catch (_) { /* measuring must never break the site */ }
+    }
+
     function start() {
         visit();
+        vitals();
         var tries = 0, t = setInterval(function () { tries++; if (watchLogin() || tries > 40) clearInterval(t); }, 500);
         var tries2 = 0, t2 = setInterval(function () { tries2++; hook(); if ((window.StoresManager && window.StoresManager.openStore.__tracked && window.ServicesManager && window.ServicesManager.openServiceDetail.__tracked) || tries2 > 40) clearInterval(t2); }, 500);
     }

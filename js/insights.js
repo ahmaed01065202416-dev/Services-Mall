@@ -136,6 +136,25 @@
         };
         container.querySelector('#insLookupBtn').addEventListener('click', run);
         container.querySelector('#insLookupQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+        loadPerf(container, ar);
+    }
+
+    // Real-user speed (p50 / p75 / p95 / p99) — read from anonymous histograms; the average would hide the slow visitors.
+    async function loadPerf(container, ar) {
+        const host = document.createElement('div'); host.className = 'mt-5';
+        container.firstElementChild && container.firstElementChild.appendChild(host);
+        try {
+            const d = await api({ action: 'perfReport' });
+            const fmt = (x, unit) => x == null ? '—' : (x.over ? '>' : '') + (unit === 'cls' ? x.value.toFixed(2) : (x.value >= 1000 ? (x.value / 1000).toFixed(1) + (ar ? ' ث' : ' s') : x.value + (ar ? ' م.ث' : ' ms')));
+            const names = { lcp: ar ? 'ظهور أكبر عنصر (LCP)' : 'Largest paint (LCP)', ttfb: ar ? 'أول بايت (TTFB)' : 'First byte (TTFB)', inp: ar ? 'الاستجابة للضغط (INP)' : 'Interaction (INP)', cls: ar ? 'ثبات الشاشة (CLS)' : 'Layout shift (CLS)' };
+            const row = (m, g) => { const x = g[m]; return `<tr class="border-b"><td class="p-2 font-semibold">${names[m]}</td><td class="p-2">${num(x.n)}</td><td class="p-2">${fmt(x.p50, m)}</td><td class="p-2">${fmt(x.p75, m)}</td><td class="p-2 font-bold">${fmt(x.p95, m)}</td><td class="p-2 font-bold">${fmt(x.p99, m)}</td></tr>`; };
+            const tbl = (g) => `<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-gray-500 border-b"><th class="p-2 text-start">${ar ? 'المقياس' : 'Metric'}</th><th class="p-2 text-start">${ar ? 'عينات' : 'Samples'}</th><th class="p-2 text-start">p50</th><th class="p-2 text-start">p75</th><th class="p-2 text-start">p95</th><th class="p-2 text-start">p99</th></tr></thead><tbody>${['lcp', 'ttfb', 'inp', 'cls'].map((m) => row(m, g)).join('')}</tbody></table></div>`;
+            const none = !d.days || !(d.mobile.lcp.n + d.desktop.lcp.n);
+            host.innerHTML = card(ar ? 'سرعة الموقع عند الزوار الحقيقيين' : 'Site speed for real visitors', none
+                ? `<p class="text-sm text-gray-400">${ar ? 'لسه مفيش قياسات. بتتجمع تلقائيًا من حوالي زائر من كل 5.' : 'No samples yet. They are collected automatically from about 1 in 5 visitors.'}</p>`
+                : `<h5 class="font-bold text-sm mb-1">${ar ? 'موبايل' : 'Mobile'}</h5>${tbl(d.mobile)}<h5 class="font-bold text-sm mt-4 mb-1">${ar ? 'كمبيوتر' : 'Desktop'}</h5>${tbl(d.desktop)}`,
+                ar ? 'آخر 14 يوم. p95 = 95% من الزيارات أسرع من الرقم ده. القيم الجيدة: LCP أقل من 2.5 ث، INP أقل من 200 م.ث، CLS أقل من 0.1.' : 'Last 14 days. p95 = 95% of visits are faster than this. Good: LCP under 2.5 s, INP under 200 ms, CLS under 0.1.');
+        } catch (e) { host.remove(); }
     }
 
     function lookupHtml(d, ar) {

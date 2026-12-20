@@ -8,6 +8,7 @@
  * Resend free tier: 3,000 mails/month, 100/day.
  */
 import { verifyIdToken, fsGet } from '../_shared/gcp.js';
+import { tfetch } from '../_shared/tfetch.js';
 
 function json(status, headers, obj) { return new Response(JSON.stringify(obj), { status, headers }); }
 function getCORS(request, env) {
@@ -39,7 +40,7 @@ export async function onRequest(context) {
     if (!env.RESEND_API_KEY || !env.SUPPORT_ADMIN_EMAIL) return json(200, CORS, { ok: true, emailed: false });
     const reply = body.kind === 'reply';
     try {
-        const r = await fetch('https://api.resend.com/emails', {
+        const r = await tfetch('https://api.resend.com/emails', {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({

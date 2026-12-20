@@ -153,8 +153,9 @@
                     var max = 1100, s = Math.min(1, max / Math.max(img.width, img.height));
                     var c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
                     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-                    var q = 0.7, out = c.toDataURL('image/jpeg', q);
-                    while (out.length > 700000 && q > 0.3) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+                    var fmt = window.__IMG_FMT || 'image/jpeg';   // WebP when the browser can encode it (set in constants.js)
+                    var q = 0.7, out = c.toDataURL(fmt, q);
+                    while (out.length > 700000 && q > 0.3) { q -= 0.1; out = c.toDataURL(fmt, q); }
                     if (out.length > 700000) return reject(new Error('الصورة كبيرة — صوّرها بجودة أقل'));
                     resolve(out);
                 };
@@ -376,7 +377,7 @@
     function adminProofs(body, d, box) {
         if (!d.proofs.length) { body.innerHTML = '<div class="dues-alert ok">مفيش إثباتات تنتظر المراجعة.</div>'; return; }
         body.innerHTML = d.proofs.map(function (p) {
-            return '<div class="dues-proof"><img src="' + esc(p.image) + '" alt="إثبات" data-zoom="' + esc(p.id) + '"><div><b>' + esc(p.sellerName || p.sellerId) + '</b>' + (p.purpose === 'plan' ? ' <span class="dues-pill pending">باقة مسوّق: ' + esc(p.planName) + ' (' + p.planDays + ' يوم' + (p.planClicks ? ' / ' + p.planClicks + ' نقرة' : '') + ')</span>' : '') + '<div class="d-text d-gap4">' + esc(METHOD_LABELS[p.method] || p.method) + ' — ' + dateAr(p.createdAt) + (p.ref ? ' — ' + esc(p.ref) : '') + '<br>كان عليه وقت الإرسال: ' + money(p.owedAtSubmit) + '</div>' +
+            return '<div class="dues-proof"><img loading="lazy" decoding="async" src="' + esc(p.image) + '" alt="إثبات" data-zoom="' + esc(p.id) + '"><div><b>' + esc(p.sellerName || p.sellerId) + '</b>' + (p.purpose === 'plan' ? ' <span class="dues-pill pending">باقة مسوّق: ' + esc(p.planName) + ' (' + p.planDays + ' يوم' + (p.planClicks ? ' / ' + p.planClicks + ' نقرة' : '') + ')</span>' : '') + '<div class="d-text d-gap4">' + esc(METHOD_LABELS[p.method] || p.method) + ' — ' + dateAr(p.createdAt) + (p.ref ? ' — ' + esc(p.ref) : '') + '<br>كان عليه وقت الإرسال: ' + money(p.owedAtSubmit) + '</div>' +
                 '<div class="dues-row"><div><label>المبلغ المعتمد</label><input type="number" step="0.01" min="0.01" value="' + p.amount + '" data-amt="' + esc(p.id) + '"></div><div><label>ملاحظة (للرفض)</label><input type="text" maxlength="200" data-note="' + esc(p.id) + '"></div></div>' +
                 '<div class="dues-actions"><button class="dues-btn green" data-ok="' + esc(p.id) + '">موافقة وتفعيل</button><button class="dues-btn red" data-no="' + esc(p.id) + '">رفض</button></div></div></div>';
         }).join('');

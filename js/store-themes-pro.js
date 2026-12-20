@@ -18,7 +18,7 @@
     const isAr = () => AppState.language !== 'en';
     const esc = (v) => (window.escapeHtml ? window.escapeHtml(v) : String(v == null ? '' : v));
     const fb = (n) => `https://ui-avatars.com/api/?name=${window.encName(n || 'S')}&background=0f172a&color=fff&size=128`;
-    const FONT = (fam) => `https://fonts.googleapis.com/css2?family=${fam}&display=swap`;
+    const FONT = (slug) => `/vendor/fonts/theme/${slug}.css`;   // self-hosted (no request to Google), loaded only when a store uses the theme
     const toGrid = "var g=document.getElementById('storeProductsGrid');if(g)g.scrollIntoView({behavior:'smooth',block:'start'})";
 
     // ── shared bits ──────────────────────────────────────────────────────────
@@ -68,7 +68,7 @@
             ${pol(d, 'border:1px solid #e7e5e4;padding:12px;border-radius:6px', '#57534e', '#78716c')}` },
 
         // ── 2. Neon gaming ───────────────────────────────────────────────────
-        { id: 'neon', ar: 'نيون (جيمنج)', en: 'Neon Gaming', accent: '#00f0ff', fonts: FONT('Changa:wght@400;600;800'),
+        { id: 'neon', ar: 'نيون (جيمنج)', en: 'Neon Gaming', accent: '#00f0ff', fonts: FONT('changa'),
           suit: { ar: 'أدوات القيمنج، ملابس الشارع، المنتجات المبتكرة', en: 'Gaming gear, streetwear, gadgets' },
           css: (c) => `.st-t-neon{background:#0a0c10;border-radius:18px;padding:0 16px 18px;font-family:'Changa','Cairo',sans-serif;overflow:hidden}
             @keyframes stMarq{0%{transform:translateX(0)}100%{transform:translateX(50%)}}
@@ -88,7 +88,7 @@
             ${pol(d, 'background:#161b22;border:1px solid #1f2937;padding:12px', '#cbd5e1', '#94a3b8')}`; } },
 
         // ── 3. Royal luxury ──────────────────────────────────────────────────
-        { id: 'royal', ar: 'ملكي فاخر', en: 'Royal Luxury', accent: '#d4af37', fonts: FONT('Amiri:wght@400;700'),
+        { id: 'royal', ar: 'ملكي فاخر', en: 'Royal Luxury', accent: '#d4af37', fonts: FONT('amiri'),
           suit: { ar: 'الساعات، العطور النادرة، المجوهرات، السلع عالية القيمة', en: 'Watches, fragrances, jewellery' },
           css: (c) => `.st-t-royal{background:#08080a;border-radius:6px;padding:0 22px 22px;font-family:'Amiri','Cairo',serif}
             ${darkCards('st-t-royal', '#121216', c + '33', '#e7e5e4', c, 'border-radius:0;text-align:center')}
@@ -107,7 +107,7 @@
             ${pol(d, `background:#121216;border:1px solid ${d.color}22;padding:12px`, '#d6d3d1', '#a8a29e')}` },
 
         // ── 4. Marketplace (big catalogue) ───────────────────────────────────
-        { id: 'market', ar: 'سوق كبير', en: 'Marketplace', accent: '#2563eb', fonts: FONT('Tajawal:wght@400;700;900'),
+        { id: 'market', ar: 'سوق كبير', en: 'Marketplace', accent: '#2563eb', fonts: FONT('tajawal'),
           suit: { ar: 'السوبرماركت، الإلكترونيات، المتاجر العامة (كتالوج كبير)', en: 'Large catalogues, electronics, general stores' },
           css: (c) => `.st-t-market{background:#f1f5f9;border-radius:14px;padding:0 0 16px;font-family:'Tajawal','Cairo',sans-serif;overflow:hidden}
             .st-t-market > *:not(button){margin-inline:14px}
@@ -178,7 +178,7 @@
             ${pol(d, 'background:#fff;border:1px solid #e8e2d5;padding:12px;border-radius:18px', '#44403c', '#78716c')}<div data-style="height:14px"></div>` },
 
         // ── 7. Vintage ───────────────────────────────────────────────────────
-        { id: 'vintage', ar: 'فينتج كلاسيكي', en: 'Vintage Classic', accent: '#8c3b2b', fonts: FONT('Amiri:wght@400;700'),
+        { id: 'vintage', ar: 'فينتج كلاسيكي', en: 'Vintage Classic', accent: '#8c3b2b', fonts: FONT('amiri'),
           suit: { ar: 'المنتجات اليدوية، أدوات الكتابة، المقتنيات الكلاسيكية', en: 'Handmade goods, stationery, collectibles' },
           css: (c) => `.st-t-vintage{background:#fbf8f1;border-radius:6px;padding:0 0 18px;font-family:'Amiri','Cairo',serif;overflow:hidden}
             .st-t-vintage > *:not(button){margin-inline:18px}
@@ -200,7 +200,7 @@
             ${pol(d, `background:#f4eedb;border:1px solid ${d.color}33;padding:12px`, '#44403c', '#78716c')}<div data-style="height:14px"></div>` },
 
         // ── 8. Cyber HUD ─────────────────────────────────────────────────────
-        { id: 'hud', ar: 'سايبر HUD', en: 'Cyber HUD', accent: '#22d3ee', fonts: FONT('Courier+Prime:wght@400;700'),
+        { id: 'hud', ar: 'سايبر HUD', en: 'Cyber HUD', accent: '#22d3ee', fonts: FONT('courier-prime'),
           suit: { ar: 'نظارات VR، أجهزة الذكاء الاصطناعي، المعدات التقنية', en: 'VR, AI devices, advanced tech' },
           css: (c) => `.st-t-hud{background:#020617;border-radius:6px;padding:0 16px 18px;font-family:'Courier Prime','Cairo',monospace;border:1px solid ${c}55}
             ${darkCards('st-t-hud', '#0b1324', c + '44', c, c, 'border-radius:0')}
@@ -221,7 +221,7 @@
             ${pol(d, `background:#0b1324;border:1px solid ${d.color}33;padding:12px`, '#a5f3fc', d.color)}` },
 
         // ── 9. Kids & toys ───────────────────────────────────────────────────
-        { id: 'kids', ar: 'مرح للأطفال', en: 'Playful Kids', accent: '#ff70a6', fonts: FONT('Fredoka:wght@400;600;700'),
+        { id: 'kids', ar: 'مرح للأطفال', en: 'Playful Kids', accent: '#ff70a6', fonts: FONT('fredoka'),
           suit: { ar: 'ألعاب الأطفال، مستلزمات المواليد، الملابس الملونة', en: 'Toys, baby gear, colourful clothes' },
           css: (c) => `.st-t-kids{background:#fff9fe;border-radius:30px;padding:0 0 18px;border:4px solid ${c};font-family:'Fredoka','Cairo',sans-serif;overflow:hidden}
             .st-t-kids > *:not(button){margin-inline:16px}
@@ -280,7 +280,7 @@
             ${pol(d, 'background:#0a0a0a;border:1px solid #1f1f1f;padding:12px;border-radius:14px', '#d4d4d4', '#737373')}` },
 
         // ── 12. Editorial magazine ───────────────────────────────────────────
-        { id: 'magazine', ar: 'مجلة ولوك بوك', en: 'Editorial Magazine', accent: '#1c1917', fonts: FONT('Playfair+Display:ital,wght@0,600;0,800;1,400'),
+        { id: 'magazine', ar: 'مجلة ولوك بوك', en: 'Editorial Magazine', accent: '#1c1917', fonts: FONT('playfair-display'),
           suit: { ar: 'دور الأزياء، المجموعات الموسمية، عروض اللوك بوك', en: 'Fashion houses, seasonal lookbooks' },
           css: (c) => `.st-t-magazine{background:#f5f5f4;border-radius:6px;padding:0 20px 22px;font-family:'Playfair Display','Cairo',serif}
             .st-t-magazine .service-card{background:transparent;border:0;border-radius:0;box-shadow:none;border-top:2px solid #1c1917}

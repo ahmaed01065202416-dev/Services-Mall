@@ -119,3 +119,10 @@ html.dark .st-tag{background:rgba(244,238,225,.12);color:#CBD5E1}
   #servicesGrid .service-card .flex.gap-2.mt-4, #digitalProductsGrid .service-card .flex.gap-2.mt-4, #storeProductsGrid .service-card .flex.gap-2.mt-4 { flex-wrap: wrap; gap: .375rem; margin-top: .5rem; }
   #servicesGrid .service-card .flex.gap-2.mt-4 > *, #digitalProductsGrid .service-card .flex.gap-2.mt-4 > *, #storeProductsGrid .service-card .flex.gap-2.mt-4 > * { flex: 1 1 100%; padding: .45rem .4rem; font-size: .7rem; }
 }
+
+/* Long lists: the browser skips layout + paint of cards far below the screen (same idea as list virtualization, no JS).
+   Only from the 9th card on, so everything visible on first load is untouched. contain-intrinsic-size keeps the scrollbar stable. */
+#servicesGrid > :nth-child(n+9),
+#digitalProductsGrid > :nth-child(n+9),
+#storeProductsGrid > :nth-child(n+9),
+#storesGrid > :nth-child(n+9) { content-visibility: auto; contain-intrinsic-size: auto 340px; }

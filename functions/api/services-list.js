@@ -18,7 +18,7 @@ import { fsQueryStrict } from '../_shared/gcp.js';
 import { edgeCached } from '../_shared/edge-cache.js';
 import { shapeService } from './home-feed.js';
 import { applyStoreIdentity } from '../_shared/store-identity.js';
-import { isHiddenListing } from '../_shared/public-listings.js';
+import { isHiddenListing, hydrateListings, LIGHT_FIELDS, selectOf } from '../_shared/public-listings.js';
 
 export const PAGE_SIZE = 12;
 const BATCH = 48;       // docs read per Firestore query while filling a page
@@ -92,6 +92,7 @@ async function handle(context) {
                 from: [{ collectionId: 'services' }],
                 where: { fieldFilter: { field: { fieldPath: 'active' }, op: 'EQUAL', value: { booleanValue: true } } },
                 orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+                select: selectOf(LIGHT_FIELDS),   // scanning needs only the filter fields; the photos of 48-288 documents are never downloaded
                 limit: BATCH,
             };
             if (cur) q.startAt = { values: [{ timestampValue: cur }], before: false };   // "start AFTER the cursor"
@@ -107,7 +108,9 @@ async function handle(context) {
         // Nothing was scanned on the FIRST page of an unfiltered request (e.g. the index is missing): never cached or trusted —
         // the browser then uses its own query. A filtered request with no matches is a legitimate, cacheable empty answer.
         if (!page.scanned && !cursor && !type && !cat) return fail(503, 'no listings');
-        const body = pageBody(page.docs);
+        // Only the (at most PAGE_SIZE) listings of this page are read in full. One that vanished or stopped matching in between is dropped.
+        const full = (await hydrateListings(env, page.docs)).filter((d) => matches(d, type, cat));
+        const body = pageBody(full);
         body.items = await applyStoreIdentity(env, body.items);
         body.next = page.next; body.hasMore = page.hasMore;
         return new Response(JSON.stringify({ success: true, ...body }), { status: 200, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=0, s-maxage=60' } });

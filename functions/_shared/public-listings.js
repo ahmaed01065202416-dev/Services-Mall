@@ -8,7 +8,7 @@
  * listings page (strict query) showed the products. Everything here uses the strict query (errors THROW, never look empty)
  * and the same (active, createdAt desc) index that /api/services-list already relies on.
  */
-import { fsQueryStrict } from './gcp.js';
+import { fsQueryStrict, fsGetMany } from './gcp.js';
 
 // Sections removed from the public site. The Firestore documents are NOT touched: they are only filtered out of every public
 // list (mirror of js/taxonomy.js → HIDDEN_MAIN / HIDDEN_SUB — keep the two identical).
@@ -28,15 +28,36 @@ export const isPublic = (d) => !!d && d.active === true && !isHiddenListing(d);
 
 const ACTIVE = { fieldFilter: { field: { fieldPath: 'active' }, op: 'EQUAL', value: { booleanValue: true } } };
 
-/** Newest active listings (strict: a Firestore error throws). Removed sections are already filtered out. */
-export async function activeListings(env, limit = 120) {
+// A listing document carries up to 5 photos (base64) — tens of MB for one batch of 48-120 documents, which the Worker then has to
+// download and parse only to throw away. So listing queries ask Firestore for just the fields they decide with (`select`):
+//   LIGHT_FIELDS — what "is it public / which section / in which order" needs (the filters in this file and in services-list.js).
+//   SEO_FIELDS   — what the server-rendered home / list pages print (id, title, price, category, store); no photos are used there.
+// The full documents (with photos) are then fetched ONLY for the handful of listings that are actually shown (hydrateListings).
+// tests/select-guard.test.mjs fails if a renderer starts reading a field that is not listed here.
+export const LIGHT_FIELDS = ['active', 'createdAt', 'category', 'subCategory', 'listingType', 'featured'];
+export const SEO_FIELDS = [...LIGHT_FIELDS, 'title', 'description', 'price', 'storeId', 'sellerId'];
+export const selectOf = (fields) => ({ fields: fields.map((fieldPath) => ({ fieldPath })) });
+
+/** Newest active listings (strict: a Firestore error throws). Removed sections are already filtered out.
+ *  `fields` (optional): only these fields are read — pass LIGHT_FIELDS / SEO_FIELDS; omit it for complete documents. */
+export async function activeListings(env, limit = 120, fields = null) {
     const docs = await fsQueryStrict(env, {
         from: [{ collectionId: 'services' }],
         where: ACTIVE,
         orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+        ...(fields ? { select: selectOf(fields) } : {}),
         limit,
     });
     return docs.filter(isPublic);
+}
+
+/** Light documents (from a `select` query) → the COMPLETE documents, same order, in one request. A listing that was deleted or hidden
+ *  in the meantime is dropped. */
+export async function hydrateListings(env, lightDocs) {
+    const ids = (lightDocs || []).map((d) => d && d.id).filter(Boolean);
+    if (!ids.length) return [];
+    const full = await fsGetMany(env, ids.map((id) => `services/${id}`));
+    return full.filter((d) => d && isPublic(d));
 }
 
 /** Newest stores (strict). Paused stores are left out; featured ones (featuredUntil in the future) come first. */

@@ -72,6 +72,7 @@ export function apiGuard(request, pathname) {
 
 export async function onRequest(context) {
   const { pathname } = new URL(context.request.url);
+  const t0 = Date.now();
   if (BLOCKED_EXACT.has(pathname) || BLOCKED_PREFIX.some(p => pathname.startsWith(p))) {
     return hardenResponse(context.request, context.env, new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } }));
   }
@@ -84,5 +85,11 @@ export async function onRequest(context) {
     return hardenResponse(context.request, context.env, new Response(null, { status: 301, headers: { Location: new URL('/blog/', context.request.url).href, 'Cache-Control': 'public, max-age=300' } }));
   }
   const res = await context.next();
-  return hardenResponse(context.request, context.env, await escrowResponse(context.request, context.env, res));
+  const out = await hardenResponse(context.request, context.env, await escrowResponse(context.request, context.env, res));
+  // API answers say how long the server took (browser DevTools → Network → Timing, or any monitoring that reads the header).
+  // Only the duration is exposed — nothing about the code. Cached / immutable responses are copied, never mutated.
+  if (pathname.startsWith('/api/') && out && !out.headers.has('Server-Timing')) {
+    try { const r = new Response(out.body, out); r.headers.set('Server-Timing', `app;dur=${Date.now() - t0}`); return r; } catch (_) { return out; }
+  }
+  return out;
 }

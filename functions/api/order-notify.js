@@ -14,6 +14,7 @@
  */
 import { verifyIdToken, fsGet, fsSet, fsCommit, writeCreate } from '../_shared/gcp.js';
 import { safeError } from '../_shared/errors.js';
+import { tfetch } from '../_shared/tfetch.js';
 
 function safeId(v) { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_\-]{1,128}$/.test(s) ? s : null; }
 function json(status, headers, obj) { return new Response(JSON.stringify(obj), { status, headers }); }
@@ -46,13 +47,13 @@ export async function sendSms(env, to, text) {
             if (!env.SMS_USERNAME || !env.SMS_PASSWORD || !env.SMS_SENDER) return { sent: false, reason: 'not_configured' };
             const p = new URLSearchParams({ environment: String(env.SMS_ENV || '1'), username: env.SMS_USERNAME, password: env.SMS_PASSWORD,
                 language: '2', sender: env.SMS_SENDER, mobile: num, message: text });
-            const r = await fetch('https://smsmisr.com/api/SMS/?' + p.toString(), { method: 'POST' });
+            const r = await tfetch('https://smsmisr.com/api/SMS/?' + p.toString(), { method: 'POST' });
             const j = await r.json().catch(() => ({}));
             return (r.ok && (String(j.code) === '1901' || /success/i.test(String(j.message || '')))) ? { sent: true } : { sent: false, reason: 'provider_error' };
         }
         if (provider === 'twilio') {
             if (!env.SMS_ACCOUNT_SID || !env.SMS_AUTH_TOKEN || !env.SMS_FROM) return { sent: false, reason: 'not_configured' };
-            const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(env.SMS_ACCOUNT_SID)}/Messages.json`, {
+            const r = await tfetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(env.SMS_ACCOUNT_SID)}/Messages.json`, {
                 method: 'POST',
                 headers: { 'Authorization': 'Basic ' + btoa(env.SMS_ACCOUNT_SID + ':' + env.SMS_AUTH_TOKEN), 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: new URLSearchParams({ To: '+' + num, From: env.SMS_FROM, Body: text }).toString(),
@@ -61,7 +62,7 @@ export async function sendSms(env, to, text) {
         }
         if (provider === 'webhook') {
             if (!env.SMS_WEBHOOK_URL) return { sent: false, reason: 'not_configured' };
-            const r = await fetch(env.SMS_WEBHOOK_URL, {
+            const r = await tfetch(env.SMS_WEBHOOK_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...(env.SMS_WEBHOOK_TOKEN ? { 'Authorization': 'Bearer ' + env.SMS_WEBHOOK_TOKEN } : {}) },
                 body: JSON.stringify({ to: '+' + num, message: text }),

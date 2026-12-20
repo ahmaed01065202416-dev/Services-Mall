@@ -6,7 +6,7 @@
  *   Firestore error → 503 · nothing to list → served noindex (thin content)
  */
 import { fsQueryStrict } from './gcp.js';
-import { isHiddenListing } from './public-listings.js';
+import { isHiddenListing, SEO_FIELDS, selectOf } from './public-listings.js';
 import { edgeCached } from './edge-cache.js';
 import { CATEGORIES, isCategory } from './catalog.js';
 import { BRAND, SAFE_ID, esc, clip, siteUrl, readAsset, unavailable, htmlResponse, buildShell } from './seo-shell.js';
@@ -61,6 +61,7 @@ async function render(context, type) {
             from: [{ collectionId: 'services' }],
             where: { fieldFilter: { field: { fieldPath: 'active' }, op: 'EQUAL', value: { booleanValue: true } } },
             orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+            select: selectOf(SEO_FIELDS),   // the page prints title / price / category only — no photos (see tests/select-guard.test.mjs)
             limit: 120,
         });
     } catch (e) {

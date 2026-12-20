@@ -116,7 +116,7 @@
             const grid  = document.getElementById('digitalProductsGrid');
             const empty = document.getElementById('digitalProductsEmpty');
             if (!grid) return;
-            grid.innerHTML = `<div class="col-span-full text-center py-8"><i class="fa-solid fa-spinner fa-spin text-navy-500 text-2xl"></i></div>`;
+            grid.innerHTML = '<div class="rounded-2xl border border-gray-100 bg-white overflow-hidden animate-pulse" aria-hidden="true"><div class="h-44 bg-gray-100"></div><div class="p-4 space-y-3"><div class="h-3 w-1/3 bg-gray-100 rounded"></div><div class="h-4 w-4/5 bg-gray-100 rounded"></div><div class="h-3 w-2/3 bg-gray-100 rounded"></div><div class="h-5 w-1/4 bg-gray-100 rounded"></div></div></div>'.repeat(6);   // card-shaped placeholders (same look as the main list) instead of a spinner
             try {
                 // Ask Firestore for the digital listings directly (<=60 reads) instead of downloading 200 active docs and
                 // filtering in the browser (which also hid digital products beyond the first 200). If nothing matches (e.g. a
@@ -137,7 +137,8 @@
                 if (empty) empty.classList.remove('hidden');
             }
         },
-        searchDigitalProducts(query) {
+        searchDigitalProducts(query) { clearTimeout(this._digT); this._digT = setTimeout(() => this._runDigitalSearch(query), 200); },
+        _runDigitalSearch(query) {
             const q = (query || '').trim().toLowerCase();
             const list = !q ? _digitalProducts : _digitalProducts.filter(s =>
                 (s.title||'').toLowerCase().includes(q) || (s.description||'').toLowerCase().includes(q));
@@ -168,7 +169,7 @@
                         if (_activeType) qs.push('type=' + encodeURIComponent(_activeType));
                         if (_activeCat) qs.push('cat=' + encodeURIComponent(_activeCat));
                         if (!reset && _nextCursor) qs.push('cursor=' + encodeURIComponent(_nextCursor));
-                        const r = await fetch('/api/services-list' + (qs.length ? '?' + qs.join('&') : ''));
+                        const r = await fetchRetry('/api/services-list' + (qs.length ? '?' + qs.join('&') : ''));
                         const j = r.ok ? await r.json() : null;
                         if (j && j.success && Array.isArray(j.items)) { newServices = j.items; _nextCursor = j.next || ''; _hasMore = !!j.hasMore; _apiUsed = true; }
                     } catch (_) { /* fall through to Firestore */ }
@@ -266,7 +267,9 @@
         },
 
         // ── Search ────────────────────────────────────────────────────────────
-        search(query) {
+        // Typing fires an input event per letter: wait for a short pause so the whole list is filtered once, not per keystroke.
+        search(query) { clearTimeout(this._searchT); this._searchT = setTimeout(() => this._runSearch(query), 200); },
+        _runSearch(query) {
             // ⚠️ FIXED: used to filter `_allServices` directly, so searching threw
             // away the active type/category tab (and un-hid digital products,
             // which live on their own page). Now it only records the text —
@@ -1947,7 +1950,7 @@ data.returnDays = Math.max(0, Math.min(90, Math.round(parseFloat(document.getEle
             // custom attributes…), so the form used to open half-empty and saving it wiped those values. Load
             // the real, complete document by id; fall back to what was passed only if the read fails.
             const c = document.getElementById('addServiceContent');
-            if (c) c.innerHTML = `<div class="text-center py-16"><i class="fa-solid fa-spinner fa-spin text-navy-500 text-3xl"></i></div>`;
+            if (c) c.innerHTML = `<div class="animate-pulse max-w-5xl mx-auto grid md:grid-cols-2 gap-6 py-6" aria-hidden="true"><div class="h-64 bg-gray-100 rounded-2xl"></div><div class="space-y-4"><div class="h-6 w-3/4 bg-gray-100 rounded"></div><div class="h-4 w-1/2 bg-gray-100 rounded"></div><div class="h-4 w-full bg-gray-100 rounded"></div><div class="h-4 w-4/5 bg-gray-100 rounded"></div><div class="h-10 w-1/3 bg-gray-100 rounded-xl"></div></div></div>`;
             (async () => {
                 let full = editingService;
                 try {
