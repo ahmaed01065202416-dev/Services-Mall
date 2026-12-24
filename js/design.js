@@ -9,7 +9,8 @@
   'use strict';
   var d = document.documentElement, K = 'mallDesign', OK = { navy: 1, mint: 1, v4: 1 };
   var TC = { navy: ['#FBF8F2', '#0E1A33'], mint: ['#E6F0EA', '#08191A'], v4: ['#F4EEE1', '#0C1830'] };
-  function cur() { try { var v = localStorage.getItem(K); if (OK[v]) return v; } catch (e) {} return 'navy'; }
+  // 1) the design the server already put on <html> (it is the admin's CURRENT choice), 2) what this browser remembers, 3) the default
+  function cur() { var a = d.getAttribute('data-design'); if (OK[a]) return a; try { var v = localStorage.getItem(K); if (OK[v]) return v; } catch (e) {} return 'navy'; }
   function meta() {
     var v = d.getAttribute('data-design') || 'navy', m = document.querySelector('meta[name="theme-color"]');
     if (m) m.content = TC[v][d.classList.contains('dark') ? 1 : 0];

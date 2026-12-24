@@ -16,7 +16,13 @@ export function escrowFromSettings(doc) {
     return doc.LEGACY_ESCROW_ENABLED === true;
 }
 
-let _memo = { v: false, t: 0 };
+/** Pure: the admin's site-wide home design (settings/platform.SITE_DESIGN) → 'navy' | 'mint' | 'v4' | '' (unknown/unset). */
+export function designFromSettings(doc) {
+    const v = doc && doc.SITE_DESIGN;
+    return v === 'navy' || v === 'mint' || v === 'v4' ? v : '';
+}
+
+let _memo = { v: false, d: '', t: 0 };
 const TTL_MS = 20 * 1000;
 let _inflight = null;   // the middleware starts this read BEFORE the page renders, so the page never waits for it afterwards
 export async function isEscrowOn(env, now = Date.now()) {
@@ -24,10 +30,11 @@ export async function isEscrowOn(env, now = Date.now()) {
     if (!_inflight) {
         _inflight = (async () => {
             try {
-                _memo = { v: escrowFromSettings(await fsGet(env, 'settings/platform')), t: now };
+                const doc = await fsGet(env, 'settings/platform');
+                _memo = { v: escrowFromSettings(doc), d: designFromSettings(doc), t: now };
             } catch (e) {
                 console.error('[escrow-flag]', e && e.message);
-                _memo = { v: _memo.t ? _memo.v : false, t: now - TTL_MS + 5000 };   // retry in 5s, keep the last known value (OFF if none)
+                _memo = { v: _memo.t ? _memo.v : false, d: _memo.d, t: now - TTL_MS + 5000 };   // retry in 5s, keep the last known value (OFF if none)
             }
             return _memo.v;
         })().finally(() => { _inflight = null; });
@@ -93,12 +100,25 @@ export function transformEscrow(html, on) {
     return h;
 }
 
+/**
+ * Pure. Puts the admin's design on <html data-design="…"> in the SENT HTML. Without this a first-time visitor always first painted the default
+ * design and only switched to the real one after the browser had loaded Firebase and read settings/platform — on a phone that moved the
+ * page's largest element (the hero) from ~1.5 s to ~10 s in PageSpeed. Only the first <html> tag, only when it has no data-design yet.
+ */
+export function injectDesign(html, design) {
+    if (design !== 'navy' && design !== 'mint' && design !== 'v4') return html;
+    return String(html).replace(/<html\b[^>]*>/i, (tag) => (/\sdata-design\s*=/i.test(tag) ? tag : tag.replace(/^<html\b/i, `<html data-design="${design}"`)));
+}
+
 /** Applies the switch to an HTML response (anything else is returned untouched). */
 export async function escrowResponse(request, env, res) {
     if (!res || request.method !== 'GET' && request.method !== 'HEAD') return res;
     if (res.status !== 200 || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
     const on = await isEscrowOn(env);
-    const body = transformEscrow(await res.text(), on);
+    let body = transformEscrow(await res.text(), on);
+    // the home page is the one place where the design switches after load (see js/design.js) → ship the right one from the start
+    const path = new URL(request.url).pathname;
+    if (path === '/' || path === '/index.html') body = injectDesign(body, _memo.d);
     const h = new Headers(res.headers);
     h.delete('Content-Length'); h.delete('ETag');
     const cc = h.get('Cache-Control') || '';
