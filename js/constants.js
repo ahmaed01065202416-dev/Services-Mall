@@ -973,16 +973,32 @@ function previewImage(input, previewId = 'serviceImagePreview') {
 // ── Cart Operations ───────────────────────────────────────────────────────────
 function addToCart(service) {
     if (!service) return;
-    const alreadyIn = (AppState.cart || []).some(i => i.id === service.id);
-    if (alreadyIn) {
-        showToast(AppState.language === 'en' ? 'Already in cart' : 'الخدمة موجودة في السلة', 'warning');
+    const existing = (AppState.cart || []).find(i => i.id === service.id);
+    if (existing) {   // already there → one more piece (the cart page lets the buyer pick any quantity)
+        existing.quantity = Math.min(CART_MAX_QTY, (Number(existing.quantity) || 1) + 1);
+        saveToStorage(); updateCartCount();
+        if (typeof renderCart === 'function') renderCart();
+        showToast(AppState.language === 'en' ? 'Quantity increased in your cart' : 'زوّدنا الكمية في السلة', 'success');
         return;
     }
     AppState.cart = AppState.cart || [];
-    AppState.cart.push({ ...service, addedAt: new Date().toISOString() });
+    AppState.cart.push({ ...service, quantity: 1, addedAt: new Date().toISOString() });
     saveToStorage();
     updateCartCount();
     showToast(AppState.language === 'en' ? 'Added to cart!' : 'تمت الإضافة للسلة!', 'success');
+}
+
+const CART_MAX_QTY = 20;   // the server caps every line again (1..99, and the listing's stock)
+function setCartQty(serviceId, qty) {
+    const it = (AppState.cart || []).find(i => String(i.id) === String(serviceId));
+    if (!it) return;
+    it.quantity = Math.max(1, Math.min(CART_MAX_QTY, Math.floor(Number(qty)) || 1));
+    saveToStorage(); updateCartCount();
+    if (typeof renderCart === 'function') renderCart();
+}
+function changeCartQty(serviceId, delta) {
+    const it = (AppState.cart || []).find(i => String(i.id) === String(serviceId));
+    if (it) setCartQty(serviceId, (Number(it.quantity) || 1) + Number(delta || 0));
 }
 
 function removeFromCart(serviceId) {
@@ -1033,7 +1049,7 @@ function calcPlatformFee(amount) { return calcBuyerFee(amount); }       // kept 
 
 function getCartTotals() {
     const cart = AppState.cart || [];
-    const subtotal = cart.reduce((s, i) => s + (parseFloat(i.price) || 0), 0);
+    const subtotal = cart.reduce((s, i) => s + (parseFloat(i.price) || 0) * Math.max(1, Number(i.quantity) || 1), 0);
     const fees     = calcPlatformFee(subtotal);
     const total    = Number((subtotal + fees).toFixed(2));
     return { subtotal, fees, total, count: cart.length };

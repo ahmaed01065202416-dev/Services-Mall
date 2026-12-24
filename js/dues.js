@@ -103,7 +103,7 @@
     // Shown to the buyer instead of the payment page. The wording follows what the owner actually set up:
     //   cash to the courier / shipping company · cash to the provider in person · electronic numbers · nothing yet,
     // and follows WHO sells (merchant for products, service provider for services).
-    function showDirectPay(orderId, held, knownInfo) {
+    function showCashModal(orderId, held, knownInfo) {
         var info0 = knownInfo && knownInfo.kind ? knownInfo : null;
         return (info0 ? Promise.resolve({ info: info0 }) : (payCache[orderId] && payCache[orderId].kind ? Promise.resolve({ info: payCache[orderId] }) : call('orderPayInfo', { orderId: orderId }))).then(function (r) {
             var info = r.info || {}, isProd = info.kind === 'product';
@@ -138,6 +138,191 @@
             m.querySelector('[data-go]').addEventListener('click', function () { m.remove(); window.navigateTo('orders'); });
             m.querySelector('[data-close]').addEventListener('click', function () { m.remove(); });
         }).catch(function (e) { toast(e.message || 'تعذّر عرض بيانات الدفع', 'error'); window.navigateTo('orders'); });
+    }
+
+    // ═════════════ the payment PAGE (advance / deposit) ═══════════════════════════════════════════════════
+    // Shown to the buyer when the owner collects the money in advance or as a deposit: product + seller details, the amount, the
+    // payment numbers (copy buttons) and the proof screenshot upload. Cash-on-delivery owners never see this page: the order is simply sent.
+    // Entry point for EVERY place that shows payment details (after ordering, «طلباتي», the order page).
+    //   opts.after = 'chat' → «continue» opens the order chat (request-first services)
+    function showDirectPay(orderId, held, knownInfo, opts) {
+        opts = opts || {};
+        // fast path: the order answer already told us this owner takes cash → no extra request
+        if (knownInfo && knownInfo.kind && knownInfo.needsPayment === false) return showCashModal(orderId, held, knownInfo);
+        return call('orderPayPage', { orderId: orderId }).then(function (r) {
+            if (r && r.info && r.info.needsPayment && r.isBuyer) return renderPayPage(orderId, r, opts);
+            return showCashModal(orderId, held, r && r.info);
+        }).catch(function (e) {
+            console.warn('[Dues] orderPayPage failed, using the simple screen:', e && e.message);
+            return showCashModal(orderId, held, knownInfo);
+        });
+    }
+
+    // A store cart = several orders of one buyer from one store → ONE page, ONE total, ONE proof. Cash owners: a simple confirmation.
+    function showCartPay(orderIds, opts) {
+        opts = Object.assign({}, opts || {}, { orderIds: orderIds });
+        return call('cartPayPage', { orderIds: orderIds }).then(function (r) {
+            if (r.info && r.info.needsPayment) return renderPayPage(orderIds[0], r, opts);
+            var m = overlay('<h3>' + T('تم إرسال طلباتك للتاجر ✅', 'Your orders were sent to the seller ✅') + '</h3>' +
+                '<p class="d-text">' + T('الدفع بيتم مع التاجر مباشرة، والإجمالي: ', 'You pay the seller directly. Total: ') + '<b>' + money(r.amounts.total) + '</b></p>' +
+                (r.info && r.info.cashDelivery ? '<p class="d-muted">' + T('كاش للمندوب عند الاستلام.', 'Cash to the courier on delivery.') + '</p>' : '') +
+                '<div class="dues-actions"><button class="dues-btn" id="duesCartOrders">' + T('مشترياتي', 'My purchases') + '</button><button class="dues-btn gray" data-close="1">' + T('إغلاق', 'Close') + '</button></div>');
+            m.querySelector('[data-close]').addEventListener('click', function () { m.remove(); });
+            m.querySelector('#duesCartOrders').addEventListener('click', function () { m.remove(); if (window.navigateTo) window.navigateTo('orders'); });
+        });
+    }
+
+    // payment-proof screenshot → small image (≈60–110 KB, never above the server cap of 150 000 characters) so the database stays light
+    var PROOF_MAX_CHARS = 140000;
+    function compressProof(file) {
+        return new Promise(function (resolve, reject) {
+            if (!file || !/^image\//.test(file.type)) return reject(new Error(T('ارفع صورة', 'Upload an image')));
+            var fr = new FileReader();
+            fr.onerror = function () { reject(new Error(T('تعذّر قراءة الصورة', 'Could not read the image'))); };
+            fr.onload = function () {
+                var img = new Image();
+                img.onerror = function () { reject(new Error(T('الصورة غير صالحة', 'Invalid image'))); };
+                img.onload = function () {
+                    var fmt = window.__IMG_FMT === 'image/webp' ? 'image/webp' : 'image/jpeg', dim = 900;
+                    for (var tries = 0; tries < 5; tries++) {
+                        var sc = Math.min(1, dim / Math.max(img.width, img.height));
+                        var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * sc)); c.height = Math.max(1, Math.round(img.height * sc));
+                        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+                        var q = 0.62, out = c.toDataURL(fmt, q);
+                        while (out.length > PROOF_MAX_CHARS && q > 0.32) { q -= 0.1; out = c.toDataURL(fmt, q); }
+                        if (out.length <= PROOF_MAX_CHARS && /^data:image\/(jpeg|webp);base64,/.test(out)) return resolve(out);
+                        dim = Math.round(dim * 0.75);   // still too big → smaller picture
+                    }
+                    reject(new Error(T('الصورة كبيرة — صوّر لقطة شاشة التحويل فقط', 'The image is too large — use a screenshot of the transfer')));
+                };
+                img.src = fr.result;
+            };
+            fr.readAsDataURL(file);
+        });
+    }
+    function copyText(t) {
+        var ok = function () { toast(T('اتنسخ', 'Copied'), 'success'); };
+        if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(ok).catch(function () { legacy(); });
+        legacy();
+        function legacy() {
+            var i = document.createElement('input'); i.value = t; i.className = 'dues-offscreen'; document.body.appendChild(i); i.select();
+            try { document.execCommand('copy'); ok(); } catch (e) { toast(T('انسخ الرقم يدويًا', 'Copy the number manually'), 'warning'); }
+            i.remove();
+        }
+    }
+    function proofBanner(pf) {
+        if (!pf || !pf.exists) return '';
+        if (pf.status === 'confirmed') return '<div class="dues-alert ok">' + T('✅ التاجر أكّد استلام الدفع.', '✅ The seller confirmed your payment.') + '</div>';
+        if (pf.status === 'rejected') return '<div class="dues-alert bad">' + T('⚠️ التاجر طلب إثبات تاني: ', '⚠️ The seller asked for another proof: ') + esc(pf.reason) + '</div>';
+        return '<div class="dues-alert info">' + T('تم رفع الإثبات — بانتظار تأكيد التاجر.', 'Proof uploaded — waiting for the seller to confirm.') + '</div>';
+    }
+    function renderPayPage(orderId, r, opts) {
+        var closePage = function () { page.remove(); document.documentElement.classList.remove('dues-noscroll'); };
+        var page = el('<div class="dues-page" role="dialog" aria-modal="true"><div class="dues-page-in" id="duesPayBody"></div></div>');
+        document.body.appendChild(page); document.documentElement.classList.add('dues-noscroll');
+        var picked = null;   // the compressed proof (data URL) waiting to be sent
+        var fetchPage = function () { return opts.orderIds && opts.orderIds.length > 1 ? call('cartPayPage', { orderIds: opts.orderIds }) : call('orderPayPage', { orderId: orderId }); };
+
+        function paint(r) {
+            var o = r.order, a = r.amounts, info = r.info, pf = r.proof, body = page.firstElementChild;
+            var who = o.kind === 'product' ? T('التاجر', 'the merchant') : T('مقدم الخدمة', 'the service provider');
+            var lines = '', keys = [];
+            [['vodafone', T('فودافون كاش', 'Vodafone Cash')], ['instapay', T('إنستا باي', 'InstaPay')], ['fawry', T('فوري', 'Fawry')], ['bank', T('حساب بنكي', 'Bank account')]].forEach(function (m) {
+                if (!info[m[0]]) return; keys.push([m[0], m[1]]);
+                lines += '<div class="dues-pay-line"><span>' + m[1] + '</span><b dir="ltr">' + esc(info[m[0]]) + '</b><button type="button" class="dues-btn gray dues-copy" data-copy="' + esc(info[m[0]]) + '">' + T('نسخ', 'Copy') + '</button></div>';
+            });
+            var amt = '<div class="dues-box dues-amount"><div class="dues-amt-row"><span>' + (r.lines && r.lines.length > 1 ? T('سعر المنتجات', 'Items') : T('سعر ', 'Price of ') + (o.kind === 'product' ? T('المنتج', 'the product') : T('الخدمة', 'the service')) + (o.quantity > 1 ? ' (' + o.quantity + ' × ' + money(o.unit) + ')' : '')) + '</span><b>' + money(o.price) + '</b></div>' +
+                (o.shipOnline > 0 ? '<div class="dues-amt-row"><span>' + T('الشحن (أونلاين)', 'Shipping (paid online)') + '</span><b>' + money(o.shipOnline) + '</b></div>' : '') +
+                '<div class="dues-amt-row"><span>' + T('الإجمالي', 'Total') + '</span><b>' + money(a.total) + '</b></div>';
+            if (a.timing === 'deposit') amt += '<div class="dues-amt-row now"><span>' + T('العربون المطلوب الآن (' + a.depositPercent + '٪)', 'Deposit due now (' + a.depositPercent + '%)') + '</span><b>' + money(a.payNow) + '</b></div><div class="dues-amt-row"><span>' + T('المتبقي بعد التسليم / الاتفاق مع ' + who, 'Remaining on delivery / as agreed with ' + who) + '</span><b>' + money(a.remaining) + '</b></div>';
+            else amt += '<div class="dues-amt-row now"><span>' + T('المطلوب دفعه الآن (دفع مقدم)', 'Due now (advance payment)') + '</span><b>' + money(a.payNow) + '</b></div>';
+            amt += '</div>';
+            var canUpload = !(pf && pf.exists && pf.status === 'confirmed');
+            var methodOpts = '<option value="">' + T('— اختار الطريقة (اختياري) —', '— Choose the method (optional) —') + '</option>' + keys.map(function (k) { return '<option value="' + k[0] + '">' + k[1] + '</option>'; }).join('');
+            var up = canUpload ? '<div class="dues-box"><h3>' + T('ارفع إثبات التحويل', 'Upload the transfer proof') + '</h3>' +
+                '<p class="d-muted d-sub">' + T('صوّر لقطة شاشة التحويل أو الإيصال. الصورة بتتصغّر تلقائيًا قبل الرفع.', 'Take a screenshot of the transfer or the receipt. The image is shrunk automatically before upload.') + '</p>' +
+                '<input type="file" id="duesProofFile" accept="image/*">' +
+                '<div class="dues-prev-wrap hidden" id="duesProofPrevWrap"><img id="duesProofPrev" alt="' + T('معاينة الإثبات', 'Proof preview') + '"><small id="duesProofSize"></small></div>' +
+                '<div class="dues-row d-top"><div><label>' + T('طريقة الدفع', 'Payment method') + '</label><select id="duesProofMethod">' + methodOpts + '</select></div>' +
+                '<div><label>' + T('رقم العملية (اختياري)', 'Reference no. (optional)') + '</label><input type="text" id="duesProofRef" maxlength="60"></div></div>' +
+                '<button type="button" class="dues-btn green dues-block" id="duesProofSend" disabled>' + (pf && pf.exists ? T('استبدال الإثبات', 'Replace the proof') : T('ارفع الإثبات', 'Upload the proof')) + '</button></div>' : '';
+            var prodBox = (r.lines && r.lines.length > 1)
+                ? '<div class="dues-box"><h3>' + T('منتجات الطلب', 'Order items') + ' (' + r.lines.length + ')</h3>' + r.lines.map(function (l) {
+                    return '<div class="dues-pay-line"><span>' + esc(l.title) + ' × ' + l.quantity + '</span><b>' + money(l.price) + '</b></div>';
+                }).join('') + '</div>'
+                : '<div class="dues-box dues-prod">' + (o.image ? '<img src="' + esc(o.image) + '" alt="' + esc(o.title) + '">' : '') +
+                    '<div><h3>' + esc(o.title) + '</h3><p class="d-muted">' + (o.kind === 'product' ? T('منتج', 'Product') : T('خدمة', 'Service')) +
+                    (o.quantity > 1 ? ' · ' + T('الكمية: ' + o.quantity, 'Quantity: ' + o.quantity) : '') +
+                    (o.deliveryDays > 0 ? ' · ' + T('التسليم خلال ' + o.deliveryDays + ' يوم', 'Delivery within ' + o.deliveryDays + ' days') : '') + '</p></div></div>';
+            body.innerHTML =
+                '<div class="dues-page-head"><button type="button" class="dues-page-x" id="duesPayX" aria-label="' + T('إغلاق', 'Close') + '">✕</button><h2>' + T('إتمام الدفع', 'Complete payment') + '</h2></div>' +
+                proofBanner(pf) +
+                prodBox +
+                '<div class="dues-box"><h3>' + T('بيانات ' + who, 'Details of ' + who) + '</h3><div class="dues-pay-line"><span>' + T('الاسم', 'Name') + '</span><b>' + esc(r.seller.name || '—') + '</b></div>' +
+                    '<p class="d-muted d-sub">' + T('المنصة راجعت هوية ' + who + ' وبياناته. ومع ذلك اتأكد من الاسم قبل أي تحويل، وماتدفعش خارج الأرقام المعروضة هنا.', 'The platform reviewed the identity and details of ' + who + '. Still, check the name before any transfer and do not pay outside the numbers shown here.') + '</p></div>' +
+                amt +
+                '<div class="dues-box"><h3>' + T('حوّل على أي رقم من دول', 'Transfer to any of these') + '</h3>' + lines +
+                    (info.cashText ? '<p class="d-text d-gap"><b>' + T('طريقة تانية:', 'Other way:') + '</b> ' + esc(info.cashText) + '</p>' : '') +
+                    (info.note ? '<p class="d-text d-gap">' + esc(info.note) + '</p>' : '') + '</div>' +
+                up +
+                '<div class="dues-actions"><button type="button" class="dues-btn gray" id="duesPayLater">' + (opts.after === 'chat' ? T('متابعة المحادثة', 'Continue to the chat') : T('هدفع بعدين', 'I will pay later')) + '</button><button type="button" class="dues-btn" id="duesPayOrders">' + T('مشترياتي', 'My purchases') + '</button></div>';
+            localize(body);
+
+            body.querySelector('#duesPayX').addEventListener('click', function () { body.querySelector('#duesPayLater').click(); });
+            body.querySelectorAll('[data-copy]').forEach(function (b) { b.addEventListener('click', function () { copyText(b.getAttribute('data-copy')); }); });
+            body.querySelector('#duesPayLater').addEventListener('click', function () {
+                closePage();
+                if (opts.after === 'chat') { if (typeof window.openWorkspace === 'function') window.openWorkspace(orderId); else if (window.navigateTo) window.navigateTo('orders'); }
+            });
+            body.querySelector('#duesPayOrders').addEventListener('click', function () { closePage(); if (window.navigateTo) window.navigateTo('orders'); });
+            var file = body.querySelector('#duesProofFile'), send = body.querySelector('#duesProofSend');
+            if (file && send) {
+                file.addEventListener('change', function () {
+                    picked = null; send.disabled = true;
+                    var f = file.files && file.files[0]; if (!f) return;
+                    compressProof(f).then(function (out) {
+                        picked = out;
+                        body.querySelector('#duesProofPrev').src = out;
+                        body.querySelector('#duesProofSize').textContent = T('حجم الصورة بعد التصغير: ', 'Size after shrinking: ') + Math.max(1, Math.round(out.length * 0.75 / 1024)) + ' KB';
+                        body.querySelector('#duesProofPrevWrap').classList.remove('hidden'); send.disabled = false;
+                    }).catch(function (e) { toast(e.message || T('تعذّر تجهيز الصورة', 'Could not prepare the image'), 'error'); file.value = ''; });
+                });
+                send.addEventListener('click', function () {
+                    if (!picked) return;
+                    send.disabled = true;
+                    call('submitOrderProof', { orderId: orderId, orderIds: opts.orderIds, image: picked, method: val('duesProofMethod'), ref: val('duesProofRef') }).then(function () {
+                        toast(T('تم رفع الإثبات — التاجر هيراجعه', 'Proof uploaded — the seller will review it'), 'success');
+                        picked = null;
+                        return fetchPage().then(paint);
+                    }).catch(function (e) { toast(e.message || T('تعذّر رفع الإثبات', 'Could not upload the proof'), 'error'); send.disabled = false; });
+                });
+            }
+        }
+        paint(r);
+    }
+
+    // owner: look at the buyer's proof, then confirm the payment or ask for another proof
+    function viewOrderProof(orderId) {
+        return call('orderProof', { orderId: orderId }).then(function (r) {
+            if (!r.exists) { toast(T('مفيش إثبات دفع على الطلب ده لسه', 'No payment proof on this order yet'), 'info'); return; }
+            var m = overlay('<h3>' + T('إثبات الدفع من العميل', 'Payment proof from the buyer') + '</h3>' + proofBanner({ exists: true, status: r.status, reason: r.reason }) +
+                '<img class="dues-proof-full" src="' + esc(r.image) + '" alt="' + T('إثبات الدفع', 'Payment proof') + '">' +
+                '<p class="d-muted d-sub">' + (r.method ? esc(METHOD_LABELS[r.method] || r.method) + ' · ' : '') + (r.ref ? T('رقم العملية: ', 'Ref: ') + esc(r.ref) + ' · ' : '') + dateAr(r.at) + '</p>' +
+                (r.status === 'confirmed' ? '' : '<label>' + T('سبب الرفض (لو هترفض)', 'Reason (only if you reject)') + '</label><input type="text" id="duesProofReason" maxlength="200">' +
+                '<div class="dues-actions"><button class="dues-btn green" id="duesProofOk">' + T('تأكيد استلام الدفع', 'Confirm payment received') + '</button><button class="dues-btn red" id="duesProofNo">' + T('طلب إثبات تاني', 'Ask for another proof') + '</button></div>') +
+                '<div class="dues-actions"><button class="dues-btn gray" data-close="1">' + T('إغلاق', 'Close') + '</button></div>');
+            m.querySelector('[data-close]').addEventListener('click', function () { m.remove(); });
+            var decide = function (decision) {
+                var btns = m.querySelectorAll('button'); btns.forEach(function (b) { b.disabled = true; });
+                call('reviewOrderProof', { orderId: orderId, decision: decision, reason: val('duesProofReason') }).then(function () {
+                    toast(decision === 'confirm' ? T('تم تأكيد استلام الدفع', 'Payment confirmed') : T('تم إرسال طلبك للعميل', 'Your request was sent to the buyer'), 'success'); m.remove();
+                    if (window.OrderWorkspace && window.OrderWorkspace.refresh) try { window.OrderWorkspace.refresh(orderId); } catch (e) {}
+                }).catch(function (e) { toast(e.message || T('تعذّر', 'Failed'), 'error'); btns.forEach(function (b) { b.disabled = false; }); });
+            };
+            var ok = m.querySelector('#duesProofOk'), no = m.querySelector('#duesProofNo');
+            if (ok) ok.addEventListener('click', function () { decide('confirm'); });
+            if (no) no.addEventListener('click', function () { if (!val('duesProofReason').trim()) { toast(T('اكتب سبب الرفض', 'Write the reason'), 'warning'); return; } decide('reject'); });
+        }).catch(function (e) { toast(e.message || T('تعذّر', 'Failed'), 'error'); });
     }
 
     // ── image → small JPEG data URL (fits a Firestore document) ─────────────────────────────────────────
@@ -214,11 +399,18 @@
         h += '</div>';
 
         var pi = d.payInfo || {};
-        h += '<div class="dues-box"><h3>📲 طريقة استلام الدفع من عملائك</h3><p class="d-muted d-sub">بتظهر للمشتري بعد ما يطلب منك. الدفع بيتم مباشرة بينكم، وانت اللي بتحدد الطريقة.</p>' +
-            '<p><label class="d-inline"><input type="checkbox" id="piCashDelivery"' + (pi.cashDelivery ? ' checked' : '') + '> نقدي للمندوب / شركة الشحن عند الاستلام (للمنتجات)</label></p>' +
-            '<p><label class="d-inline"><input type="checkbox" id="piCashInPerson"' + (pi.cashInPerson ? ' checked' : '') + '> نقدي لي مباشرة عند التنفيذ أو التسليم (للخدمات)</label></p>' +
-            '<label>طريقة دفع تانية بصياغتك (اختياري) — مثال: «العربون 50٪ وباقي المبلغ عند التسليم»</label><input type="text" id="piCashText" maxlength="200" value="' + esc(pi.cashText) + '">' +
-            '<p class="d-muted d-sub">أرقام الدفع الإلكتروني (اختيارية — سيبها فاضية لو بتستلم كاش بس):</p>' +
+        var tm = pi.payTiming || 'advance';
+        h += '<div class="dues-box"><h3>📲 طريقة استلام الدفع من عملائك</h3><p class="d-muted d-sub">بتظهر للمشتري لما يطلب منك. الدفع بيتم مباشرة بينكم، وانت اللي بتحدد الطريقة.</p>' +
+            '<label>موعد الدفع</label>' +
+            '<p><label class="d-inline"><input type="radio" name="piTiming" value="cod"' + (tm === 'cod' ? ' checked' : '') + '> الدفع عند الاستلام (كاش) — الطلب بيتبعتلك علطول من غير صفحة دفع</label></p>' +
+            '<div id="piCodBox" class="dues-subbox' + (tm === 'cod' ? '' : ' dues-hide') + '">' +
+                '<p><label class="d-inline"><input type="checkbox" id="piCashDelivery"' + (pi.cashDelivery ? ' checked' : '') + '> نقدي للمندوب / شركة الشحن عند الاستلام (للمنتجات)</label></p>' +
+                '<p><label class="d-inline"><input type="checkbox" id="piCashInPerson"' + (pi.cashInPerson ? ' checked' : '') + '> نقدي لي مباشرة عند التنفيذ أو التسليم (للخدمات)</label></p></div>' +
+            '<p><label class="d-inline"><input type="radio" name="piTiming" value="advance"' + (tm === 'advance' ? ' checked' : '') + '> دفع مقدم بالكامل — العميل بتظهرله صفحة الدفع ويرفع إثبات التحويل</label></p>' +
+            '<p><label class="d-inline"><input type="radio" name="piTiming" value="deposit"' + (tm === 'deposit' ? ' checked' : '') + '> عربون — العميل يدفع نسبة دلوقتي والباقي عند التسليم</label></p>' +
+            '<div id="piDepositBox" class="dues-subbox' + (tm === 'deposit' ? '' : ' dues-hide') + '"><label>نسبة العربون ٪ (من 1 لـ 99)</label><input type="number" id="piDeposit" min="1" max="99" step="1" value="' + esc(pi.depositPercent || 30) + '"></div>' +
+            '<label>طريقة دفع تانية بصياغتك (اختياري)</label><input type="text" id="piCashText" maxlength="200" value="' + esc(pi.cashText) + '">' +
+            '<p class="d-muted d-sub">أرقام الدفع الإلكتروني (إجبارية لو اخترت دفع مقدم أو عربون):</p>' +
             '<div class="dues-row"><div><label>فودافون كاش</label><input type="text" id="piVodafone" maxlength="120" value="' + esc(pi.vodafone) + '"></div>' +
             '<div><label>إنستا باي</label><input type="text" id="piInstapay" maxlength="120" value="' + esc(pi.instapay) + '"></div>' +
             '<div><label>فوري</label><input type="text" id="piFawry" maxlength="120" value="' + esc(pi.fawry) + '"></div>' +
@@ -259,10 +451,18 @@
             }).then(function (r) { toast(T('تم إرسال الإثبات — الرد خلال ', 'Proof submitted — response within ') + rv(r.reviewText), 'success'); initDuesPage(); })
               .catch(function (e) { toast(e.message || 'تعذّر الإرسال', 'error'); sub.disabled = false; });
         });
+        function timingVal() { var r = document.querySelector('input[name="piTiming"]:checked'); return r ? r.value : ''; }
+        document.querySelectorAll('input[name="piTiming"]').forEach(function (r) {
+            r.addEventListener('change', function () {
+                var t = timingVal(), cod = document.getElementById('piCodBox'), dep = document.getElementById('piDepositBox');
+                if (cod) cod.classList.toggle('dues-hide', t !== 'cod');
+                if (dep) dep.classList.toggle('dues-hide', t !== 'deposit');
+            });
+        });
         var save = document.getElementById('piSave');
         if (save) save.addEventListener('click', function () {
             save.disabled = true;
-            call('savePayInfo', { vodafone: val('piVodafone'), instapay: val('piInstapay'), fawry: val('piFawry'), bank: val('piBank'), note: val('piNote'), cashText: val('piCashText'), cashDelivery: chk('piCashDelivery'), cashInPerson: chk('piCashInPerson'), escrowOptIn: chk('piEscrow') })
+            call('savePayInfo', { vodafone: val('piVodafone'), instapay: val('piInstapay'), fawry: val('piFawry'), bank: val('piBank'), note: val('piNote'), cashText: val('piCashText'), cashDelivery: chk('piCashDelivery'), cashInPerson: chk('piCashInPerson'), escrowOptIn: chk('piEscrow'), payTiming: timingVal(), depositPercent: val('piDeposit') })
                 .then(function () { toast('تم الحفظ', 'success'); }).catch(function (e) { toast(e.message, 'error'); }).then(function () { save.disabled = false; });
         });
     }
@@ -532,6 +732,6 @@
     function directStatus(orderId, to) { return call('directStatus', { orderId: orderId, to: to }); }
     function online() { var c = window.DUES_CFG || DEFAULT_CFG; return !c.DUES_ENABLED || !!c.ONLINE_PAYMENT_VISIBLE; }
     function escrow() { return window.ESCROW_ENABLED === true; }
-    window.DuesClient = { renderAdminTab: renderAdminTab, backfillVerified: backfillVerified, payPlan: payPlan, online: online, escrow: escrow, directStatus: directStatus, loadCfg: loadCfg, afterOrderCreated: afterOrderCreated, showDirectPay: showDirectPay, reverseOrder: function (id) { return call('reverseOrder', { orderId: id }).catch(function () {}); } };
+    window.DuesClient = { renderAdminTab: renderAdminTab, backfillVerified: backfillVerified, payPlan: payPlan, online: online, escrow: escrow, directStatus: directStatus, loadCfg: loadCfg, afterOrderCreated: afterOrderCreated, showDirectPay: showDirectPay, showCartPay: showCartPay, viewOrderProof: viewOrderProof, reverseOrder: function (id) { return call('reverseOrder', { orderId: id }).catch(function () {}); } };
     (function boot(tries) { if (window.db) { loadCfg(); return; } if (tries < 40) setTimeout(function () { boot(tries + 1); }, 500); })(0);
 })();

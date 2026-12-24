@@ -258,6 +258,12 @@ service cloud.firestore {
                          request.resource.data.get('merchantOrderId', null) == resource.data.get('merchantOrderId', null) &&
                          request.resource.data.get('digitalDelivery', null) == resource.data.get('digitalDelivery', null) &&
                          request.resource.data.get('serviceId', null)     == resource.data.get('serviceId', null) &&
+                         // payment proof + quantity: written by functions/api/dues.js (or at creation) only — a buyer must not fake «confirmed» or point at another proof
+                         request.resource.data.get('paymentProofStatus', null) == resource.data.get('paymentProofStatus', null) &&
+                         request.resource.data.get('proofRef', null)      == resource.data.get('proofRef', null) &&
+                         request.resource.data.get('paymentProofAt', null) == resource.data.get('paymentProofAt', null) &&
+                         request.resource.data.get('quantity', null)      == resource.data.get('quantity', null) &&
+                         request.resource.data.get('cartId', null)        == resource.data.get('cartId', null) &&
                          // dropshipping: marker/supplier/tracking are written by the server only
                          request.resource.data.get('dropship', null)      == resource.data.get('dropship', null) &&
                          request.resource.data.get('supplierId', null)    == resource.data.get('supplierId', null) &&
@@ -855,6 +861,10 @@ service cloud.firestore {
     }
     // invoiceKey -> what the invoice was created for (webhook replay protection). Server only.
     match /gateway_invoices/{id} {
+      allow read, write: if false;
+    }
+    // Payment-proof screenshot of a direct order (one small image per order). Server only: /api/dues orderProof returns it to the buyer, the owner or an admin.
+    match /order_proofs/{oid} {
       allow read, write: if false;
     }
     match /seller_pay_info/{uid} {

@@ -2,6 +2,9 @@
  * Errors only: no tracing, no session replay, no PII. Safe no-op if the bundle is missing or blocked. */
 (function () {
   'use strict';
+  // Performance: the 70 KB bundle is no longer parsed during page load (it cost seconds of main-thread time on phones in PageSpeed).
+  // It is fetched after the page finished loading and the browser is idle. Errors thrown before that moment are not reported.
+  function start() {
   try {
     if (!window.Sentry || window.__sentryInit) return;
     var h = location.hostname;
@@ -44,4 +47,12 @@
       else if (++t > 40) clearInterval(iv);
     }, 1500);
   } catch (e) {}
+  }
+  function load() {
+    if (window.Sentry) return start();
+    var el = document.createElement('script'); el.src = '/vendor/js/sentry.min.js'; el.async = true; el.onload = start;
+    document.head.appendChild(el);
+  }
+  function whenIdle() { if (window.requestIdleCallback) window.requestIdleCallback(load, { timeout: 5000 }); else setTimeout(load, 3000); }
+  if (document.readyState === 'complete') whenIdle(); else window.addEventListener('load', whenIdle);
 })();

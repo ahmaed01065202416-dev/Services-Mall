@@ -2,8 +2,7 @@
 <html lang="ar" dir="rtl" class="escrow-badge-hidden pay-online-hidden">
 <head>
   <script src="/js/csp-shim.js?v=819ec7fd"></script>
-  <script defer src="/vendor/js/sentry.min.js"></script>
-  <script defer src="/js/sentry-init.js?v=7d885473"></script>
+  <script defer src="/js/sentry-init.js?v=1047a5d7"></script>
 <meta name="google-site-verification" content="F8ptQyZ43OI5Bl3jTh9_T2zn4f1KR5TEDsYJ6_8YNr0" />
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -62,9 +61,11 @@
 
   <!-- Preconnect for performance -->
   <link rel="preload" href="/vendor/fonts/readex-pro-arabic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="dns-prefetch" href="https://firestore.googleapis.com">
   <link rel="dns-prefetch" href="https://services-mall.firebaseapp.com">
-  <link rel="dns-prefetch" href="https://apis.google.com">
+  <link rel="preconnect" href="https://apis.google.com" crossorigin>
+<link rel="dns-prefetch" href="https://apis.google.com">
 
   <noscript><link rel="stylesheet" href="/css/p/7827c347.css?v=74f162cf"></noscript>
 
@@ -106,11 +107,7 @@
   <link rel="stylesheet" href="/css/bundle-mall.css?v=d5e8dfa6">
   <script src="/js/theme.js?v=164ab01c"></script>
   <script src="/js/design.js?v=cf832a1b"></script>
-  <link rel="stylesheet" href="/css/csp.css?v=b7f9219a">
-<link rel="stylesheet" href="css/dues.css?v=fdaec2ef">
-<link rel="stylesheet" href="/css/design-v4.css?v=cf695dca">
-<link rel="stylesheet" href="css/order-print.css?v=ba2ad3b6">
-  <link rel="stylesheet" href="/css/p/mobile-shell.css?v=419f5696">
+  <link rel="stylesheet" href="/css/bundle-late.css?v=758b56dc">
 </head>
 <body>
 <noscript>
@@ -869,7 +866,7 @@
         <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sticky top-24">
           <h2 class="font-black text-gray-900 mb-4">ملخص الطلب</h2>
           <div id="cartSummary" class="space-y-2"></div>
-          <p class="if-no-online text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-xl p-3 mt-5 leading-relaxed">الدفع بيتم مباشرة مع كل تاجر. افتح المنتج من السلة واضغط «اشتر» وهتظهرلك بيانات الدفع للتاجر.</p>
+          <p class="if-no-online text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-xl p-3 mt-5 leading-relaxed">الدفع بيتم مباشرة مع كل تاجر. اختار الكمية لكل منتج، واضغط «إتمام طلب المتجر ده» وهتدفع لكل متجر مرة واحدة.</p>
           <button id="cartCheckoutBtn" data-on-click="PaymentSystem.openPaymentPage('cart')" disabled
             class="if-online w-full bg-secondary disabled:opacity-40 disabled:cursor-not-allowed text-white font-black py-4 rounded-xl hover:bg-secondary-600 transition mt-5 flex items-center justify-center gap-2">
             <i class="fa-solid fa-lock"></i><span data-i18n="cart.checkout">إتمام الشراء</span>
@@ -1304,7 +1301,7 @@
 <script defer src="/js/p/b38a3861.js?v=096a46cb"></script>
 
 <!-- 2. Constants & Utilities -->
-<script defer src="js/constants.js?v=bda0649c"></script>
+<script defer src="js/constants.js?v=1e662916"></script>
 
 <script defer src="/js/p/871af737.js?v=a510169e"></script>
 
@@ -1312,8 +1309,8 @@
 <script defer src="js/i18n.js?v=ea709b49"></script>
 
 <!-- 4. Payment System -->
-<script defer src="js/request-system.js?v=b20f88fa"></script>
-<script defer src="js/dues.js?v=629449fd"></script>
+<script defer src="js/request-system.js?v=089d9c2b"></script>
+<script defer src="js/dues.js?v=9deafb26"></script>
 <script defer src="js/push.js?v=df4b91eb"></script>
 <script defer src="js/subscription-system.js?v=08731b5d"></script>
 
@@ -1332,7 +1329,7 @@
 
 <!-- 7. Order Workspace (chat + delivery) -->
 <script defer src="js/order-print.js?v=5e710187"></script>
-<script defer src="js/order-workspace.js?v=67b2bd9a"></script>
+<script defer src="js/order-workspace.js?v=704deeb4"></script>
 
 
 <script defer src="js/returns.js?v=c95c8d68"></script>
@@ -1341,7 +1338,7 @@
 <script defer src="js/non-receipt.js?v=b8aef125"></script>
 <script defer src="js/store-themes.js?v=e7e63126"></script>
 <script defer src="js/store-themes-pro.js?v=ff9039ca"></script>
-<script defer src="js/stores.js?v=fbd27963"></script>
+<script defer src="js/stores.js?v=da319851"></script>
 <script defer src="js/reviews.js?v=10b9f02b"></script>
 
 <!-- 7b. Dedicated Chat Module -->
@@ -1355,7 +1352,7 @@
 
 <!-- 9. Services -->
 <script defer src="js/taxonomy.js?v=d8ff6f0c"></script>
-<script defer src="js/services.js?v=48b0f9eb"></script>
+<script defer src="js/services.js?v=3d1eb336"></script>
 <script defer src="js/ads-embed.js?v=d31e1b0d"></script>
 <script defer src="js/dropship.js?v=9bda4930"></script>
 <script defer src="js/affiliate.js?v=fb969b93"></script>
@@ -1367,7 +1364,7 @@
 
 <!-- 11. Dashboard -->
 <script defer src="/js/p/3da51d0e.js?v=63d7ca20"></script>
-<script defer src="/js/p/a69fd080.js?v=e868a6a7"></script>
+<script defer src="/js/p/a69fd080.js?v=75787e14"></script>
 <script defer src="js/moderation.js?v=e953b548"></script>
 <script defer src="js/dashboard.js?v=1dd334f3"></script>
 

@@ -6,8 +6,8 @@
  */
 import { fsGet, fsSet, fsCommit, writeIncrement } from './gcp.js';
 
-export async function decrementStockLimit(env, serviceId) {
-    await fsCommit(env, [writeIncrement(env, `services/${serviceId}`, 'stockLimit', -1)]);
+export async function decrementStockLimit(env, serviceId, n = 1) {
+    await fsCommit(env, [writeIncrement(env, `services/${serviceId}`, 'stockLimit', -Math.max(1, Math.floor(Number(n)) || 1))]);
     const s = await fsGet(env, `services/${serviceId}`).catch(() => null);
     if (s && Number(s.stockLimit) <= 0) await fsSet(env, `services/${serviceId}`, { stockLimit: 0, active: false }, true);
 }

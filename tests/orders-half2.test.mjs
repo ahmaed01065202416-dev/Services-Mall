@@ -119,7 +119,7 @@ test('firestore.rules: clients cannot forge the approval or the SMS marker', () 
 });
 test('index.html loads the new files', () => {
     const h = rd('index.html');
-    assert.ok(h.includes('css/order-print.css') && h.includes('js/order-print.js'));
+    assert.ok(h.includes('css/bundle-late.css') && rd('css/bundle-late.css').includes('==== css/order-print.css ====') && h.includes('js/order-print.js'));
 });
 
 // ── «تم الشحن / تم التسليم» on DIRECT-sale product orders (root cause of the "تعذّر") ──

@@ -311,6 +311,13 @@
                 return;
             }
 
+            // advance / deposit owner: the buyer gets the payment page (details + proof upload) right away; «continue» opens the chat
+            if (dues.mode === 'direct' && dues.payInfo && dues.payInfo.needsPayment && window.DuesClient) {
+                showToast(isAr ? 'تم إرسال طلبك — ادفع وارفع إثبات التحويل' : 'Request sent — pay and upload the transfer proof', 'success', 2500);
+                await window.DuesClient.showDirectPay(orderId, false, dues.payInfo, { after: 'chat' });
+                return;
+            }
+
             showToast(
                 isAr ? 'تم إرسال طلبك! جاري فتح المحادثة...' : 'Request sent! Opening chat...',
                 'success',
@@ -708,7 +715,142 @@
     }
 
     // ── Expose ────────────────────────────────────────────────────────────────
-    window.RequestSystem = { openRequestModal, openInstantModal, submitRequest, openBriefAssistant, generateBrief, buyProductNow, openProductOrderModal, submitProductOrder };
+    // ═════════ Store cart: several products (any quantities) from ONE store → one form, one payment page, one proof ═════════
+    // Direct-sale mode only (the online/escrow flow still sells one unit per order). One order is written per cart line — it keeps the
+    // listing's UNIT price (the Firestore rules compare it with the listing) plus `quantity`; the server prices every line as price × quantity.
+    async function checkoutStoreCart(sellerId) {
+        const isAr = AppState.language !== 'en';
+        const user = AppState.currentUser;
+        if (!user) { showToast(isAr ? 'يرجى تسجيل الدخول أولاً' : 'Please login first', 'warning'); navigateTo('login'); return; }
+        const items = (AppState.cart || []).filter(i => String(i.sellerId || '') === String(sellerId || ''));
+        if (!items.length) return;
+        showLoading(isAr ? 'جاري تجهيز طلبك...' : 'Preparing your order...');
+        let lines;
+        try {
+            // the LIVE listing decides: it may be gone, expired, sold out or have fewer pieces than the cart says
+            const snaps = await Promise.all(items.map(it => window.db.collection(COLLECTIONS.SERVICES).doc(it.id).get()));
+            await StoreIdentity.prime(snaps.map(sn => sn.data()).filter(Boolean).map(d => StoreIdentity.idOf(d)));
+            lines = []; const dropped = [];
+            snaps.forEach((sn, i) => {
+                const d = sn.data(), it = items[i];
+                if (!d || d.active === false || d.isAffiliate || d.dropship || d.listingType !== 'product' || d.sellerId === user.uid || String(d.sellerId) !== String(sellerId)
+                    || (d.expiryDate && new Date(d.expiryDate) < new Date()) || (d.stockLimit != null && Number(d.stockLimit) <= 0)) { dropped.push(it); return; }
+                let qty = Math.max(1, Math.min(CART_MAX_QTY, Number(it.quantity) || 1));
+                if (d.stockLimit != null) qty = Math.min(qty, Math.floor(Number(d.stockLimit)));
+                lines.push({ id: it.id, svc: d, qty, capped: qty < (Number(it.quantity) || 1) });
+            });
+            if (dropped.length) {
+                AppState.cart = (AppState.cart || []).filter(c => !dropped.some(d => d.id === c.id)); saveToStorage(); updateCartCount(); if (typeof renderCart === 'function') renderCart();
+                showToast(isAr ? `شلنا ${dropped.length} منتج من السلة (مش متاح دلوقتي)` : `${dropped.length} item(s) removed from the cart (no longer available)`, 'warning', 4000);
+            }
+        } catch (e) { hideLoading(); console.error('[RequestSystem] cart prepare failed:', e); showToast(isAr ? 'تعذّر تجهيز السلة — حاول تاني' : 'Could not prepare the cart — try again', 'error'); return; }
+        hideLoading();
+        if (!lines.length) return;
+        const form = await _cartForm(lines, isAr);
+        if (!form) return;
+
+        showLoading(isAr ? 'جاري إنشاء الطلبات...' : 'Creating your orders...');
+        const cartId = generateId('cart_'), orderIds = [], made = [];
+        let lastDues = null, failed = null;
+        for (const ln of lines) {
+            try {
+                const d = ln.svc, isDigital = d.category === 'digital', orderId = generateId('ord_');
+                const doc = {
+                    id: orderId, serviceId: ln.id, serviceTitle: d.title || '', serviceImage: getServiceImage(Object.assign({ id: ln.id }, d)), image: getServiceImage(Object.assign({ id: ln.id }, d)),
+                    sellerId: d.sellerId, sellerName: StoreIdentity.nameOf(d) || '', buyerId: user.uid, buyerName: user.displayName || user.email || '', buyerAvatar: user.photoURL || '',
+                    price: d.price || 0, quantity: ln.qty, cartId, deliveryDays: d.deliveryDays || 0, listingType: 'product', category: d.category || '',
+                    status: ORDER_STATUS.ACCEPTED, paymentStatus: 'no_payment', selectedFields: form.fields[ln.id] || {}, sellerOrderRules: d.orderRules || '',
+                    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+                };
+                if (!isDigital) {
+                    doc.shippingInfo = { fullName: form.fullName, phone: form.phone, address: form.address, notes: form.notes };
+                    doc.shippingStatus = 'processing';
+                    doc.shippingFee = Math.max(0, Number(d.shippingFee) || 0);
+                    doc.shippingMode = d.shippingMode === 'cod' ? 'cod' : 'online';
+                } else if (form.notes) doc.buyerNotes = form.notes;
+                await window.db.collection(COLLECTIONS.ORDERS).doc(orderId).set(doc);
+                lastDues = await _bookDues(orderId);
+                orderIds.push(orderId); made.push(ln.id);
+                if (!isDigital && !(lastDues && lastDues.held)) {
+                    _postChatBrief(orderId, { senderId: user.uid, senderName: user.displayName || user.email || (isAr ? 'عميل' : 'Customer'), type: 'product_order_brief',
+                        fullName: form.fullName, phone: form.phone, address: form.address, notes: form.notes,
+                        selectedFields: Object.values(form.fields[ln.id] || {}).map(f => `${f.label}: ${f.value}`).join(' · ') + (ln.qty > 1 ? ` · ${isAr ? 'الكمية' : 'Qty'}: ${ln.qty}` : ''),
+                        readBy: { [user.uid]: true }, createdAt: firebase.database.ServerValue.TIMESTAMP }, 3000);
+                }
+            } catch (e) { failed = e; console.error('[RequestSystem] cart line failed:', ln.id, e); break; }
+        }
+        hideLoading();
+        if (made.length) {   // whatever was ordered leaves the cart (a failed line stays so the buyer can retry it)
+            AppState.cart = (AppState.cart || []).filter(c => !made.includes(c.id)); saveToStorage(); updateCartCount(); if (typeof renderCart === 'function') renderCart();
+        }
+        if (failed) showToast(isAr ? `اتبعت ${made.length} من ${lines.length} — ${failed.message || 'حصلت مشكلة'}. باقي المنتجات لسه في السلة.` : `${made.length} of ${lines.length} sent — ${failed.message || 'something went wrong'}. The rest are still in your cart.`, 'warning', 6000);
+        if (!orderIds.length) return;
+        if (lastDues && lastDues.mode === 'direct' && window.DuesClient) { await window.DuesClient.showCartPay(orderIds, {}); return; }
+        showToast(isAr ? 'تم إرسال طلباتك — شوفها في «طلباتي»' : 'Orders sent — see them in My Orders', 'success', 3500);
+        navigateTo('orders');
+    }
+
+    // The single form of a store cart: items (read-only) + each item's required options + ONE shipping block + agreement.
+    function _cartForm(lines, isAr) {
+        return new Promise(resolve => {
+            const physical = lines.some(l => l.svc.category !== 'digital');
+            const total = lines.reduce((t, l) => t + (Number(l.svc.price) || 0) * l.qty, 0);
+            const shipOnline = lines.reduce((t, l) => t + (l.svc.category !== 'digital' && l.svc.shippingMode !== 'cod' ? Math.max(0, Number(l.svc.shippingFee) || 0) : 0), 0);
+            const rules = lines.filter(l => (l.svc.orderRules || '').trim());
+            const esc = escapeHtml;
+            const opt = (id, label, max) => `<div><label>${label}</label><input type="text" id="${id}" maxlength="${max}"></div>`;
+            const fieldsHtml = l => (Array.isArray(l.svc.structuredFields) ? l.svc.structuredFields : []).map(f => `
+                <div><label>${esc(f.label)} <span class="cf-req">*</span></label>${f.type === 'select' && f.options && f.options.length
+                    ? `<select data-line="${esc(l.id)}" data-field-key="${esc(f.key)}" data-field-label="${esc(f.label)}"><option value="">${isAr ? '-- اختر --' : '-- Select --'}</option>${f.options.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select>`
+                    : `<input type="text" data-line="${esc(l.id)}" data-field-key="${esc(f.key)}" data-field-label="${esc(f.label)}" placeholder="${esc(f.label)}">`}</div>`).join('');
+            const page = document.createElement('div');
+            page.className = 'dues-page'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true');
+            page.innerHTML = `<div class="dues-page-in cart-form">
+              <div class="dues-page-head"><button type="button" class="dues-page-x" id="cfX" aria-label="${isAr ? 'إغلاق' : 'Close'}">✕</button><h2>${isAr ? 'إتمام طلب المتجر' : 'Store checkout'}</h2></div>
+              <div class="dues-box"><h3>${isAr ? 'منتجاتك' : 'Your items'}</h3>
+                ${lines.map(l => `<div class="dues-pay-line"><span>${esc(l.svc.title || '')} × ${l.qty}${l.capped ? (isAr ? ' (المتاح بس)' : ' (all that is in stock)') : ''}</span><b>${formatCurrency((Number(l.svc.price) || 0) * l.qty)}</b></div>${fieldsHtml(l) ? `<div class="cf-fields">${fieldsHtml(l)}</div>` : ''}`).join('')}
+                <div class="dues-pay-line"><span>${isAr ? 'الإجمالي' : 'Total'}</span><b>${formatCurrency(total)}</b></div>
+                ${shipOnline > 0 ? `<p class="d-muted d-sub">${isAr ? `الشحن ${formatCurrency(shipOnline)} بيتدفع أونلاين وبيتضاف عند الدفع.` : `Shipping ${formatCurrency(shipOnline)} is paid online and added at payment.`}</p>` : ''}
+              </div>
+              ${physical ? `<div class="dues-box"><h3>${isAr ? 'بيانات التوصيل (مرة واحدة لكل المنتجات)' : 'Delivery details (once for all items)'}</h3>
+                <div class="cf-grid"><div><label>${isAr ? 'الاسم بالكامل' : 'Full name'} *</label><input type="text" id="cfName" maxlength="120"></div>
+                <div><label>${isAr ? 'رقم الهاتف' : 'Phone'} *</label><input type="tel" id="cfPhone" maxlength="30"></div></div>
+                <label>${isAr ? 'العنوان بالكامل' : 'Full address'} *</label><input type="text" id="cfAddress" maxlength="400">
+                <div class="cf-grid">${opt('cfGov', isAr ? 'المحافظة (اختياري)' : 'Governorate (optional)', 40)}${opt('cfCity', isAr ? 'المدينة / المنطقة (اختياري)' : 'City (optional)', 80)}</div></div>` : ''}
+              <div class="dues-box"><label>${isAr ? 'ملاحظات (اختياري)' : 'Notes (optional)'}</label><input type="text" id="cfNotes" maxlength="500">
+                ${rules.map(l => `<p class="d-muted d-sub"><b>${esc(l.svc.title || '')}:</b> ${esc(l.svc.orderRules)}</p>`).join('')}
+                <p><label class="d-inline"><input type="checkbox" id="cfAgree"> ${isAr ? 'موافق على شروط المنصة والتاجر' : 'I agree to the platform and seller terms'}</label></p></div>
+              <div class="dues-actions"><button type="button" class="dues-btn green dues-block" id="cfSubmit">${isAr ? 'تأكيد الطلب' : 'Confirm order'}</button></div></div>`;
+            document.body.appendChild(page); document.documentElement.classList.add('dues-noscroll');
+            const done = v => { page.remove(); document.documentElement.classList.remove('dues-noscroll'); resolve(v); };
+            const nm = page.querySelector('#cfName'); if (nm) nm.value = AppState.currentUser.displayName || '';
+            const ph = page.querySelector('#cfPhone'); if (ph) ph.value = AppState.currentUser.phone || '';
+            page.querySelector('#cfX').addEventListener('click', () => done(null));
+            page.querySelector('#cfSubmit').addEventListener('click', () => {
+                const g = id => (page.querySelector('#' + id) || {}).value ? page.querySelector('#' + id).value.trim() : '';
+                const fields = {};
+                for (const el of page.querySelectorAll('[data-field-key]')) {
+                    const v = (el.value || '').trim();
+                    if (!v) { showToast(isAr ? `اختر "${el.dataset.fieldLabel}"` : `Choose "${el.dataset.fieldLabel}"`, 'warning'); el.focus(); return; }
+                    (fields[el.dataset.line] = fields[el.dataset.line] || {})[el.dataset.fieldKey] = { label: el.dataset.fieldLabel, value: sanitizeInput(v, 100) };
+                }
+                if (physical) {
+                    if (!g('cfName')) { showToast(isAr ? 'اكتب الاسم بالكامل' : 'Enter your full name', 'warning'); return; }
+                    if (!g('cfPhone')) { showToast(isAr ? 'اكتب رقم الهاتف' : 'Enter your phone number', 'warning'); return; }
+                    if (!g('cfAddress')) { showToast(isAr ? 'اكتب عنوان التوصيل بالكامل' : 'Enter your full delivery address', 'warning'); return; }
+                }
+                if (!page.querySelector('#cfAgree').checked) { showToast(isAr ? 'يجب الموافقة على الشروط أولاً' : 'You must agree to the terms first', 'warning'); return; }
+                const notes = sanitizeInput(g('cfNotes'), 500);
+                if (window.scanFieldsForProhibited && window.scanFieldsForProhibited([notes])) { showToast(window.prohibitedTextWarning(isAr), 'error'); return; }
+                const leak = window.scanForContactLeak && window.scanForContactLeak(notes);
+                if (leak) { window.flagSuspiciousContent({ userId: AppState.currentUser.uid, source: 'cart_order_notes' }, notes, leak); showToast(window.contactLeakWarning(isAr), 'error'); return; }
+                const place = [g('cfAddress'), g('cfCity'), g('cfGov')].filter(Boolean).join(' — ');
+                done({ fullName: sanitizeInput(g('cfName'), 120), phone: sanitizeInput(g('cfPhone'), 30), address: sanitizeInput(place, 600), notes, fields });
+            });
+        });
+    }
+
+    window.RequestSystem = { checkoutStoreCart, openRequestModal, openInstantModal, submitRequest, openBriefAssistant, generateBrief, buyProductNow, openProductOrderModal, submitProductOrder };
 
     console.log('✅ RequestSystem loaded — No-payment request flow');
 })();

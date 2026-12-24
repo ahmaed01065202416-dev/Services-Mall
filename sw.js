@@ -19,7 +19,7 @@
  *  6. Runtime cache is capped (it used to grow without limit); Range requests (audio/video) are not touched.
  *  7. A 5xx from the origin falls back to the cached copy when we have one (stale-if-error).
  */
-const LOCAL_CACHE = 'mall-local-0ed784ff'; // set by scripts/stamp-assets.mjs — do not edit by hand
+const LOCAL_CACHE = 'mall-local-e0de4a78'; // set by scripts/stamp-assets.mjs — do not edit by hand
 const ASSET_CACHE = 'mall-assets-v1';     // content-stamped JS/CSS (…?v=<hash>): the URL changes when the file changes, so entries never go stale and survive releases
 const ASSET_MAX = 300;
 
@@ -27,7 +27,6 @@ const LOCAL_ASSETS = [
   '/index.html',
   '/offline.html',
   '/css/offline.css?v=ec3ff70f',
-  '/css/p/mobile-shell.css?v=419f5696',
   '/js/offline.js?v=1905d6e9',
   '/manifest.json',
   '/icons/icon-192.png',
@@ -38,6 +37,7 @@ const LOCAL_ASSETS = [
   '/icons/icon.svg',
   '/css/bundle-base.css?v=aec9c24c',
   '/css/bundle-mall.css?v=d5e8dfa6',
+  '/css/bundle-late.css?v=758b56dc',
   '/css/tailwind.css?v=fd463e08',
   '/css/mall-theme.css?v=e4d3a96c',
   '/css/mall-home.css?v=54717c32',
@@ -54,9 +54,6 @@ const LOCAL_ASSETS = [
   '/js/site-anim.js?v=3c97abd7',
   '/js/theme.js?v=164ab01c',
   '/js/csp-shim.js?v=819ec7fd',
-  '/css/csp.css?v=b7f9219a',
-  '/css/dues.css?v=fdaec2ef',
-  '/css/design-v4.css?v=cf695dca',
 ];
 
 const NAV_TIMEOUT_MS = 5000;     // page request: after this we prefer a cached copy

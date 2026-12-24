@@ -22,22 +22,45 @@
         if (checkBtn) checkBtn.disabled = false;
 
         const isAr = AppState.language !== 'en';
-        container.innerHTML = cart.map((item, idx) => `
-          <div class="bg-white rounded-2xl border border-gray-200 p-5 flex gap-4 hover:border-navy-300 transition cart-item" data-id="${escapeHtml(item.id)}">
-            <img src="${escapeHtml(item.image || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=120')}"
+        const direct = !!(window.DuesClient && window.DuesClient.online && !window.DuesClient.online());   // direct-sale mode: one checkout PER STORE
+        const qtyOf = it => Math.max(1, Number(it.quantity) || 1);
+        const itemHtml = item => `
+          <div class="bg-white rounded-2xl border border-gray-200 p-4 flex gap-4 hover:border-navy-300 transition cart-item" data-id="${escapeHtml(item.id)}">
+            <img src="${escapeHtml(item.image || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=120')}" alt="${escapeHtml(item.title || '')}"
               class="w-20 h-20 rounded-xl object-cover flex-shrink-0"
               data-on-error="this.src='https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=120'">
             <div class="flex-1 min-w-0">
               <h3 class="font-black text-gray-900 truncate">${escapeHtml(item.title || '—')}</h3>
-              <p class="text-sm text-gray-500 mt-0.5">${escapeHtml(item.sellerName || '')}</p>
-              <p class="text-navy-700 font-black text-lg mt-2">${formatCurrency(item.price || 0)}</p>
+              ${direct ? '' : `<p class="text-sm text-gray-500 mt-0.5">${escapeHtml(item.sellerName || '')}</p>`}
+              <p class="text-navy-700 font-black text-lg mt-1">${formatCurrency((item.price || 0) * (direct ? qtyOf(item) : 1))}</p>
+              ${direct ? `<div class="cart-qty" role="group" aria-label="${isAr ? 'الكمية' : 'Quantity'}">
+                  <button type="button" class="cart-qty-btn" aria-label="${isAr ? 'نقّص' : 'Less'}" data-on-click="changeCartQty(${escapeHtml(JSON.stringify(String(item.id)))}, -1)">−</button>
+                  <b class="cart-qty-n">${qtyOf(item)}</b>
+                  <button type="button" class="cart-qty-btn" aria-label="${isAr ? 'زوّد' : 'More'}" data-on-click="changeCartQty(${escapeHtml(JSON.stringify(String(item.id)))}, 1)">+</button>
+                  ${qtyOf(item) > 1 ? `<span class="cart-qty-unit">${formatCurrency(item.price || 0)} × ${qtyOf(item)}</span>` : ''}
+                </div>` : ''}
             </div>
             <button aria-label="إزالة من السلة" title="إزالة من السلة" data-on-click="removeFromCart(${escapeHtml(JSON.stringify(String(item.id)))})"
               class="w-9 h-9 bg-red-50 hover:bg-red-100 rounded-xl flex items-center justify-center text-red-500 transition flex-shrink-0 self-start">
               <i class="fa-solid fa-trash text-sm"></i>
             </button>
-          </div>
-        `).join('');
+          </div>`;
+        if (!direct) {
+            container.innerHTML = cart.map(itemHtml).join('');
+        } else {
+            const groups = new Map();
+            cart.forEach(it => { const k = String(it.sellerId || ''); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
+            container.innerHTML = Array.from(groups.entries()).map(([sid, items]) => {
+                const sub = items.reduce((t, it) => t + (parseFloat(it.price) || 0) * qtyOf(it), 0);
+                const pieces = items.reduce((t, it) => t + qtyOf(it), 0);
+                return `<section class="cart-store">
+                  <div class="cart-store-head"><i class="fa-solid fa-store"></i><b>${escapeHtml(items[0].sellerName || (isAr ? 'متجر' : 'Store'))}</b><span>${pieces} ${isAr ? 'قطعة' : 'pcs'}</span></div>
+                  <div class="space-y-3">${items.map(itemHtml).join('')}</div>
+                  <div class="cart-store-foot"><span>${isAr ? 'إجمالي المتجر' : 'Store subtotal'}</span><b>${formatCurrency(sub)}</b></div>
+                  <button type="button" class="cart-store-btn" data-on-click="RequestSystem.checkoutStoreCart(${escapeHtml(JSON.stringify(sid))})"><i class="fa-solid fa-lock"></i>${isAr ? 'إتمام طلب المتجر ده (دفع مرة واحدة)' : 'Checkout this store (one payment)'}</button>
+                </section>`;
+            }).join('');
+        }
 
         // Update summary
         const { subtotal, fees, total } = getCartTotals();

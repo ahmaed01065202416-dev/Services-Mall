@@ -100,7 +100,7 @@
         <button data-on-click="StoresManager.openStore('${esc(s.id)}')" class="text-start bg-white rounded-2xl border ${f ? 'border-amber-300 shadow-md' : 'border-gray-100 shadow-sm'} p-4 hover:shadow-lg transition relative w-full">
           ${f ? `<span class="absolute top-3 end-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[11px] font-black px-2.5 py-1 rounded-full"><i class="fa-solid fa-star"></i> ${isAr() ? 'متجر مميز' : 'Featured'}</span>` : ''}
           <div class="flex items-center gap-3 mb-3">
-            <img src="${esc(s.logo || fallbackLogo(s.name))}" class="w-14 h-14 rounded-2xl object-cover border border-gray-100 flex-shrink-0" loading="lazy" data-on-error="this.src='${fallbackLogo(s.name)}'">
+            <img src="${esc(s.logo || fallbackLogo(s.name))}" class="w-14 h-14 rounded-2xl object-cover border border-gray-100 flex-shrink-0" loading="lazy" alt="${esc(s.name || '')}" data-on-error="this.src='${fallbackLogo(s.name)}'">
             <div class="min-w-0"><p class="font-black text-gray-900 truncate">${esc(s.name || '—')}</p>
               <p class="text-xs text-gray-400 truncate"><i class="fa-solid fa-location-dot"></i> ${esc([countryName(s.country), s.city].filter(Boolean).join(' — ') || '—')}</p></div>
           </div>

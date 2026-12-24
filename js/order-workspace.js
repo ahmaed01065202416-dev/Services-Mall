@@ -155,7 +155,7 @@
                   ${order.serviceImage || order.image ? `<img src="${escapeHtml(order.serviceImage || order.image)}" alt="" loading="lazy">` : ''}
                   <div>
                     <b>${escapeHtml(order.serviceTitle || '')}</b>
-                    <span>${formatCurrency(order.price || 0)}${order.shippingFee > 0 ? ` + ${isAr ? 'شحن' : 'shipping'} ${formatCurrency(order.shippingFee)}` : ''}</span>
+                    <span>${(Number(order.quantity) > 1) ? `${order.quantity} × ${formatCurrency(order.price || 0)} = ${formatCurrency((order.price || 0) * order.quantity)}` : formatCurrency(order.price || 0)}${order.shippingFee > 0 ? ` + ${isAr ? 'شحن' : 'shipping'} ${formatCurrency(order.shippingFee)}` : ''}</span>
                     <span>${isBuyer ? (isAr ? 'البائع: ' : 'Seller: ') : (isAr ? 'المشتري: ' : 'Buyer: ')}${escapeHtml(isBuyer ? (order.sellerName || '—') : (order.buyerName || '—'))} • ${formatDateAr(order.createdAt)}</span>
                   </div>
                 </div>
@@ -298,8 +298,9 @@
                   </div>
                   <div class="flex justify-between">
                     <span class="text-gray-500">${isAr ? 'المبلغ' : 'Amount'}</span>
-                    <span class="font-black text-navy-700">${formatCurrency(order.price || 0)}</span>
+                    <span class="font-black text-navy-700">${formatCurrency((order.price || 0) * Math.max(1, Number(order.quantity) || 1))}</span>
                   </div>
+                  ${Number(order.quantity) > 1 ? `<div class="flex justify-between"><span class="text-gray-500">${isAr ? 'الكمية' : 'Quantity'}</span><span class="font-bold">${order.quantity} × ${formatCurrency(order.price || 0)}</span></div>` : ''}
                   <div class="flex justify-between">
                     <span class="text-gray-500">${isAr ? 'نوع الطلب' : 'Order Type'}</span>
                     <span class="font-bold text-green-600">${isAr ? 'طلب مباشر' : 'Direct Request'}</span>
@@ -379,6 +380,22 @@
                 ${isBuyer && order.status === ORDER_STATUS.PENDING ? `
                 <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-center gap-3"><i class="fa-solid fa-hourglass-half text-amber-500 text-xl"></i>
                   <p class="text-sm text-amber-700 font-bold">${isAr ? 'بانتظار موافقة التاجر على طلبك' : 'Waiting for the seller to accept your request'}</p></div>` : ''}
+                ${isBuyer && [ORDER_STATUS.PENDING, ORDER_STATUS.ACCEPTED, ORDER_STATUS.IN_PROGRESS].includes(order.status) && order.paymentProofStatus ? `
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex items-center justify-between gap-3">
+                  <p class="text-sm font-bold ${order.paymentProofStatus === 'confirmed' ? 'text-green-700' : order.paymentProofStatus === 'rejected' ? 'text-red-600' : 'text-amber-700'}">${order.paymentProofStatus === 'confirmed' ? (isAr ? '✅ التاجر أكّد استلام الدفع' : '✅ The seller confirmed your payment') : order.paymentProofStatus === 'rejected' ? (isAr ? '⚠️ التاجر طلب إثبات دفع تاني' : '⚠️ The seller asked for another payment proof') : (isAr ? 'إثبات الدفع اتبعت — بانتظار تأكيد التاجر' : 'Payment proof sent — waiting for the seller')}</p>
+                  ${order.paymentProofStatus === 'confirmed' ? '' : `<button data-on-click="DuesClient.showDirectPay('${orderId}', false)" class="btn-secondary px-4 py-2 text-xs">${isAr ? 'صفحة الدفع' : 'Payment page'}</button>`}
+                </div>` : ''}
+                ${isBuyer && order.status === ORDER_STATUS.PENDING && !order.paymentProofStatus ? `
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex items-center justify-between gap-3">
+                  <p class="text-xs text-gray-500">${isAr ? 'لو التاجر بيستلم دفع مقدم أو عربون، ادفع وارفع إثبات التحويل من هنا.' : 'If the seller takes an advance or deposit, pay and upload the transfer proof here.'}</p>
+                  <button data-on-click="DuesClient.showDirectPay('${orderId}', false)" class="btn-secondary px-4 py-2 text-xs">${isAr ? 'صفحة الدفع' : 'Payment page'}</button>
+                </div>` : ''}
+                ${isSeller && order.paymentProofStatus ? `
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+                  <h3 class="font-black text-gray-900 mb-2 flex items-center gap-2"><i class="fa-solid fa-receipt text-green-600"></i>${isAr ? 'إثبات الدفع من العميل' : 'Payment proof from the buyer'}</h3>
+                  <p class="text-sm text-gray-500 mb-3">${order.paymentProofStatus === 'confirmed' ? (isAr ? 'أكّدت استلام الدفع.' : 'You confirmed the payment.') : order.paymentProofStatus === 'rejected' ? (isAr ? 'طلبت من العميل إثبات تاني.' : 'You asked the buyer for another proof.') : (isAr ? 'العميل رفع إثبات تحويل — راجعه وأكّد استلام الدفع.' : 'The buyer uploaded a transfer proof — review it and confirm.')}</p>
+                  <button data-on-click="DuesClient.viewOrderProof('${orderId}')" class="btn-primary w-full py-3 text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-image"></i>${isAr ? 'عرض الإثبات ومراجعته' : 'View & review proof'}</button>
+                </div>` : ''}
                 ${isBuyer && [ORDER_STATUS.ACCEPTED, ORDER_STATUS.IN_PROGRESS].includes(order.status) ? `
                 <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
                   <h3 class="font-black text-gray-900 mb-3 flex items-center gap-2"><i class="fa-solid fa-circle-check text-green-600"></i>${isAr ? 'التاجر وافق على طلبك' : 'The seller accepted your request'}</h3>

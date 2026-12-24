@@ -118,6 +118,45 @@ export function applyPayment(owed, amount, limit) {
 
 export const isImageData = u => typeof u === 'string' && u.length <= 750000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
 
+// ── Order payment page: when does the buyer pay, and how much now ─────────────────────────────────────────
+// payTiming (set by the owner in «المستحقات»):  'cod' = cash on delivery / in person (the order is simply sent, no payment page)
+//                                                'advance' = full amount in advance   'deposit' = a percentage now, the rest later
+// An owner who never saved it keeps the old meaning: cash flags set → 'cod', otherwise 'advance'.
+export const PAY_TIMINGS = ['cod', 'advance', 'deposit'];
+export function payTimingOf(info) {
+    const t = info && info.payTiming;
+    if (PAY_TIMINGS.includes(t)) return t;
+    return info && (info.cashDelivery || info.cashInPerson) ? 'cod' : 'advance';
+}
+export function depositPercentOf(info) {
+    const n = Math.round(Number(info && info.depositPercent));
+    return n >= 1 && n <= 99 ? n : 30;
+}
+/** Quantity of one order line (1..99). `stock` (a listing's stockLimit, when it has one) caps it; 0 stock → 0 (sold out). */
+export function clampQty(q, stock) {
+    let n = Math.floor(Number(q)); if (!(n >= 1)) n = 1; if (n > 99) n = 99;
+    if (stock != null && stock !== '' && Number.isFinite(Number(stock))) n = Math.min(n, Math.max(0, Math.floor(Number(stock))));
+    return n;
+}
+export const hasElectronicPay = i => !!(i && (i.vodafone || i.instapay || i.fawry || i.bank));
+/** Pure. The amounts the payment page shows. price + shipOnline come from the LISTING (never from the browser). */
+export function orderPayAmounts({ price, shipOnline, timing, depositPercent }) {
+    const r2 = n => Number(Number(n).toFixed(2));
+    const total = r2(Math.max(0, Number(price) || 0) + Math.max(0, Number(shipOnline) || 0));
+    if (timing === 'cod') return { total, payNow: 0, remaining: total, timing, depositPercent: 0 };
+    if (timing === 'deposit') {
+        const pct = Math.min(99, Math.max(1, Math.round(Number(depositPercent)) || 30));
+        const payNow = r2(total * pct / 100);
+        return { total, payNow, remaining: r2(total - payNow), timing, depositPercent: pct };
+    }
+    return { total, payNow: total, remaining: 0, timing: 'advance', depositPercent: 0 };
+}
+// Payment proof screenshot: the browser shrinks it to ~60–110 KB; the server accepts at most 150 000 characters (≈110 KB)
+// so proofs can never fill the database (the generic isImageData allows 750 000).
+export const PROOF_MAX_CHARS = 150000;
+export const isProofImage = u => typeof u === 'string' && u.length <= PROOF_MAX_CHARS && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
+export const PROOF_BLOCKED_STATUSES = ['cancelled', 'completed', 'refunded', 'rejected'];
+
 /**
  * Status machine for DIRECT orders (no gateway / escrow). Returns the new status, or null when the move is not allowed.
  *   seller: accepted | in_progress | revision → delivered      buyer: delivered → completed

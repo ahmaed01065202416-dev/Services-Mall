@@ -590,7 +590,7 @@
             <div class="service-card card group cursor-pointer" data-on-click="ServicesManager.openServiceDetail('${s.id}')">
               <!-- Thumbnail -->
               <div class="relative overflow-hidden bg-gray-50">
-                <img loading="lazy" decoding="async" width="400" height="300" src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'}"
+                <img loading="lazy" decoding="async" width="400" height="300" alt="${escapeHtml(s.title || '')}" src="${getServiceImage(s) || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400'}"
                   data-style="${s.listingType === 'product' ? 'aspect-ratio:1/1;object-fit:cover' : ''}"
                    class="w-full ${s.listingType === 'product' ? '' : 'h-48'} object-contain group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"

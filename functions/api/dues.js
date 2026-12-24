@@ -8,6 +8,7 @@
  *
  *   buyer:     registerOrder   (called right after the buyer creates an order)
  *              orderPayInfo    (how to pay the merchant directly)
+ *              orderPayPage · submitOrderProof · orderProof     (the payment page + the payment-proof screenshot; owner: reviewOrderProof)
  *   seller:    myDues · submitProof · savePayInfo · payOnline · checkOnline · payLink   (payOnline = automatic payment through the owner's hub)
  *   admin:     adminOverview · reviewProof · adminZero · adminSetLimit · adminSetCommission · adminFindSeller · adminPayLink
  *
@@ -20,7 +21,8 @@ import { verifyIdToken, fsGet, fsCreate, fsSet, fsQuery, fsCommit, writeUpdate, 
 import { planGrant } from '../_shared/affiliate.js';
 import { isEscrowOn } from '../_shared/escrow-flag.js';
 import { pushNow } from './push.js';
-import { normalizeConfig, normalizeMethods, kindOf, commissionFor, overrideOf, launchOfferActive, limitFor, isBlocked, applyPayment, isImageData, nextDirectStatus, METHOD_KEYS } from '../_shared/dues.js';
+import { normalizeConfig, normalizeMethods, kindOf, commissionFor, overrideOf, launchOfferActive, limitFor, isBlocked, applyPayment, isImageData, nextDirectStatus, METHOD_KEYS,
+    PAY_TIMINGS, payTimingOf, depositPercentOf, hasElectronicPay, orderPayAmounts, isProofImage, PROOF_BLOCKED_STATUSES, clampQty } from '../_shared/dues.js';
 import { PAY_TTL_MS, normalizePhone, verifyRemote } from '../_shared/dues-online.js';
 import { decrementStockLimit } from '../_shared/stock.js';
 
@@ -33,11 +35,19 @@ const toMs = v => (v && v.toMillis ? v.toMillis() : (v instanceof Date ? v.getTi
 const docName = (env, path) => `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${path}`;
 const publicPayInfo = i => ({ vodafone: (i && i.vodafone) || '', instapay: (i && i.instapay) || '', bank: (i && i.bank) || '', fawry: (i && i.fawry) || '', note: (i && i.note) || '',
     // how the owner collects the money: cash to the courier / shipping company, cash to the provider in person, or his own wording
-    cashDelivery: !!(i && i.cashDelivery), cashInPerson: !!(i && i.cashInPerson), cashText: (i && i.cashText) || '', escrowOptIn: !!(i && i.escrowOptIn) });
+    cashDelivery: !!(i && i.cashDelivery), cashInPerson: !!(i && i.cashInPerson), cashText: (i && i.cashText) || '', escrowOptIn: !!(i && i.escrowOptIn),
+    // when the buyer pays: 'cod' (cash on delivery / in person) · 'advance' (full, now) · 'deposit' (a percentage now)
+    payTiming: payTimingOf(i), depositPercent: depositPercentOf(i) });
 // Adds what the buyer's screen needs to word the message correctly (product vs service) and to decide whether the
 // guarantor (escrow) may be mentioned: only when the platform shows it AND the owner opted in AND he is not collecting cash.
-const decoratePay = (info, kind, cfg) => ({ ...info, kind: kind === 'product' || kind === 'products' ? 'product' : 'service',
-    escrowActive: !!(cfg && cfg.ESCROW_BADGE_VISIBLE && info.escrowOptIn && !info.cashDelivery && !info.cashInPerson) });
+const decoratePay = (info, kind, cfg) => {
+    // What the BUYER sees follows the owner's payment timing: the cash lines only exist for 'cod'; every other timing shows the payment page.
+    const cod = info.payTiming === 'cod';
+    const eff = { ...info, cashDelivery: cod && !!info.cashDelivery, cashInPerson: cod && !!info.cashInPerson };
+    return { ...eff, kind: kind === 'product' || kind === 'products' ? 'product' : 'service',
+        needsPayment: !cod && hasElectronicPay(info),
+        escrowActive: !!(cfg && cfg.ESCROW_BADGE_VISIBLE && eff.escrowOptIn && !eff.cashDelivery && !eff.cashInPerson) };
+};
 const notify = (env, userId, title, message, extra = {}) => {
     const doc = { userId, type: 'dues', title, message, read: false, createdAt: new Date(), ...extra };
     return fsCreate(env, 'notifications', doc)
@@ -81,7 +91,11 @@ async function registerOrder(env, auth, body) {
     if (order.sellerId && order.sellerId !== sellerId) throw err(409, 'تعارض في بيانات الطلب');
 
     const kind = kindOf(svc);
-    const base = Math.max(0, Number(svc.price) || 0);        // the price comes from the listing, never from the browser
+    // quantity (cart): the order keeps the UNIT price (the rules compare it with the listing); the line total = price × quantity.
+    // Capped by the listing's stock; the clamped value is written back to the order below, so it is the one everything else reads.
+    const qty = kind === 'product' || svc.listingType === 'product' ? clampQty(order.quantity, svc.stockLimit != null ? svc.stockLimit : null) : 1;
+    if (qty < 1) throw err(409, 'نفدت الكمية المتاحة من المنتج ده');
+    const base = Math.max(0, Number(svc.price) || 0) * qty;        // the price comes from the listing, never from the browser
     const [dues, payInfo] = await Promise.all([getDues(env, sellerId), payOf(sellerId, svc.listingType)]);
     const commission = commissionFor(cfg, kind, base, overrideOf(dues));   // the merchant's own rate (admin-set) beats the global one
     const limit = limitFor(cfg, dues);
@@ -96,7 +110,7 @@ async function registerOrder(env, auth, body) {
     const incs = { owed: commission, totalAccrued: commission, totalSales: base, ordersCount: 1 };
     try {
         await fsCommit(env, [
-            writeCreate(env, `dues_orders/${orderId}`, { orderId, sellerId, buyerId: auth.uid, kind, base, commission, held, status: 'accrued', title: clean(svc.title, 120), createdAt: now }),
+            writeCreate(env, `dues_orders/${orderId}`, { orderId, sellerId, buyerId: auth.uid, kind, base, quantity: qty, commission, held, status: 'accrued', title: clean(svc.title, 120), createdAt: now }),
             { update: { name: docName(env, `seller_dues/${sellerId}`), fields: duesFields }, updateMask: { fieldPaths: Object.keys(duesFields) },
               updateTransforms: Object.entries(incs).map(([f, n]) => ({ fieldPath: f, increment: Number.isInteger(n) ? { integerValue: String(n) } : { doubleValue: n } })) },
         ]);
@@ -106,11 +120,11 @@ async function registerOrder(env, auth, body) {
     }
 
     // everything below is independent → run together
-    const orderPatch = { paymentMode: 'direct', commission, commissionKind: kind, dueRecorded: true, updatedAt: now };
+    const orderPatch = { paymentMode: 'direct', commission, commissionKind: kind, dueRecorded: true, quantity: qty, updatedAt: now };
     if (held) Object.assign(orderPatch, { sellerId: '', heldSellerId: sellerId, heldForDues: true, heldAt: now });
     const after = [fsSet(env, `orders/${orderId}`, orderPatch, true)];
     if (svc.stockLimit != null) {   // stock-limited products: same best-effort decrement the online flow does after payment
-        after.push(decrementStockLimit(env, svcId).catch(() => {}));   // atomic: two simultaneous orders can no longer both write the same value
+        after.push(decrementStockLimit(env, svcId, qty).catch(() => {}));   // atomic: two simultaneous orders can no longer both write the same value
     }
     if (blockNow && !held) {   // this very order pushed the balance to the limit → tell the merchant now (once: blockedSince is set in the same commit)
         after.push(notify(env, sellerId, '⛔ وصلت للحد الأقصى للعمولة', `وصل رصيد العمولة المستحقة إلى ${r2(owedBefore + commission)} جنيه وهو الحد المسموح (${r2(limit)} جنيه). من الآن الطلبات الجديدة بتتحجز لحد ما تسدّد الرسوم وترفع إثبات الدفع من صفحة «المستحقات».`, { orderId }));
@@ -151,9 +165,27 @@ async function savePayInfo(env, auth, body) {
     const info = { vodafone: f('vodafone'), instapay: f('instapay'), bank: f('bank'), fawry: f('fawry'), note: clean(body.note, 200),
         cashDelivery: body.cashDelivery === true || body.cashDelivery === 'true', cashInPerson: body.cashInPerson === true || body.cashInPerson === 'true',
         cashText: clean(body.cashText, 200), escrowOptIn: body.escrowOptIn === true || body.escrowOptIn === 'true', updatedAt: new Date() };
+    // When the buyer pays. A client that does not send it (old cached page) keeps the old meaning (see payTimingOf).
+    if (body.payTiming != null && body.payTiming !== '') {
+        if (!PAY_TIMINGS.includes(body.payTiming)) throw err(400, 'موعد الدفع غير صالح');
+        info.payTiming = body.payTiming;
+        if (info.payTiming === 'cod') {
+            if (!info.cashDelivery && !info.cashInPerson) throw err(400, 'اختار: نقدي للمندوب أو نقدي ليك مباشرة');
+            info.depositPercent = 0;
+        } else {
+            if (!hasElectronicPay(info)) throw err(400, 'اكتب رقم دفع واحد على الأقل (فودافون كاش أو إنستا باي أو فوري أو حساب بنكي) عشان العميل يعرف يحوّل');
+            info.cashDelivery = false; info.cashInPerson = false;   // advance / deposit = no cash collection at hand-over
+            if (info.payTiming === 'deposit') {
+                const pct = Math.round(Number(body.depositPercent));
+                if (!(pct >= 1 && pct <= 99)) throw err(400, 'اكتب نسبة العربون من 1 لـ 99');
+                info.depositPercent = pct;
+            } else info.depositPercent = 0;
+        }
+    }
     await fsSet(env, `seller_pay_info/${auth.uid}`, info, true);
     // Public mirror (no account numbers): lets product/service pages hide the guarantor badge for cash sellers. Server-only writes.
-    await fsSet(env, `seller_pay_public/${auth.uid}`, { cash: info.cashDelivery || info.cashInPerson, escrow: info.escrowOptIn, updatedAt: new Date() }, true).catch(e => console.warn('[dues] pay mirror failed', e.message));
+    const cashNow = payTimingOf(info) === 'cod' && (info.cashDelivery || info.cashInPerson);
+    await fsSet(env, `seller_pay_public/${auth.uid}`, { cash: !!cashNow, escrow: info.escrowOptIn, updatedAt: new Date() }, true).catch(e => console.warn('[dues] pay mirror failed', e.message));
     return { ok: true };
 }
 async function orderPayInfo(env, auth, body) {
@@ -165,6 +197,134 @@ async function orderPayInfo(env, auth, body) {
     const info = (await fsGet(env, `seller_pay_info/${sellerId}`).catch(() => null)) || {};
     const cfg = await getCfg(env);
     return { ok: true, info: decoratePay(publicPayInfo(info), order.listingType, cfg), mode: order.paymentMode || 'online' };
+}
+
+// ── order payment page: what the buyer sees when he must pay in advance / a deposit, and the proof screenshot ─────────
+// Access: the buyer of the order, its owner (never while the order is held for dues) or an admin.
+async function loadOrderForPay(env, auth, body) {
+    const orderId = safeId(body.orderId);
+    const order = orderId && await fsGet(env, `orders/${orderId}`);
+    if (!order) throw err(404, 'الطلب غير موجود');
+    const sellerId = order.sellerId || order.heldSellerId || '';
+    const isBuyer = order.buyerId === auth.uid;
+    const isOwner = !!sellerId && sellerId === auth.uid && !order.heldForDues;
+    const admin = !isBuyer && !isOwner && await isAdminUid(env, auth.uid);
+    if (!isBuyer && !isOwner && !admin) throw err(403, 'غير مصرح');
+    return { orderId, order, sellerId, isBuyer, isOwner, admin };
+}
+// One order → what the payment page needs (price × quantity from the LISTING, online shipping once per order)
+async function payLine(env, order, svc) {
+    const qty = clampQty(order.quantity);                 // registerOrder already wrote the stock-capped value back
+    const unit = Math.max(0, Number(svc ? svc.price : order.price) || 0);
+    const physical = order.listingType === 'product' && !(svc ? svc.category === 'digital' : order.category === 'digital');
+    const shipMode = (svc ? svc.shippingMode : order.shippingMode) === 'cod' ? 'cod' : 'online';
+    const shipOnline = physical && shipMode === 'online' ? Math.max(0, Math.min(2000, Number(svc ? svc.shippingFee : order.shippingFee) || 0)) : 0;
+    const img = String(order.image || order.serviceImage || '');
+    return { id: String(order.id || ''), title: clean(order.serviceTitle || (svc && svc.title), 140), image: img.length <= 200000 ? img : '', quantity: qty, unit,
+        price: Number((unit * qty).toFixed(2)), shipOnline, shipMode, physical, deliveryDays: Number(order.deliveryDays) || 0, status: String(order.status || ''), held: !!order.heldForDues };
+}
+// The proof document an order points to. `proofRef` lives on the order (server-written, and frozen by the rules) — but never trust it blindly:
+// the proof must list this very order, otherwise it is ignored (so nobody can read or overwrite another order's proof).
+async function proofOf(env, order, orderId) {
+    const ref = order.proofRef || orderId;
+    const proof = await fsGet(env, `order_proofs/${ref}`).catch(() => null);
+    const ok = proof && (proof.orderId === orderId || (Array.isArray(proof.orderIds) && proof.orderIds.includes(orderId)));
+    return { ref, proof: ok ? proof : null };
+}
+const proofView = proof => proof ? { exists: true, status: proof.status || 'pending', at: toMs(proof.createdAt), reason: clean(proof.reason, 200), method: proof.method || '', ref: proof.ref || '' } : { exists: false };
+async function orderPayPage(env, auth, body) {
+    const { orderId, order, sellerId, isBuyer, isOwner } = await loadOrderForPay(env, auth, body);
+    const svcId = safeId(order.serviceId);
+    const [svc, rawInfo, cfg, proof] = await Promise.all([
+        svcId ? fsGet(env, `services/${svcId}`).catch(() => null) : null,
+        sellerId ? fsGet(env, `seller_pay_info/${sellerId}`).catch(() => null) : null,
+        getCfg(env), proofOf(env, order, orderId).then(r => r.proof)]);
+    const info = decoratePay(publicPayInfo(rawInfo || {}), order.listingType, cfg);
+    const line = await payLine(env, { ...order, id: orderId }, svc);
+    const amounts = orderPayAmounts({ price: line.price, shipOnline: line.shipOnline, timing: info.payTiming, depositPercent: info.depositPercent });
+    if (!(amounts.payNow > 0)) info.needsPayment = false;
+    return { ok: true, mode: order.paymentMode || 'online', isBuyer, isOwner, info, amounts,
+        order: { ...line, kind: info.kind }, seller: { name: clean(order.sellerName || (svc && svc.sellerName), 80) }, proof: proofView(proof) };
+}
+// SEVERAL orders of one buyer from ONE store (the store cart) → one page, one total, one proof for all of them
+async function loadCartOrders(env, auth, body) {
+    const ids = [...new Set((Array.isArray(body.orderIds) ? body.orderIds : []).map(safeId).filter(Boolean))].slice(0, 30);
+    if (!ids.length) throw err(400, 'مفيش طلبات');
+    const orders = await Promise.all(ids.map(id => fsGet(env, `orders/${id}`).catch(() => null)));
+    const sellerId = (orders[0] && (orders[0].sellerId || orders[0].heldSellerId)) || '';
+    orders.forEach(o => {
+        if (!o) throw err(404, 'طلب غير موجود');
+        if (o.buyerId !== auth.uid) throw err(403, 'غير مصرح');
+        if ((o.sellerId || o.heldSellerId) !== sellerId) throw err(400, 'الطلبات دي مش من نفس المتجر');
+        if (o.paymentMode !== 'direct') throw err(400, 'الطلب ده مش بنظام الدفع المباشر');
+    });
+    return { ids, orders: orders.map((o, i) => ({ ...o, id: ids[i] })), sellerId };
+}
+async function cartPayPage(env, auth, body) {
+    const { ids, orders, sellerId } = await loadCartOrders(env, auth, body);
+    const [svcs, rawInfo, cfg, proof] = await Promise.all([
+        Promise.all(orders.map(o => safeId(o.serviceId) ? fsGet(env, `services/${safeId(o.serviceId)}`).catch(() => null) : null)),
+        fsGet(env, `seller_pay_info/${sellerId}`).catch(() => null), getCfg(env),
+        proofOf(env, orders[0], ids[0]).then(r => r.proof)]);
+    const info = decoratePay(publicPayInfo(rawInfo || {}), 'product', cfg);
+    const lines = await Promise.all(orders.map((o, i) => payLine(env, o, svcs[i])));
+    const price = lines.reduce((t, l) => t + l.price, 0), shipOnline = lines.reduce((t, l) => t + l.shipOnline, 0);
+    const amounts = orderPayAmounts({ price, shipOnline, timing: info.payTiming, depositPercent: info.depositPercent });
+    if (!(amounts.payNow > 0)) info.needsPayment = false;
+    return { ok: true, mode: 'direct', isBuyer: true, isOwner: false, info, amounts, lines,
+        order: { ...lines[0], kind: 'product', price: Number(price.toFixed(2)), shipOnline: Number(shipOnline.toFixed(2)), title: lines.length > 1 ? `${lines.length} منتجات` : lines[0].title },
+        seller: { name: clean(orders[0].sellerName, 80) }, proof: proofView(proof) };
+}
+// buyer: upload / replace the payment proof (one small image per order — the document id IS the order id, so the table cannot grow per click)
+async function submitOrderProof(env, auth, body) {
+    // one order, or the orders of a store cart (body.orderIds) sharing ONE proof document (id = the first order's id)
+    const group = Array.isArray(body.orderIds) && body.orderIds.length > 1;
+    let ids, orders, sellerId;
+    if (group) ({ ids, orders, sellerId } = await loadCartOrders(env, auth, body));
+    else {
+        const one = await loadOrderForPay(env, auth, body);
+        if (!one.isBuyer) throw err(403, 'رفع الإثبات للمشتري بس');
+        ids = [one.orderId]; orders = [one.order]; sellerId = one.sellerId;
+        if (one.order.paymentMode !== 'direct') throw err(400, 'الطلب ده مش بنظام الدفع المباشر');
+    }
+    if (orders.some(o => PROOF_BLOCKED_STATUSES.includes(String(o.status || '')))) throw err(409, 'الطلب ده اتقفل — مينفعش ترفع إثبات عليه');
+    if (!isProofImage(body.image)) throw err(400, 'الصورة كبيرة أو غير صالحة — ارفع لقطة شاشة التحويل (JPG أو PNG)');
+    const { proof: old } = await proofOf(env, orders[0], ids[0]);
+    const ref = old ? (orders[0].proofRef || ids[0]) : ids[0];
+    if (old && old.status === 'confirmed') throw err(409, 'التاجر أكّد استلام الدفع بالفعل');
+    const method = METHOD_KEYS.includes(String(body.method || '')) ? String(body.method) : '';
+    const now = new Date();
+    await fsSet(env, `order_proofs/${ref}`, { orderId: ref, orderIds: ids, buyerId: auth.uid, sellerId, image: body.image, method, ref: clean(body.ref, 60), status: 'pending', reason: '', createdAt: now }, false);
+    await Promise.all(ids.map(id => fsSet(env, `orders/${id}`, { paymentProofStatus: 'pending', paymentProofAt: now, proofRef: ref, updatedAt: now }, true)));
+    if (!orders[0].heldForDues && sellerId) {   // a held order stays invisible to its owner until the dues are settled
+        await notify(env, sellerId, '🧾 العميل رفع إثبات الدفع', group ? `إثبات دفع جديد على ${ids.length} منتجات في طلب واحد — راجعه وأكّد استلام الدفع من صفحة أي طلب فيهم.` : `إثبات دفع جديد على طلب: ${clean(orders[0].serviceTitle, 80)} — راجعه وأكّد استلام الدفع من صفحة الطلب.`, { orderId: ids[0] });
+    }
+    return { ok: true };
+}
+// buyer / owner / admin: read the proof image (kept out of the order document so order lists stay light)
+async function orderProof(env, auth, body) {
+    const { orderId, order } = await loadOrderForPay(env, auth, body);
+    const { proof } = await proofOf(env, order, orderId);
+    if (!proof) return { ok: true, exists: false };
+    return { ok: true, exists: true, count: Array.isArray(proof.orderIds) ? proof.orderIds.length : 1, image: proof.image, status: proof.status || 'pending', reason: proof.reason || '', method: proof.method || '', ref: proof.ref || '', at: toMs(proof.createdAt) };
+}
+// owner: confirm that the money arrived, or ask the buyer for a clearer / correct proof
+async function reviewOrderProof(env, auth, body) {
+    const { orderId, order, sellerId, isOwner } = await loadOrderForPay(env, auth, body);
+    if (!isOwner) throw err(403, 'المراجعة لصاحب الطلب بس');
+    const decision = body.decision === 'confirm' ? 'confirmed' : (body.decision === 'reject' ? 'rejected' : '');
+    if (!decision) throw err(400, 'قرار غير صالح');
+    const { ref: refId, proof } = await proofOf(env, order, orderId);
+    if (!proof) throw err(404, 'مفيش إثبات دفع على الطلب ده');
+    const reason = decision === 'rejected' ? clean(body.reason, 200) : '';
+    if (decision === 'rejected' && !reason) throw err(400, 'اكتب سبب الرفض عشان العميل يعرف يصلّحه');
+    const now = new Date();
+    const ids = Array.isArray(proof.orderIds) && proof.orderIds.length ? proof.orderIds : [orderId];
+    await fsSet(env, `order_proofs/${refId}`, { status: decision, reason, reviewedAt: now }, true);
+    await Promise.all(ids.map(id => fsSet(env, `orders/${id}`, { paymentProofStatus: decision, updatedAt: now }, true)));
+    await notify(env, order.buyerId, decision === 'confirmed' ? '✅ التاجر أكّد استلام الدفع' : '⚠️ إثبات الدفع محتاج تعديل',
+        decision === 'confirmed' ? `تم تأكيد استلام دفعتك على طلب: ${clean(order.serviceTitle, 80)}${ids.length > 1 ? ` (و${ids.length - 1} منتجات تانية في نفس الطلب)` : ''}` : `التاجر رفض الإثبات: ${reason}. ارفع إثبات تاني من صفحة الطلب.`, { orderId });
+    return { ok: true, status: decision };
 }
 
 // ── seller: balance, ledger, proofs ───────────────────────────────────────────────────────────────────
@@ -612,6 +772,11 @@ export async function onRequest(context) {
         switch (body.action) {
             case 'registerOrder': return json(200, CORS, await registerOrder(env, auth, body));
             case 'orderPayInfo': return json(200, CORS, await orderPayInfo(env, auth, body));
+            case 'orderPayPage': return json(200, CORS, await orderPayPage(env, auth, body));
+            case 'cartPayPage': return json(200, CORS, await cartPayPage(env, auth, body));
+            case 'submitOrderProof': return json(200, CORS, await submitOrderProof(env, auth, body));
+            case 'orderProof': return json(200, CORS, await orderProof(env, auth, body));
+            case 'reviewOrderProof': return json(200, CORS, await reviewOrderProof(env, auth, body));
             case 'directStatus': return json(200, CORS, await directStatus(env, auth, body));
             case 'reverseOrder': return json(200, CORS, await reverseOrder(env, auth, body));
             case 'planPayInfo': return json(200, CORS, await planPayInfo(env, auth, body));

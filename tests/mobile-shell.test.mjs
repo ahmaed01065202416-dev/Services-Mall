@@ -10,9 +10,12 @@ assert.ok(/filterByType\(''\)[^>]*data-mobile-nav="services"/.test(nav), 'browse
 assert.ok(!/navigateTo\('cart'\)/.test(nav), 'cart lives in the header, not the bottom bar');
 assert.ok(!/fa-grid-2/.test(nav), 'fa-grid-2 is not in the bundled Font Awesome → icon would be blank');
 assert.ok(/fa-table-cells-large/.test(nav));
-assert.ok(h.indexOf('/css/p/mobile-shell.css') > h.indexOf('/css/csp.css'), 'mobile-shell.css must load after csp.css');
+// csp.css + mobile-shell.css now ship inside css/bundle-late.css (built by scripts/bundle-css.mjs) — the cascade order must stay csp → mobile-shell
+const late = read('css/bundle-late.css');
+assert.ok(h.includes('/css/bundle-late.css'), 'index.html links the late bundle');
+assert.ok(late.indexOf('==== css/p/mobile-shell.css ====') > late.indexOf('==== css/csp.css ===='), 'mobile-shell.css must load after csp.css');
 assert.ok(/'nav\.browse':\s*'التصفّح'/.test(i18n) && /'nav\.browse':\s*'Browse'/.test(i18n), 'i18n key in both languages');
-assert.ok(sw.includes('/css/p/mobile-shell.css'));
+assert.ok(sw.includes('/css/bundle-late.css'));
 // every rule is wrapped in a phone-only media query; the bell is not forced visible
 const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '');
 assert.ok(!/^\s*nav\./m.test(stripped.replace(/@media[^{]+\{[\s\S]*?\n\}\n/g, '')), 'no unwrapped (all-screens) rules');
