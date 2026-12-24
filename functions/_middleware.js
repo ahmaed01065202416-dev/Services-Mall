@@ -84,6 +84,8 @@ export async function onRequest(context) {
   if (/^\/blog\/escrow-payment-protection(\/(index\.html)?)?$/.test(pathname) && !(await isEscrowOn(context.env))) {
     return hardenResponse(context.request, context.env, new Response(null, { status: 301, headers: { Location: new URL('/blog/', context.request.url).href, 'Cache-Control': 'public, max-age=300' } }));
   }
+  // Start the Escrow-switch read now, in PARALLEL with the page render (it used to run after it, one Firestore round-trip later).
+  if (context.request.method === 'GET' && !pathname.startsWith('/api/')) isEscrowOn(context.env);
   const res = await context.next();
   const out = await hardenResponse(context.request, context.env, await escrowResponse(context.request, context.env, res));
   // API answers say how long the server took (browser DevTools → Network → Timing, or any monitoring that reads the header).

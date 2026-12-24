@@ -9,7 +9,8 @@
  */
 import { activeListings, listStores, isProduct, isDigital, SEO_FIELDS } from './_shared/public-listings.js';
 import { CATEGORIES, isCategory } from './_shared/catalog.js';
-import { BRAND, SAFE_ID, esc, clip, siteUrl, readAsset, htmlResponse, buildShell, cachedPage } from './_shared/seo-shell.js';
+import { BRAND, SAFE_ID, esc, clip, siteUrl, readAsset, htmlResponse, buildShell } from './_shared/seo-shell.js';
+import { edgeCached } from './_shared/edge-cache.js';
 
 export const HOME_TITLE = 'مول الخدمات | سوق المنتجات والخدمات الرقمية في مصر';
 export const HOME_DESC = 'افتح متجرك أو تسوّق من متاجر موثّقة: منتجات رقمية جاهزة، منتجات مادية، وخدمات تصميم وبرمجة وتسويق. ابدأ البيع مجاناً على مول الخدمات.';
@@ -66,11 +67,15 @@ async function render(context) {
     }
     const tpl = await readAsset(env, new URL(request.url).origin, '/');
     if (!tpl || !tpl.ok) return null;
-    return htmlResponse(buildHomePage(await tpl.text(), { listings, storeLists, site: siteUrl(env) }));
+    const res = htmlResponse(buildHomePage(await tpl.text(), { listings, storeLists, site: siteUrl(env) }));
+    res.headers.set('Cache-Control', 'public, max-age=0, must-revalidate, s-maxage=300');   // fresh 5 min …
+    return res;
 }
 
 export const onRequestGet = async (context) => {
-    const res = await cachedPage(context, async () => (await render(context)) || new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } }));
+    // … then an expired copy is still served INSTANTLY for 6 h while one background refresh renews it (PageSpeed measured ~2.5 s to the
+    // first byte on a cold render: token + two Firestore queries). The crawlable lists are only an SEO shell — the app draws the live ones.
+    const res = await edgeCached(context, { params: [], cap: 600, limit: 40, swr: 21600 }, async () => (await render(context)) || new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } }));
     if (res.status === 503) return context.next();   // Firestore unavailable → the static homepage, exactly as before
     return res;
 };

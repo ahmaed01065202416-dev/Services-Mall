@@ -96,7 +96,9 @@
     tl.to(q('.arches path'), { strokeDashoffset: 0, duration: 1.6, stagger: .18, ease: 'power2.inOut' })
       .to('#v4-hlogo', { opacity: 1, y: 0, duration: .9 }, '-=.6')
       .to(hw, { yPercent: 0, duration: 1, stagger: .08 }, 0.2)
-      .from([q('.hero .lead'), q('.pills'), '#v4-acts', q('.hero .kick')], { y: 20, opacity: 0, duration: .8, stagger: .1 }, '-=.7');
+      .from([q('.pills'), '#v4-acts', q('.hero .kick')], { y: 20, opacity: 0, duration: .8, stagger: .1 }, '-=.7')
+      // the lead paragraph is the page's LCP element on phones: it only slides (transform), it is never hidden — so it counts as painted at first paint, not after gsap boots
+      .from(q('.hero .lead'), { y: 20, duration: .8 }, '<');
     gsap.to('#v4-arches', { yPercent: -8, ease: 'none', scrollTrigger: { trigger: q('.hero'), start: 'top top', end: 'bottom top', scrub: true } });
 
     var mob = innerWidth <= 700;

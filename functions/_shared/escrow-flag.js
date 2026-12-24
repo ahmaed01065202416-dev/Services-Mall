@@ -18,15 +18,21 @@ export function escrowFromSettings(doc) {
 
 let _memo = { v: false, t: 0 };
 const TTL_MS = 20 * 1000;
+let _inflight = null;   // the middleware starts this read BEFORE the page renders, so the page never waits for it afterwards
 export async function isEscrowOn(env, now = Date.now()) {
     if (now - _memo.t < TTL_MS) return _memo.v;
-    try {
-        _memo = { v: escrowFromSettings(await fsGet(env, 'settings/platform')), t: now };
-    } catch (e) {
-        console.error('[escrow-flag]', e && e.message);
-        _memo = { v: _memo.t ? _memo.v : false, t: now - TTL_MS + 5000 };   // retry in 5s, keep the last known value (OFF if none)
+    if (!_inflight) {
+        _inflight = (async () => {
+            try {
+                _memo = { v: escrowFromSettings(await fsGet(env, 'settings/platform')), t: now };
+            } catch (e) {
+                console.error('[escrow-flag]', e && e.message);
+                _memo = { v: _memo.t ? _memo.v : false, t: now - TTL_MS + 5000 };   // retry in 5s, keep the last known value (OFF if none)
+            }
+            return _memo.v;
+        })().finally(() => { _inflight = null; });
     }
-    return _memo.v;
+    return _inflight;
 }
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
