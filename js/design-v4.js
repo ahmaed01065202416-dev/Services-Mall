@@ -10,7 +10,10 @@
   function $(id) { return document.getElementById('v4-' + id); }
 
   V._boot = function () {
-    var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Phones get the STATIC layout (the same one used for «reduce motion»): no GSAP intro, no pinned scroll story. PageSpeed (mobile, 4x CPU throttle)
+    // showed ~5 s of main-thread style/layout work from 23–30 non-composited animations and LCP / Speed Index waiting for that intro.
+    // To bring the animation back on phones, delete the second matchMedia below.
+    var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(max-width: 700px)').matches;
     var hasGSAP = typeof gsap !== 'undefined' && typeof ScrollTrigger !== 'undefined';
     if (hasGSAP) gsap.registerPlugin(ScrollTrigger);
 
