@@ -19,7 +19,7 @@
  *  6. Runtime cache is capped (it used to grow without limit); Range requests (audio/video) are not touched.
  *  7. A 5xx from the origin falls back to the cached copy when we have one (stale-if-error).
  */
-const LOCAL_CACHE = 'mall-local-b9c4cf8c'; // set by scripts/stamp-assets.mjs — do not edit by hand
+const LOCAL_CACHE = 'mall-local-cb608782'; // set by scripts/stamp-assets.mjs — do not edit by hand
 const ASSET_CACHE = 'mall-assets-v1';     // content-stamped JS/CSS (…?v=<hash>): the URL changes when the file changes, so entries never go stale and survive releases
 const ASSET_MAX = 300;
 
@@ -47,6 +47,7 @@ const LOCAL_ASSETS = [
   '/css/mall-design-mint.css?v=8b977434',
   '/js/mall-home.js?v=3b1a8438',
   '/js/design-v4.js?v=2d20a023',
+  '/js/boot-defer.js?v=00eb39f2',
   '/js/mall-home-b.js?v=a6b22140',
   '/js/design.js?v=572b5f61',
   '/js/mall-charts.js?v=5da1884d',

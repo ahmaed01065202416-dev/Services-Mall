@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const scripts = [...html.matchAll(/<script\b([^>]*)\bsrc="([^"]+)"[^>]*>/g)].map(m => ({ tag: m[0], src: m[2], defer: /\sdefer\b/.test(m[0]) }));
+// The ~50 app scripts are `type="text/mall-defer"` (js/boot-defer.js starts them in the SAME order right after the first paint) — they count as «deferred».
+const scripts = [...html.matchAll(/<script\b([^>]*)\bsrc="([^"]+)"[^>]*>/g)].map(m => ({ tag: m[0], src: m[2], defer: /\sdefer\b/.test(m[0]) || /type="text\/mall-defer"/.test(m[0]) }));
 
 test('no <link rel="preload" as="script"> competing with the render-critical CSS', () => {
     assert.doesNotMatch(html, /<link[^>]*rel="preload"[^>]*as="script"/);
@@ -28,4 +29,16 @@ test('deferred scripts keep their original order (loader before dashboards, fire
     assert.ok(at('auth.js') < at('services.js'));
     assert.ok(at('a69fd080.js') < at('moderation.js') && at('moderation.js') < at('dashboard.js') && at('dashboard.js') < at('seller-dashboard.js'));
     assert.ok(at('seller-dashboard.js') < at('gsap.min.js') && at('gsap.min.js') < at('ScrollTrigger.min.js') && at('ScrollTrigger.min.js') < at('mall-home.js'));
+});
+
+test('boot-defer.js: loaded deferred, before the first app script; sentry-init stays outside the list', () => {
+    const loader = html.indexOf('/js/boot-defer.js'), firstApp = html.indexOf('type="text/mall-defer"');
+    assert.ok(loader > 0 && loader < firstApp, 'the loader must come before the first app script');
+    assert.match(html.slice(loader - 20, loader + 30), /<script defer src="\/js\/boot-defer\.js/);
+    assert.doesNotMatch(html, /<script[^>]*mall-defer[^>]*sentry-init/);
+    const js = readFileSync(new URL('../js/boot-defer.js', import.meta.url), 'utf8');
+    assert.match(js, /START_AFTER_FIRST_PAINT = true/);
+    assert.match(js, /async = false/, 'insertion order must be kept');
+    assert.match(js, /setTimeout\(go, 2500\)/, 'never leave the app unloaded');
+    assert.match(js, /largest-contentful-paint/, 'waits for the hero to paint');
 });

@@ -1122,6 +1122,7 @@ Object.assign(window, {
     scanForContactLeak, scanFieldsForContactLeak, flagSuspiciousContent, contactLeakWarning,
     scanForProhibitedText, scanFieldsForProhibited, prohibitedTextWarning,
     calcPlatformFee, calcBuyerFee, calcSellerFee, addToCart, removeFromCart, clearCart, getCartTotals,
+    setCartQty, changeCartQty, CART_MAX_QTY,   // store cart quantities (constants.js is one big IIFE: only what is listed here is reachable from data-on-click / other files)
     navigateTo,
 });
 
